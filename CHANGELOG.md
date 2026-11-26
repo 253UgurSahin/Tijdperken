@@ -3,6 +3,11 @@
 Alle wijzigingen uit de "wereldwijde hit"-ronde (analyse → bugfixes → techniek → gameplay → polish), in gewone
 taal. Per bug: wat er misging, hoe het is opgelost en hoe dat is gecontroleerd. Nieuwste bovenaan.
 
+## Versie 1.0.0 (november 2026)
+
+De eerste volledige versie: alles uit 0.8.0, nu als v1 op `main` gezet. Vanaf hier gaat elke nieuwe versie via
+`main` naar GitHub Pages.
+
 ## Versie 0.8.0 (november 2026)
 
 Je dorp werkt nu als een echte city builder, met mooiere graphics en een vlotter spel.
