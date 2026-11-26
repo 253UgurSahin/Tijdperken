@@ -1,6 +1,6 @@
 {
   "name": "tijdperken",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Real-time strategiespel in de browser: van de steentijd naar het sterrentijdperk.",
   "type": "module",

@@ -170,7 +170,31 @@ uitleg.
 | Bovenaanzicht (2D) of 3D                | V, of de knop op de minikaart               |
 | 3D-beeld draaien                        | Middelste muisknop slepen · `,` en `.`      |
 
+## Op je eigen website zetten (ook shared hosting)
+
+`npm run build` maakt de map `dist/`. Zet de **inhoud** van die map met FTP of het bestandsbeheer van je host in
+een map naar keuze (de hoofdmap of bijvoorbeeld `/spel/`). Meer is niet nodig: geen PHP, geen database, geen Node
+op de server.
+
+```
+dist/
+  index.html   de pagina
+  .htaccess    instellingen voor Apache-hosts (bewaren, inpakken, juiste bestandstypes); andere servers negeren dit
+  js/          de code, in stukken: three (3D-motor), speldata (gebouwen, tijdperken, ...) en index (het spel)
+  css/         de opmaak
+  fonts/       de lettertypes (in het spel zelf, dus geen verzoeken naar Google of andere servers)
+```
+
+- Alle paden zijn relatief, dus het werkt in elke map.
+- Bestanden met een code in de naam (zoals `three-C46V4fYW.js`) veranderen nooit. Na een update hoeft een speler
+  alleen de veranderde stukken opnieuw te laden.
+- Het spel haalt niets van andere servers op. Spellen worden in de browser van de speler bewaard.
+- De ranglijst en het bekijken van andermans dorp werken alleen in de Claude-artifact (daar regelt claude.ai de
+  opslag); op je eigen website laat het spel dat deel weg.
+- Gebruik HTTPS (bij vrijwel elke host gratis).
+
 ## Claude-artifact
 
-`npm run build:artifact` bundelt het hele spel (inclusief three.js) in één bestand:
+`npm run build:artifact` bundelt het hele spel (inclusief three.js en de lettertypes) in één bestand, omdat een
+artifact maar één bestand kan zijn:
 `dist-artifact/tijdperken.html`. Dat bestand wordt na elke mijlpaal gepubliceerd op de artifact-link.

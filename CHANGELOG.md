@@ -3,6 +3,14 @@
 Alle wijzigingen uit de "wereldwijde hit"-ronde (analyse → bugfixes → techniek → gameplay → polish), in gewone
 taal. Per bug: wat er misging, hoe het is opgelost en hoe dat is gecontroleerd. Nieuwste bovenaan.
 
+## Versie 1.0.1 (november 2026)
+
+- **Klaar voor je eigen website:** de build in `dist/` is netjes verdeeld in `js/` (3D-motor, speldata en spel
+  apart), `css/` en `fonts/`, met relatieve paden en een `.htaccess` voor Apache-hosts. Uploaden met FTP is
+  genoeg; zie de README.
+- **Lettertypes in het spel zelf:** er gaat niets meer naar Google Fonts of andere servers (beter voor privacy en
+  werkt ook offline).
+
 ## Versie 1.0.0 (november 2026)
 
 De eerste volledige versie: alles uit 0.8.0, nu als v1 op `main` gezet. Vanaf hier gaat elke nieuwe versie via

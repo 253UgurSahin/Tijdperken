@@ -1,4 +1,5 @@
 /* Tijdperken — RTS HUD over een WebGL-wereld. */
+@import './fonts.css';
 @import './base.css';
 @import './top.css';
 @import './bottom-bar.css';
