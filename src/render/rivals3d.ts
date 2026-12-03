@@ -7,13 +7,16 @@ import { RIVAL } from '../data/rivals';
 import { G } from '../game/state';
 import { disposeMerged, flagpole, isMesh, paint } from './kit';
 import { aimTurrets, findTurrets, type TurretState } from './turrets';
+import { holdStill, setMoving } from './still';
 import { makeBuilding } from './models';
 import { LAYER, puff } from './particles';
 import { S3 } from './scene';
-import { buildingsFar, changedAt, fireFx, fireSpots, scaffold, type FireSpot } from './sync';
+import { buildingsFar, changedAt, fireFx, fireSpots, scaffold, seenOrShading, type FireSpot } from './sync';
 
 export const RG3 = new T3.Group();
 S3.add(RG3);
+// De bak met gebouwen van rivalen verschuift nooit (zie still.ts)
+RG3.matrixAutoUpdate = false;
 /** Wat er per gebouw van een rivaal bewaard wordt: houder (g), model (m), hoogte (h) en grootte (s). */
 interface RivalBuildingRec {
   g: T3.Group;
@@ -120,6 +123,7 @@ function buildModel(b: RivalBuilding, rival: Rival, key: string): RivalBuildingR
     if (o.userData.spin) spins.push(o);
   });
   RG3.add(g);
+  holdStill(g); // alles wat niet beweegt staat vanaf nu stil (zie still.ts)
   return {
     g,
     m,
@@ -158,6 +162,9 @@ function tintTop(group: T3.Object3D, colour: string, h: number) {
 }
 
 function animate(r: RivalBuildingRec, b: RivalBuilding) {
+  // Alleen tekenen wat je kunt zien (het gebouw of zijn schaduw), net als bij je eigen gebouwen
+  r.g.visible = seenOrShading(r.g.position.x, r.g.position.z, r.h, r.s);
+  r.g.matrixWorldAutoUpdate = r.g.visible;
   const far = buildingsFar();
   if (r.m.visible === far) {
     r.m.visible = !far;
@@ -166,6 +173,8 @@ function animate(r: RivalBuildingRec, b: RivalBuilding) {
   if (!b.done) {
     // In aanbouw: het gebouw rijst langzaam op binnen de steigers
     const p = Math.min(1, b.prog / b.bt);
+    setMoving(r.m, true);
+    setMoving(r.coarse, true);
     r.m.position.y = r.coarse.position.y = -r.h * (1 - (0.12 + 0.88 * p));
   }
   for (const f of r.flags) f.rotation.y = Math.sin(store.TM * 2 + b.id) * 0.25;

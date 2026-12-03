@@ -26,6 +26,7 @@ import {
 } from './kit';
 import { BOSS_SCALE } from '../data/bosses';
 import { aimTurrets, findTurrets, type TurretState } from './turrets';
+import { holdStill, setMoving } from './still';
 import { makeBuilding, makeCamp, wallMask } from './models';
 import { homeGradeOf } from './homes';
 import { hideNode, nodesNeedUpdate, rebuildNodes } from './nodes';
@@ -38,7 +39,7 @@ import { LAYER, clearParticles, emit, puff } from './particles';
 import { markOrder } from './effects';
 import { clearBattleFx, collapseBuilding } from './battlefx';
 import { camDist, isFar, pxu } from './camera';
-import { CAM3, S3, cam } from './scene';
+import { CAM3, S3, SUN_DIR, cam, sun } from './scene';
 import { buildTerrain, flushTerrain, paintAll, repaintTile } from './terrain';
 import { dirtyGround, node, road } from '../world/world';
 import { groundChanged, shadeAll, shadeChanged } from './terrainlook';
@@ -179,6 +180,12 @@ export const BG3 = new T3.Group(),
   EG3 = new T3.Group(),
   CG3 = new T3.Group();
 S3.add(BG3, EG3, CG3);
+// De wereld zelf en de bakken met gebouwen en kampen verschuiven nooit. Staan ze niet stil, dan laat de 3D-motor
+// alles wat erin hangt elk beeldje opnieuw zijn plek uitrekenen, ook wat zelf stilstaat (zie still.ts).
+for (const fixed of [S3, BG3, CG3]) {
+  fixed.updateMatrix();
+  fixed.matrixAutoUpdate = false;
+}
 export const bRec = new Map<number, BuildingRec>(),
   eRec = new Map<number, EntityRec>(),
   cRec = new Map<number, CampRec>();
@@ -515,12 +522,19 @@ const POP_TIME = 0.8; // seconden
 function popBounce(r: BuildingRec, s: number) {
   const a = store.TM - r.popAt;
   if (a >= POP_TIME) {
-    if (r.popping) r.m.scale.set(1, 1, 1);
-    if (r.popping) r.coarse.scale.set(1, 1, 1);
+    if (r.popping) {
+      r.m.scale.set(1, 1, 1);
+      r.coarse.scale.set(1, 1, 1);
+      // Uitgeveerd: het gebouw staat weer stil (zie still.ts)
+      setMoving(r.m, false);
+      setMoving(r.coarse, false);
+    }
     r.popping = false;
     return;
   }
   r.popping = true;
+  setMoving(r.m, true);
+  setMoving(r.coarse, true);
   const spring = Math.exp(-a * 5) * Math.cos(a * 18);
   r.m.scale.set(1 + spring * 0.1, 1 - spring * 0.22, 1 + spring * 0.1);
   r.coarse.scale.copy(r.m.scale);
@@ -544,6 +558,40 @@ export function changedAt(x0: number, y0: number, x1 = x0, y1 = y0): void {
   miniChanged(x0, y0, x1, y1);
   shadeChanged(x0, y0, x1, y1);
   groundChanged();
+}
+/*
+ * Alleen tekenen wat je kunt zien. De 3D-motor slaat zelf al over wat buiten beeld valt, maar loopt daarvoor wel
+ * elk beeldje alle onderdelen van alle gebouwen na, twee keer (voor het beeld en voor de schaduw). En de
+ * schaduwronde tekent alles in zijn rechthoek om het beeld: ook veel gebouwen die buiten beeld staan en waarvan
+ * de schaduw het beeld niet eens raakt (dat was bijna de helft van het schaduwwerk).
+ * Daarom zetten we zelf een heel gebouw uit zodra het gebouw én de strook tot de punt van zijn schaduw buiten
+ * beeld vallen: één snelle toets per gebouw.
+ */
+const VIEW = new T3.Frustum(),
+  VIEW_MATRIX = new T3.Matrix4(),
+  REACH_BALL = new T3.Sphere();
+// Hoe ver een schaduw per tegel hoogte over de grond reikt (x en z), bij de zonnestand van nu
+const shadowSlope = { x: 0, z: 0, len: 0 };
+/** Langer dan dit (in tegels) rekenen we een schaduw niet: bij een heel lage zon is hij daar al vervaagd. */
+const MAX_SHADOW = 24;
+/** Eén keer per beeldje: het beeld en de zonnestand klaarzetten (de camera staat dan al goed, zie render.ts). */
+function startViewFrame(): void {
+  VIEW.setFromProjectionMatrix(VIEW_MATRIX.multiplyMatrices(CAM3.projectionMatrix, CAM3.matrixWorldInverse));
+  // Zonder schaduwen (lage kwaliteit) telt alleen het gebouw zelf
+  const k = sun.castShadow ? 1 / Math.max(0.05, SUN_DIR.y) : 0;
+  shadowSlope.x = -SUN_DIR.x * k;
+  shadowSlope.z = -SUN_DIR.z * k;
+  shadowSlope.len = Math.hypot(shadowSlope.x, shadowSlope.z);
+}
+/** Is een gebouw (midden op x, z; h hoog; s tegels breed) nu te zien, of kan zijn schaduw in beeld vallen? */
+export function seenOrShading(x: number, z: number, h: number, s: number): boolean {
+  // Een bol om het gebouw én zijn schaduw: het midden ligt halverwege het gebouw en de punt van de schaduw
+  const reach = Math.min(MAX_SHADOW, shadowSlope.len * h),
+    half = shadowSlope.len > 0 ? (reach / shadowSlope.len) * 0.5 : 0;
+  REACH_BALL.center.set(x + shadowSlope.x * half, h * 0.5, z + shadowSlope.z * half);
+  // (ruim: het gebouw veert bij opleveren even 10% breder op, en een vlag of wiek steekt soms net uit)
+  REACH_BALL.radius = Math.hypot(s * 0.8, h * 0.5) + reach * 0.5 + 0.6;
+  return VIEW.intersectsSphere(REACH_BALL);
 }
 // Staan de gebouwen nu in hun grove versie (ver uitgezoomd)?
 let farLod = false;
@@ -573,6 +621,7 @@ export function syncBuildings() {
   frameDt = dt || 1 / 60;
   startFireFrame();
   lodBuildings();
+  startViewFrame();
   for (const b of G.bs) {
     const d = B[b.type],
       s = d.size;
@@ -639,6 +688,8 @@ export function syncBuildings() {
         if (o.userData.pump) pumps.push(o);
         if (o.userData.spin) spins.push(o);
       });
+      // Alles wat niet beweegt staat vanaf nu stil (zie still.ts)
+      holdStill(g);
       r = {
         g,
         m,
@@ -664,6 +715,10 @@ export function syncBuildings() {
       if (pops) finishedBurst(g, s);
       changedAt(b.x, b.y, b.x + s - 1, b.y + s - 1);
     }
+    // Alleen tekenen wat je kunt zien: het gebouw zelf of zijn schaduw moet in beeld (kunnen) vallen
+    r.g.visible = seenOrShading(r.g.position.x, r.g.position.z, r.h, s);
+    // Wat niet getekend wordt, hoeft ook zijn bewegende delen (vlag, wiek) niet bij te rekenen
+    r.g.matrixWorldAutoUpdate = r.g.visible;
     chimneySmoke(r, b, d, dt);
     const fl = b.flash || 0;
     if (fl > r.flPrev + 0.05) buildingHit(r, s);
@@ -672,6 +727,8 @@ export function syncBuildings() {
       buildDust(r, b, s, dt);
       // Het gebouw rijst langzaam uit de grond op, binnen de steigers
       const p = Math.min(1, b.prog / b.bt);
+      setMoving(r.m, true);
+      setMoving(r.coarse, true);
       r.m.position.y = r.coarse.position.y = -r.h * (1 - (0.12 + 0.88 * p));
     } else {
       // Een verbetering (niveau omhoog) laat het gebouw ook even opveren (zie game/upgrades.ts)
@@ -1191,6 +1248,7 @@ export function syncCamps() {
         if (o.userData.fire) fires.push(o);
       });
       r = { g, fires, fireSpots: fireSpots(g) };
+      holdStill(g); // een kamp staat stil; alleen het vuur beweegt (zie still.ts)
       cRec.set(c.id, r);
     }
     for (const f of r.fires) f.scale.y = 0.85 + Math.sin(store.TM * 12 + c.id) * 0.15;

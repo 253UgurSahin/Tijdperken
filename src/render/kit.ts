@@ -170,7 +170,11 @@ export function mergeStatic(g: T3.Group): T3.Group {
     const m = o.material as T3.Material;
     byMat.set(m, [...(byMat.get(m) || []), o]);
   }
-  for (const [m, list] of byMat) if (list.length > 1) mergeSameMaterial(g, list, m);
+  for (const [m, list] of byMat) {
+    if (list.length > 1) mergeSameMaterial(g, list, m);
+    // Eén los raam of gloeiend stukje: net als bij een samengevoegde groep valt zijn schaduw in die van de muur
+    else if (m === WIN || m === GLASS || isGlowing(m)) list[0].castShadow = false;
+  }
   return g;
 }
 
@@ -924,8 +928,13 @@ export function door(
 export function flagpole(g: T3.Object3D, x: number, y: number, z: number, h = 0.7, c: Paint = paint.team) {
   cy(g, 0.015, h, '#5d5348', x, y, z, 5);
   const f = bx(g, 0.26, 0.15, 0.015, c, x + 0.13, y + h - 0.17, z);
-  f.userData.flag = 1;
-  if (detail) sp(g, 0.025, C.bronze, x, y + h + 0.01, z);
+  // Van ver (het grove model) zie je een vlag niet wapperen: daar gaat hij op in de rest van het gebouw.
+  // Dichtbij wappert hij los; zijn eigen schaduwje is te klein om te zien en kost wel een tekenronde.
+  if (detail) {
+    f.userData.flag = 1;
+    f.castShadow = false;
+    sp(g, 0.025, C.bronze, x, y + h + 0.01, z);
+  }
   return f;
 }
 export function crenel(g: T3.Object3D, w: number, d: number, y: number, c: Paint, n = 4) {

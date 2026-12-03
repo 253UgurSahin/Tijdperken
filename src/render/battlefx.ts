@@ -13,6 +13,7 @@ import { LAYER, emit, puff } from './particles';
 import { camDist } from './camera';
 import { S3, cam } from './scene';
 import { bRec } from './sync';
+import { setMoving } from './still';
 
 /** Wat we van een gebouw in de 3D-wereld nodig hebben (een deel van BuildingRec in sync.ts). */
 interface CollapsingModel {
@@ -66,6 +67,9 @@ export function collapseBuilding(id: number, r: CollapsingModel): boolean {
   while (ruins.length >= MAX_RUINS) removeRuin(0);
   // (attach houdt de plek in de wereld hetzelfde, ook al hangt het model nu ergens anders)
   FX3.attach(r.g);
+  setMoving(r.g, true); // het model gaat kantelen en zakken: het mag weer bewegen (zie still.ts)
+  // (stond het net buiten beeld, dan zie je het instorten toch als je erheen schuift)
+  r.g.visible = r.g.matrixWorldAutoUpdate = true;
   ruins.push({
     id,
     model: r.g,
