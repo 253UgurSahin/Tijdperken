@@ -69,6 +69,6 @@ export const SOFT_HYPHEN = '\u00ad';
 /** Zet een zacht afbreekstreepje voor het laatste deel van een lange naam (Steen-groeve, Mijn-schacht). */
 export const hy = (s: string): string =>
   String(s).replace(
-    /^(.{4,}?)(woning|menten|lantaarn|fabriek|batterij|centrum|gieterij|centrale|afweer|plaats|toren|koepel|schutter|drager|drone|hangar|punt|werker|pand|soldaat|werper|molen|poort|smidse|reactor|werf|fort|wagen|vechter|wapen|seum|station|werken|groeve|schacht|fontein|tuin|derij)$/i,
+    /^(.{4,}?)(woning|menten|lantaarn|fabriek|batterij|centrum|gieterij|centrale|afweer|plaats|toren|koepel|schutter|drager|drone|hangar|punt|werker|pand|soldaat|werper|molen|poort|smidse|reactor|werf|fort|wagen|vechter|wapen|seum|station|werken|groeve|schacht|fontein|tuin|derij|kristal|boom)$/i,
     `$1${SOFT_HYPHEN}$2`,
   );

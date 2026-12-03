@@ -55,6 +55,15 @@
   color: var(--ink-3);
   background: var(--well);
 }
+/* Legendarische monumenten (bij de versiering): een gouden rand en een gouden sterretje rechtsboven */
+.gb.legend {
+  border-color: var(--wonder-edge);
+}
+.gb .wst.star {
+  color: #fff;
+  background: var(--wonder);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--wonder) 70%, #000);
+}
 /* Van jou: een gouden rand, zoals een prijs */
 .gb.mine {
   border-color: var(--wonder-edge);

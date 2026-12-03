@@ -98,6 +98,8 @@ export interface BuildingDef {
   bonus?: Bonus;
   /** Korte uitleg van de bonus. */
   perk?: string;
+  /** Een legendarisch monument (zie data/legends.ts): je kunt er maar één van hebben. */
+  legend?: boolean;
 }
 export interface RoadDef {
   n: string;

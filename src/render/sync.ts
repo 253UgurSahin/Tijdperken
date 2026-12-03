@@ -28,6 +28,7 @@ import { BOSS_SCALE } from '../data/bosses';
 import { aimTurrets, findTurrets, type TurretState } from './turrets';
 import { holdStill, setMoving } from './still';
 import { makeBuilding, makeCamp, wallMask } from './models';
+import { LEGEND_SPARK } from './legendmodels';
 import { homeGradeOf } from './homes';
 import { hideNode, nodesNeedUpdate, rebuildNodes } from './nodes';
 import { FOEK, makeUnit, makeVillager } from './people';
@@ -64,6 +65,11 @@ interface BuildingRec {
   flags: T3.Object3D[];
   pumps: T3.Object3D[];
   spins: T3.Object3D[];
+  /** Delen die zweven of slingeren (alleen bij legendarische monumenten, zie legendmodels.ts). */
+  floats: T3.Object3D[];
+  swings: T3.Object3D[];
+  /** Tijd tot het volgende vonkje om een monument of wonder (zie legendSparkle). */
+  sparkT?: number;
   /** Het draaibare geschut van een toren (zie render/turrets.ts), of null. */
   turret: TurretState | null;
   /** Plekken in de wereld waar rook uit een schoorsteen komt: [x, y, z, soort rook]. */
@@ -479,6 +485,35 @@ export function fireFx(f: FireSpot, id: number) {
     }
   }
 }
+/**
+ * Vonkjes die langzaam opstijgen rond een legendarisch monument of een wereldwonder: daaraan zie je meteen dat
+ * het iets bijzonders is. Alleen dichtbij, en maar een paar per seconde per bouwwerk.
+ */
+const WONDER_SPARK = 0xffe6a0;
+function legendSparkle(r: BuildingRec, type: string, s: number, dt: number) {
+  if (!fireView.near) return;
+  const p = r.g.position;
+  if (Math.abs(p.x - cam.x) + Math.abs(p.z - cam.y) > fireView.range) return;
+  r.sparkT = (r.sparkT ?? Math.random() * 0.2) - dt;
+  if (r.sparkT > 0) return;
+  r.sparkT += 0.16;
+  const a = Math.random() * TAU,
+    far = (0.25 + Math.random() * 0.45) * s;
+  emit(
+    LAYER.glow,
+    p.x + Math.cos(a) * far,
+    0.15 + Math.random() * r.h * 0.6,
+    p.z + Math.sin(a) * far,
+    (Math.random() - 0.5) * 0.08,
+    0.22 + Math.random() * 0.2,
+    (Math.random() - 0.5) * 0.08,
+    1.6 + Math.random() * 0.9,
+    0.045,
+    0.01,
+    LEGEND_SPARK[type] ?? WONDER_SPARK,
+    0.9,
+  );
+}
 // Bouwplaats: stofwolkjes zolang er gewerkt wordt; bij oplevering een stofring en wat glinstering
 function buildDust(r: BuildingRec, b: Building, s: number, dt: number) {
   if (b.prog > (r.prevProg ?? b.prog) && Math.random() < dt * 5) {
@@ -670,6 +705,8 @@ export function syncBuildings() {
         flags: T3.Object3D[] = [],
         pumps: T3.Object3D[] = [],
         spins: T3.Object3D[] = [],
+        floats: T3.Object3D[] = [],
+        swings: T3.Object3D[] = [],
         chims: [number, number, number, ChimStyle][] = [];
       g.updateMatrixWorld(true);
       // Schoorstenen alleen uit het fijne model, anders rookt elke schoorsteen dubbel
@@ -687,6 +724,11 @@ export function syncBuildings() {
         if (o.userData.flag) flags.push(o);
         if (o.userData.pump) pumps.push(o);
         if (o.userData.spin) spins.push(o);
+        if (o.userData.swing) swings.push(o);
+        if (o.userData.float) {
+          floats.push(o);
+          o.userData.restY = o.position.y; // de hoogte waar het omheen zweeft
+        }
       });
       // Alles wat niet beweegt staat vanaf nu stil (zie still.ts)
       holdStill(g);
@@ -701,6 +743,8 @@ export function syncBuildings() {
         flags,
         pumps,
         spins,
+        floats,
+        swings,
         turret: findTurrets(g, b.id),
         chims,
         done: b.done,
@@ -752,6 +796,15 @@ export function syncBuildings() {
         o.rotation[(o.userData.axis || 'y') as 'x' | 'y' | 'z'] = store.TM * o.userData.spin + b.id;
     // Het geschut van een toren draait mee naar de vijand waarop hij schiet
     if (b.done && r.turret) aimTurrets(r.turret, b, store.TM);
+    // Legendarische monumenten: delen die zweven of slingeren, en vonkjes eromheen (die laatste ook bij wonderen)
+    if (b.done && r.g.visible) {
+      for (const o of r.floats)
+        o.position.y =
+          o.userData.restY + Math.sin(store.TM * (o.userData.floatSpeed || 1.3) + b.id) * o.userData.float;
+      for (const o of r.swings)
+        o.rotation.z = Math.sin(store.TM * (o.userData.swingSpeed || 2) + b.id) * o.userData.swing;
+      if (d.legend || d.wonder) legendSparkle(r, b.type, s, dt);
+    }
   }
   for (const [id, r] of bRec)
     if (!seen.has(id)) {

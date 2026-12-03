@@ -1,3 +1,4 @@
+import { legendBlocked } from '../data/legends';
 import type { Building, Cost, Tile } from '../types';
 // Gebouwen plaatsen en nieuw gebied kopen.
 import { store } from '../core/store';
@@ -131,6 +132,9 @@ export function canPlace(type: string, x: number, y: number, skipCost?: boolean)
       if (G.camps.some(c => c.alive && xx >= c.x - 1 && xx <= c.x + 2 && yy >= c.y - 1 && yy <= c.y + 2))
         return 'Hier ligt een vijandelijk kamp';
     }
+  // Een legendarisch monument kun je maar één keer hebben (zie data/legends.ts)
+  const legendTaken = legendBlocked(type, G.bs);
+  if (legendTaken) return legendTaken;
   if (type === 'command' && G.bs.some(b => b.type === 'command'))
     return 'Er kan maar één commandocentrum zijn';
   if (type === 'stargate' && G.bs.some(b => b.type === 'stargate'))

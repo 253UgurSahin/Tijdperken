@@ -3,6 +3,23 @@
 Alle wijzigingen uit de "wereldwijde hit"-ronde (analyse → bugfixes → techniek → gameplay → polish), in gewone
 taal. Per bug: wat er misging, hoe het is opgelost en hoe dat is gecontroleerd. Nieuwste bovenaan.
 
+## Versie 1.1.0 (december 2026)
+
+Het spel tekent sneller, en je stad kan zes legendarische monumenten krijgen.
+
+- **Legendarische monumenten:** zes nieuwe bouwwerken uit de verhalen, in het tabblad Sfeer (met een gouden
+  ster): de Wereldboom (steentijd), het Zwaard in de steen (bronstijd), de Drakenrots (middeleeuwen), de
+  Vliegende Hollander (Gouden Eeuw), het Groot Uurwerk (industrie) en het Sterrenkristal (sterrentijdperk). Ze
+  bewegen en gloeien: dwaallichtjes zweven om de boom, het spookschip deint boven zijn vijver, de tandwielen en
+  de slinger van het uurwerk draaien, en om het kristal tuimelen gouden ringen. Ze geven veel sfeer over een
+  groot gebied. Van elk kun je er maar één hebben.
+- **Gouden vonkjes:** rond legendarische monumenten en je eigen wereldwonderen dwarrelen zachte lichtjes.
+- **Sneller tekenen:** vaste onderdelen van gebouwen staan nu echt stil, zodat de 3D-motor hun plek niet elk
+  beeldje opnieuw uitrekent. Gebouwen die buiten beeld staan (en waarvan ook de schaduw niet in beeld valt)
+  worden helemaal overgeslagen. In een grote stad van 365 gebouwen zijn dat zo'n 25% minder tekenopdrachten
+  (838 → 633 bij gewone zoom, 1573 → 1195 ver uitgezoomd), en het rekenwerk vooraf is meer dan gehalveerd.
+  Het beeld is hetzelfde gebleven.
+
 ## Versie 1.0.1 (november 2026)
 
 - **Klaar voor je eigen website:** de build in `dist/` is netjes verdeeld in `js/` (3D-motor, speldata en spel

@@ -25,6 +25,7 @@ import { clamp } from '../util/math';
 import { canMake } from '../data/succession';
 import { wonderBlockedNote, wonderStatus, type WonderInfo } from '../game/wonders';
 import { RIVAL } from '../data/rivals';
+import { legendBlocked } from '../data/legends';
 import { WONDER_CREW, rivalWonderTime, winBackText, wonderBuildTime } from '../data/wonders';
 import { ico } from './glyphs';
 import { CHARGE_NIGHTS } from '../data/finale';
@@ -112,7 +113,12 @@ function bDesc(k: string): string {
     // Fabrieken en wonderen vertellen ook wat ze met de sfeer doen (versiering zegt dat al in bShort)
     around = d.cat !== 'deco' && (d.charm || d.aura || d.serve) ? ` · ${charmText(k)}` : '';
   return (
-    (d.desc ? d.desc + ' ' : '') + bShort(k) + around + (d.power ? ` · verbruikt ${d.power} stroom` : '')
+    (d.desc ? d.desc + ' ' : '') +
+    bShort(k) +
+    around +
+    (d.power ? ` · verbruikt ${d.power} stroom` : '') +
+    // Een legendarisch monument is uniek (zie data/legends.ts)
+    (d.legend ? ' · legendarisch: één per stad' : '')
   );
 }
 const CATKEY: Record<string, string> = { home: 'Z', eco: 'X', light: 'C', mil: 'B', deco: 'G', wonder: 'N' };
@@ -176,6 +182,8 @@ function renderBuilds() {
   // Wereldwonderen: hoe het ervoor staat (vrij, van jou, weg, of iemand bouwt eraan), zie game/wonders.ts
   const wonder: Record<string, WonderInfo> = {};
   for (const k of avail) if (B[k].wonder) wonder[k] = wonderStatus(k);
+  // Legendarische monumenten die je al hebt (er kan er van elk maar één zijn, zie data/legends.ts)
+  const legendBuilt = new Set(avail.filter(k => legendBlocked(k, G.bs)));
   const sig =
     'b' +
     store.tab +
@@ -185,7 +193,8 @@ function renderBuilds() {
     avail.map(k => (has(buildCost(k)) ? 1 : 0)).join('') +
     Object.values(wonder)
       .map(w => w.short + w.tone + w.rival)
-      .join();
+      .join() +
+    [...legendBuilt].join();
   setHTML(
     $('#cmdgrid'),
     'grid',
@@ -196,13 +205,16 @@ function renderBuilds() {
           const d = B[k];
           const w = wonder[k];
           // Een wonder dat al van iemand is, kun je niet meer neerzetten
-          const owned = w && w.owner ? (w.owner === 'you' ? 'mine' : 'taken') : '';
+          let owned = w && w.owner ? (w.owner === 'you' ? 'mine' : 'taken') : '';
+          if (legendBuilt.has(k)) owned = 'mine';
           // Rechtsboven: hoe het ervoor staat, met het vaandel van de rivaal als het over hem gaat
           const flag = w && w.rival && RIVAL[w.rival] ? ico(RIVAL[w.rival].g) : '';
-          const badge = w && w.short ? `<span class="wst ${w.tone}">${flag}${w.short}</span>` : '';
+          let badge = w && w.short ? `<span class="wst ${w.tone}">${flag}${w.short}</span>` : '';
+          // Een legendarisch monument krijgt een gouden ster, of een vinkje als het er al staat
+          if (d.legend) badge = `<span class="wst ${owned ? 'good' : 'star'}">${owned ? '✓' : '★'}</span>`;
           // Bij wonderen geen "nieuw": daar staat rechtsboven al hoe het ervoor staat (en ze botsen anders)
-          const isNew = d.age === G.age && G.age > 0 && !w;
-          return `<button class="gb ${w ? 'wonder' : ''} ${owned} ${store.placing === k ? 'active' : ''} ${has(buildCost(k)) || owned ? '' : 'poor'} ${store.coachTile === k && store.placing !== k ? 'hint' : ''}" data-b="${k}" aria-pressed="${store.placing === k}" aria-label="${d.n}${w ? ', ' + w.text : ''}">${isNew ? '<span class="nw">nieuw</span>' : ''}${badge}<img src="${iconFor(k)}" alt=""><b>${hy(d.n)}</b></button>`;
+          const isNew = d.age === G.age && G.age > 0 && !w && !d.legend;
+          return `<button class="gb ${w ? 'wonder' : ''} ${d.legend ? 'legend' : ''} ${owned} ${store.placing === k ? 'active' : ''} ${has(buildCost(k)) || owned ? '' : 'poor'} ${store.coachTile === k && store.placing !== k ? 'hint' : ''}" data-b="${k}" aria-pressed="${store.placing === k}" aria-label="${d.n}${w ? ', ' + w.text : ''}${d.legend ? ', legendarisch' + (owned ? ', staat er al' : '') : ''}">${isNew ? '<span class="nw">nieuw</span>' : ''}${badge}<img src="${iconFor(k)}" alt=""><b>${hy(d.n)}</b></button>`;
         })
         .join('') +
       (next.length && G.age < AGES.length - 1
@@ -240,7 +252,7 @@ function buildTileClick(c: HTMLElement) {
   // Een tegel zonder data-locked heeft altijd data-b (zie renderBuilds)
   const k = c.dataset.b!;
   // Een wereldwonder dat al van iemand is (of waar je al aan bouwt): zeg waarom het niet kan
-  const blocked = B[k].wonder && wonderBlockedNote(k);
+  const blocked = (B[k].wonder && wonderBlockedNote(k)) || legendBlocked(k, G.bs);
   if (blocked) {
     toast(blocked);
     return;

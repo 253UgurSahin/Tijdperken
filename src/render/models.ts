@@ -44,6 +44,7 @@ import {
 import { bmap } from '../world/world';
 import { makeUnit } from './people';
 import { WONDER_MODELS } from './wondermodels';
+import { LEGEND_MODELS } from './legendmodels';
 import { homeExtras, homeGradeOf } from './homes';
 
 // Het gloeiende vlak in de Sterrenpoort (van twee kanten zichtbaar)
@@ -1370,6 +1371,7 @@ const MODELS: Record<string, ModelFn> = {
   },
   // De wereldwonderen staan in een eigen bestand (render/wondermodels.ts)
   ...WONDER_MODELS,
+  ...LEGEND_MODELS,
 };
 // Muren: een paal met armen naar de buurmuren
 export function wallMask(b: Building | RivalBuilding): number {

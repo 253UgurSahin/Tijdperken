@@ -67,6 +67,9 @@ Een real-time strategiespel in de browser: leid je stam van de **steentijd** naa
   gebouwen herstellen
 - Sfeer (tabblad Sfeer, toets G): versiering per tijdperk maakt huizen in de buurt gezelliger (meer inwoners),
   fabrieken maken ze somber; een waterput, windmolen of tulpenveld laat akkers in de buurt sneller oogsten
+- Legendarische monumenten (tabblad Sfeer, met een gouden ster): de Wereldboom, het Zwaard in de steen, de
+  Drakenrots, de Vliegende Hollander, het Groot Uurwerk en het Sterrenkristal. Ze bewegen en gloeien, geven veel
+  sfeer over een groot gebied, en van elk kun je er maar één hebben.
 - Samen spelen (alleen in de Claude-artifact): een ranglijst van de wereld van de dag en de dorpen van anderen
   bekijken of je eigen dorp delen, via de gedeelde opslag van de artifact
 - Raakt een delfstof op? De steengroeve (steentijd) hakt langzaam steen uit de grond, de mijnschacht (IJzertijd)

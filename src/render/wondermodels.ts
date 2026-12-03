@@ -36,7 +36,7 @@ const UP = new T3.Vector3(0, 1, 0),
   DIR = new T3.Vector3();
 
 /** Een balk van punt (x0, y0, z0) naar punt (x1, y1, z1), met een vierkante doorsnede van w. */
-function beam(
+export function beam(
   g: T3.Object3D,
   x0: number,
   y0: number,
@@ -55,7 +55,7 @@ function beam(
 }
 
 /** Een vast "toevalsgetal" tussen 0 en 1 per nummer: zo ziet elke kei er anders uit, maar altijd hetzelfde. */
-const wobble = (i: number) => {
+export const wobble = (i: number) => {
   const v = Math.sin(i * 127.1 + 311.7) * 43758.5453;
   return v - Math.floor(v);
 };
