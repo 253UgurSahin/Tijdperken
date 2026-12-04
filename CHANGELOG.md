@@ -3,6 +3,28 @@
 Alle wijzigingen uit de "wereldwijde hit"-ronde (analyse → bugfixes → techniek → gameplay → polish), in gewone
 taal. Per bug: wat er misging, hoe het is opgelost en hoe dat is gecontroleerd. Nieuwste bovenaan.
 
+## Versie 1.2.0 (december 2026)
+
+Alle 3D-voorwerpen zijn realistischer en scherper: gebouwen, bomen, rotsen, poppetjes en monumenten.
+
+- **Echt rond:** torens, tonnen, schoorstenen, koepels en helmen waren achtkantig met een hoekige belichting.
+  Ze zijn nu rond en het licht loopt er zacht omheen. Wat hoekig hoort te zijn (balken, keien, kristallen)
+  blijft hoekig.
+- **Elk materiaal zijn eigen oppervlak:** muren hebben bakstenen met voegen, hout heeft planken en een nerf,
+  daken hebben rijen pannen of leien, riet heeft strepen, pleister lichte vlekken. De voegen en pannen hebben
+  ook een beetje diepte, zodat het licht erop speelt. Het patroon komt uit de kleur van elk blok, dus het werkt
+  meteen voor alle gebouwen, wonderen en monumenten. Van ver vervaagt het, zodat het niet gaat flikkeren.
+- **Glans:** metaal en glas spiegelen de lucht (overdag licht, 's nachts bijna niet).
+- **Bomen:** alle kruinen hebben een patroon van losse blaadjes. Als je inzoomt krijgen bomen een rijkere vorm:
+  ronde stammen met een voet, kruinen uit veel zachte klompen blad en sparren met takkige lagen.
+- **Poppetjes en paarden:** lijf, armen en benen hebben afgeronde hoeken en ronde schouders in plaats van kale
+  blokken.
+- **Scherper beeld:** het beeld wordt sterker verscherpt (ook op de stand Middel), zonder lichte randjes om
+  silhouetten, en de grond blijft ook in de verte scherp.
+- **Snelheid:** het aantal tekenopdrachten is gelijk gebleven. In het gewone overzicht tekent het spel ongeveer
+  9% meer driehoekjes; de rijke bomen verschijnen daarom pas als je iets inzoomt. Gemeten in een testbrowser
+  zonder echte videokaart; op een telefoon is het niet gemeten.
+
 ## Versie 1.1.0 (december 2026)
 
 Het spel tekent sneller, en je stad kan zes legendarische monumenten krijgen.

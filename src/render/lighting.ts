@@ -16,6 +16,7 @@ import { nearestK } from '../util/nearest';
 import { CAM3, PL, R3, S3, SUN_DIR, cam, hemi, sun } from './scene';
 import { setBloomDarkness, setGradeTime } from './post';
 import { sunDirAt } from '../util/sunpath';
+import { setSkyShine } from './surface';
 
 // Zonlicht: perzik bij zonsopkomst, warm wit rond 12 uur, goud en dan oranje bij zonsondergang.
 // 's Nachts schijnt de maan (COLD).
@@ -217,6 +218,8 @@ export function lighting(dk: number) {
   (S3.background as T3.Color).copy(fogNow);
   setCityNight(dk, G.clock, G.age);
   setBloomDarkness(dk);
+  // Metaal en glas spiegelen de lucht: 's nachts en onder een grijze lucht is daar weinig van over
+  setSkyShine(Math.max(0.08, 1 - dk * 1.18) * (1 - 0.35 * wet));
   // Elke lamp gaat op een eigen moment aan (vast per plek, binnen een tel van uit naar aan, samen met zijn
   // lampkop): zo gaan de lampen 's avonds één voor één aan in plaats van allemaal tegelijk
   const lampOn = (L: { x: number; y: number }) =>

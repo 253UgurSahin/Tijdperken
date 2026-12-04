@@ -10,8 +10,8 @@ export interface NodePart {
 
 /**
  * Per materiaal één vorm: alle onderdelen met dat materiaal (behalve de nummers in skip) samen. De volgorde
- * van de materialen blijft zoals ze voor het eerst voorkomen. Alleen plek en richting van de vlakjes gaan mee:
- * alle materialen van bomen en rotsen zijn hoekig (flatShading) en gebruiken geen plaatjes.
+ * van de materialen blijft zoals ze voor het eerst voorkomen. Alleen plek en richting van de vlakjes gaan mee
+ * (de richting bepaalt of een vorm hoekig of zacht belicht wordt); bomen en rotsen gebruiken geen plaatjes.
  */
 export function mergeByMaterial(parts: NodePart[], skip: number[] = []): NodePart[] {
   const byMat = new Map<T3.Material, T3.BufferGeometry[]>();

@@ -52,7 +52,11 @@ const GradeShader = {
           + texture2D(tDiffuse, vUv - vec2(uTexel.x, 0.0)).rgb
           + texture2D(tDiffuse, vUv + vec2(0.0, uTexel.y)).rgb
           + texture2D(tDiffuse, vUv - vec2(0.0, uTexel.y)).rgb;
-        c = max(c + (c - around * 0.25) * uSharpen, 0.0);
+        // Verscherpen: het verschil met de buren uitvergroten. Hoe sterker het verschil al is (een harde rand),
+        // hoe minder erbij komt: zo worden details scherp zonder lichte randjes ("halo's") om silhouetten.
+        vec3 edge = c - around * 0.25;
+        float strong = dot(abs(edge), vec3(0.333));
+        c = max(c + edge * uSharpen / (1.0 + strong * 6.0), 0.0);
       }
       // De gloed komt er hier bij (na het verscherpen, zodat de gloed zelf zacht blijft; vóór de schouder,
       // zoals toen de gloedstap hem nog los over het beeld legde)

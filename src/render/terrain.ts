@@ -33,7 +33,8 @@ export let timg: ImageData | null = null;
 export const TTEX = new T3.CanvasTexture(TCAN);
 TTEX.magFilter = T3.LinearFilter;
 TTEX.minFilter = T3.LinearMipmapLinearFilter;
-TTEX.anisotropy = 4;
+// (8 in plaats van 4: de grond blijft ook in de verte en onder een schuine hoek scherp; kost bijna niets)
+TTEX.anisotropy = 8;
 export const TMAT = new T3.MeshStandardMaterial({ map: TTEX, roughness: 0.95, flatShading: false });
 dressTerrain(TMAT);
 // De grond in vierkante stukken van TERRAIN_PIECE tegels: wat buiten beeld ligt, slaat de videokaart over.

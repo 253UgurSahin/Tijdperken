@@ -1,7 +1,7 @@
 // 3D-figuurtjes voor dorpelingen, soldaten en vijanden.
 import * as T3 from 'three';
 import { RES } from '../data/resources';
-import { C, CYANM, GB, TEAM, TEAMD, VIOLETM, bx, cn, cy, gIco, mat, mk, paint, sp } from './kit';
+import { C, CYANM, GB, TEAM, TEAMD, VIOLETM, bx, cn, cy, gIco, mat, mk, paint, roundBx, sp } from './kit';
 
 const SKIN = ['#e2b48c', '#c99470', '#a8754f', '#f0c8a0'];
 const BOOT = '#3a2e22'; // laarzen en riem
@@ -54,14 +54,15 @@ function person(g: T3.Group, o: PersonOpts) {
     aR = new T3.Group();
   lL.position.set(-0.05, 0.2, 0);
   lR.position.set(0.05, 0.2, 0);
-  bx(lL, 0.06, 0.2, 0.07, o.pants || '#4a4038', 0, -0.2, 0);
-  bx(lR, 0.06, 0.2, 0.07, o.pants || '#4a4038', 0, -0.2, 0);
+  // (lijf, armen en benen hebben afgeronde hoeken: dat oogt als een mens in plaats van een stapel blokken)
+  roundBx(lL, 0.06, 0.2, 0.07, o.pants || '#4a4038', 0, -0.2, 0);
+  roundBx(lR, 0.06, 0.2, 0.07, o.pants || '#4a4038', 0, -0.2, 0);
   // Laarzen onder de broekspijpen
-  bx(lL, 0.066, 0.05, 0.085, BOOT, 0, -0.2, 0.006);
-  bx(lR, 0.066, 0.05, 0.085, BOOT, 0, -0.2, 0.006);
-  bx(g, 0.18, 0.2, 0.11, o.shirt, 0, 0.2, 0);
-  bx(g, 0.186, 0.025, 0.116, BOOT, 0, 0.2, 0); // riem
-  bx(g, 0.2, 0.045, 0.12, o.shirt, 0, 0.36, 0); // schouders: bovenaan net iets breder
+  roundBx(lL, 0.066, 0.05, 0.085, BOOT, 0, -0.2, 0.006);
+  roundBx(lR, 0.066, 0.05, 0.085, BOOT, 0, -0.2, 0.006);
+  roundBx(g, 0.18, 0.2, 0.11, o.shirt, 0, 0.2, 0);
+  roundBx(g, 0.186, 0.025, 0.116, BOOT, 0, 0.2, 0); // riem
+  roundBx(g, 0.2, 0.045, 0.12, o.shirt, 0, 0.36, 0); // schouders: bovenaan net iets breder
   cy(g, 0.028, 0.05, sk, 0, 0.395, 0, 6); // hals
   bx(g, 0.09, 0.016, 0.1, BOOT, 0, 0.395, 0.01); // kraag
   // Twee ogen aan de voorkant van het hoofd, en een neusje
@@ -73,9 +74,9 @@ function person(g: T3.Group, o: PersonOpts) {
     bx(g, 0.012, 0.16, 0.012, '#5a4030', 0.06, 0.24, 0.058).rotation.z = 0.7; // het riempje
   }
   if (o.armor) for (const x of [-0.11, 0.11]) sp(g, 0.038, o.armor, x, 0.385, 0, 1, 0.8);
-  if (o.sash) bx(g, 0.185, 0.05, 0.115, o.sash, 0, 0.32, 0);
+  if (o.sash) roundBx(g, 0.185, 0.05, 0.115, o.sash, 0, 0.32, 0);
   // Soldaten en vijanden dragen een gekleurd borststuk: blauw = jouw leger, rood = vijand
-  if (o.tabard) bx(g, 0.19, 0.15, 0.118, o.tabard, 0, 0.21, 0);
+  if (o.tabard) roundBx(g, 0.19, 0.15, 0.118, o.tabard, 0, 0.21, 0);
   sp(g, 0.075, sk, 0, 0.47, 0, 1); // (rond: 80 vlakjes in plaats van 20)
   if (o.hat === 'helmet') sp(g, 0.085, o.hatc || '#8e979f', 0, 0.5, 0, 1, 0.7);
   else if (o.hat === 'cap') bx(g, 0.15, 0.05, 0.15, o.hatc || '#5b6644', 0, 0.52, 0);
@@ -107,15 +108,18 @@ function person(g: T3.Group, o: PersonOpts) {
     mk(GB, o.visor!, g, 0, 0.45, 0.075, 0.13, 0.045, 0.04);
   }
   if (o.crest) bx(g, 0.03, 0.08, 0.12, o.crest, 0, 0.57, 0); // pluim op de helm, in legerkleur
-  if (o.fur) bx(g, 0.22, 0.07, 0.14, o.fur, 0, 0.36, 0); // bontkraag over de schouders
-  if (o.armor) bx(g, 0.195, 0.14, 0.125, o.armor, 0, 0.24, 0); // stalen borstplaat
+  if (o.fur) roundBx(g, 0.22, 0.07, 0.14, o.fur, 0, 0.36, 0); // bontkraag over de schouders
+  if (o.armor) roundBx(g, 0.195, 0.14, 0.125, o.armor, 0, 0.24, 0); // stalen borstplaat
   aL.position.set(-0.12, 0.38, 0);
   aR.position.set(0.12, 0.38, 0);
-  bx(aL, 0.05, 0.18, 0.06, o.shirt, 0, -0.18, 0);
-  bx(aR, 0.05, 0.18, 0.06, o.shirt, 0, -0.18, 0);
+  roundBx(aL, 0.05, 0.18, 0.06, o.shirt, 0, -0.18, 0);
+  roundBx(aR, 0.05, 0.18, 0.06, o.shirt, 0, -0.18, 0);
+  // Een ronde schouder bovenop elke arm (anders eindigt de mouw in een plat vlakje)
+  sp(aL, 0.03, o.shirt, 0, -0.005, 0, 1, 0.8);
+  sp(aR, 0.03, o.shirt, 0, -0.005, 0, 1, 0.8);
   // Handen in huidskleur onderaan de mouwen
-  bx(aL, 0.046, 0.04, 0.052, sk, 0, -0.2, 0);
-  bx(aR, 0.046, 0.04, 0.052, sk, 0, -0.2, 0);
+  roundBx(aL, 0.046, 0.04, 0.052, sk, 0, -0.2, 0);
+  roundBx(aR, 0.046, 0.04, 0.052, sk, 0, -0.2, 0);
   if (o.tool) {
     const t = new T3.Group();
     t.position.set(0, -0.17, 0.04);
@@ -209,15 +213,15 @@ export function makeVillager(job: string): T3.Group {
 }
 // Een paard (lijf, vier benen, hoofd), gebruikt door ridders, kurassiers en de strijdwagen
 function horse(g: T3.Object3D, c: string, cd: string, z = 0) {
-  bx(g, 0.16, 0.2, 0.46, c, 0, 0.24, z);
+  roundBx(g, 0.16, 0.2, 0.46, c, 0, 0.24, z, true); // (een rond lijf, liggend)
   for (const [x, dz] of [
     [-0.06, -0.16],
     [0.06, -0.16],
     [-0.06, 0.16],
     [0.06, 0.16],
   ])
-    bx(g, 0.05, 0.24, 0.05, cd, x, 0, z + dz);
-  bx(g, 0.08, 0.18, 0.1, c, 0, 0.36, z + 0.22);
+    roundBx(g, 0.05, 0.24, 0.05, cd, x, 0, z + dz);
+  roundBx(g, 0.08, 0.18, 0.1, c, 0, 0.36, z + 0.22);
   bx(g, 0.03, 0.12, 0.08, cd, 0, 0.4, z + 0.16); // manen
   bx(g, 0.03, 0.14, 0.04, cd, 0, 0.2, z - 0.24); // staart
   // Hoeven, oren, ogen en een zadel met een dekje

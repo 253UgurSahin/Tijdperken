@@ -4,6 +4,16 @@ import { TAU } from '../config';
 import { hash2 } from '../util/random';
 import { litShares } from './nightclock';
 import { RAIN_WET, addSnow } from './weather';
+import { SURFACE, sameSurfaceAs, surfaceOfHex, woodShape, type SurfaceKind } from '../util/surfacekind';
+import {
+  SURFACE_COLOUR,
+  SURFACE_FRAGMENT_PARS,
+  SURFACE_RELIEF,
+  SURFACE_VERTEX,
+  SURFACE_VERTEX_PARS,
+  reflectSky,
+  surfaceUniforms,
+} from './surface';
 
 export { lampSwitchAt, litShares } from './nightclock';
 
@@ -38,7 +48,7 @@ export function mat(
     ? new T3.MeshBasicMaterial({ color: c, transparent: !!o.t, opacity: o.o ?? 1, depthWrite: !o.t })
     : new T3.MeshStandardMaterial({
         color: c,
-        flatShading: true,
+        // (geen flatShading: of een vlak hoekig of rond oogt, staat in de vorm zelf, zie gCyl en gIco)
         roughness: o.r ?? 0.88,
         metalness: o.m || 0,
         emissive: o.e || 0,
@@ -47,6 +57,8 @@ export function mat(
         opacity: o.o ?? 1,
       });
   if (!o.b && !o.t && !o.e && !o.m && o.r == null) m.userData.vc = 1;
+  // Metaal en glanzende materialen spiegelen de lucht: anders is metaal dof en donker
+  if (o.m && !o.b) reflectSky(m as T3.MeshStandardMaterial);
   return (MC[k] = m);
 }
 /** Is dit 3D-object een mesh (een vorm met een materiaal)? */
@@ -64,68 +76,28 @@ type SolidMesh = T3.Mesh<T3.BufferGeometry, T3.MeshStandardMaterial>;
 // Zachte overgang van 0 naar 1 (zoals smoothstep in een shader)
 const smooth01 = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 // (ook gebruikt door crowd.ts, om de shader voor figuren in groepen vooraf klaar te maken)
-export const VCMAT = new T3.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.88 });
+export const VCMAT = new T3.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 });
 // Een figuur dat geraakt wordt licht heel even wit op. Gloed is een uniform: dezelfde shader, dus niets opnieuw bouwen.
 export const VCMAT_HIT = VCMAT.clone();
 VCMAT_HIT.emissive.set('#ffffff');
 VCMAT_HIT.emissiveIntensity = 0.6;
 
-// Een klein plaatje met korrel (toevallig grijs), voor de structuur op muren en daken
-const GRAIN = (() => {
-  const n = 64,
-    data = new Uint8Array(n * n * 4);
-  for (let i = 0; i < n * n; i++) {
-    const v = 110 + Math.floor(hash2(i % n, (i / n) | 0, 3) * 90);
-    data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = v;
-    data[i * 4 + 3] = 255;
-  }
-  const t = new T3.DataTexture(data, n, n);
-  t.wrapS = t.wrapT = T3.RepeatWrapping;
-  t.magFilter = t.minFilter = T3.LinearFilter;
-  t.needsUpdate = true;
-  return t;
-})();
 /**
- * Hetzelfde materiaal voor gebouwen, met structuur op het oppervlak: op staande vlakken dunne voegen (lagen
- * steen, planken) en overal een lichte korrel. Dat zit in de shader zelf, per pixel in wereldcoördinaten:
- * geen extra vormen en maar één extra plaatje. Van ver vervagen de voegen vanzelf (anders flikkeren ze).
+ * Hetzelfde materiaal voor gebouwen, met een echt oppervlak: metselwerk met voegen, planken met nerf, dakpannen,
+ * riet, pleister of metaal, elk met reliëf (zie surface.ts). Dat zit in de shader zelf, per pixel in
+ * wereldcoördinaten: geen extra vormen en maar één extra plaatje.
  */
-const VCMAT_B = VCMAT.clone();
+// (een zwakke spiegeling van de lucht: genoeg voor metaal en een natte glans, zonder dat steen gaat glimmen)
+const VCMAT_B = reflectSky(VCMAT.clone(), 0.6);
 VCMAT_B.onBeforeCompile = shader => {
-  shader.uniforms.uGrain = { value: GRAIN };
+  Object.assign(shader.uniforms, surfaceUniforms());
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vWp;')
-    .replace(
-      '#include <worldpos_vertex>',
-      '#include <worldpos_vertex>\n  vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;',
-    );
+    .replace('#include <common>', '#include <common>\n' + SURFACE_VERTEX_PARS)
+    .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n  ' + SURFACE_VERTEX);
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vWp;\nuniform sampler2D uGrain;')
-    .replace(
-      '#include <color_fragment>',
-      `#include <color_fragment>
-      float snowGrain = 0.0; // de korrel, ook voor de rand van de sneeuw (zie addSnow hieronder)
-      {
-        // De richting van dit vlak, uit de helling van de wereldpositie over het scherm
-        vec3 fn = normalize(cross(dFdx(vWp), dFdy(vWp)));
-        float standing = 1.0 - smoothstep(0.35, 0.65, abs(fn.y));
-        // Korrel: het plaatje over het vlak heen, langs de as waar het vlak naar kijkt
-        vec2 uv = abs(fn.y) > 0.5 ? vWp.xz : (abs(fn.x) > abs(fn.z) ? vWp.zy : vWp.xy);
-        float grain = texture2D(uGrain, uv * 0.5).r;
-        float fade = clamp(1.0 - fwidth(uv.x * 0.5) * 12.0, 0.0, 1.0);
-        snowGrain = (grain - 0.6) * fade;
-        // Voegen: liggende om de 9 cm en staande om de 18 cm, elke rij een halve steen verschoven
-        // (metselverband). Zacht van rand, en weg zodra ze kleiner dan een pixel worden.
-        float row = vWp.y * 11.1;
-        float fw = fwidth(row);
-        float visible = clamp(1.0 - fw * 5.0, 0.0, 1.0);
-        float across = uv.x * 5.55 + 0.5 * mod(floor(row), 2.0);
-        float seamY = 1.0 - smoothstep(0.06, 0.06 + fw, abs(fract(row) - 0.5));
-        float seamX = 1.0 - smoothstep(0.04, 0.04 + fwidth(across), abs(fract(across) - 0.5));
-        float seam = max(seamY, seamX * 0.8) * visible * standing;
-        diffuseColor.rgb *= (1.0 - 0.3 * seam) * (1.0 + (grain - 0.6) * 0.5 * fade);
-      }`,
-    );
+    .replace('#include <common>', '#include <common>\n' + SURFACE_FRAGMENT_PARS)
+    .replace('#include <color_fragment>', '#include <color_fragment>' + SURFACE_COLOUR)
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + SURFACE_RELIEF);
   // Regen: bovenkanten (daken, akkers) worden wat donkerder en glanzender. Na normal_fragment_maps, want pas dan
   // is de richting van het vlak bekend; de belichting leest roughnessFactor daarna. Alleen in de wereld (nevel):
   // pictogrammen in het bouwmenu blijven droog.
@@ -183,17 +155,28 @@ const isGlowing = (m: T3.Material) => {
   const e = (m as T3.MeshStandardMaterial).emissive;
   return !!e && (e.r > 0 || e.g > 0 || e.b > 0);
 };
+/**
+ * Een kopie van de vorm van een deel, op zijn plek gezet (matrix), met losse driehoeken. De richting van elk
+ * vlakje (de normaal) gaat mee: die bepaalt of iets hoekig of rond belicht wordt, en dat moet na het
+ * samenvoegen zo blijven. Een vorm zonder normalen krijgt ze hier (hoekig).
+ */
+function placedCopy(geo: T3.BufferGeometry, matrix: T3.Matrix4): T3.BufferGeometry {
+  const q = geo.index ? geo.toNonIndexed() : geo.clone();
+  if (!q.attributes.normal) q.computeVertexNormals();
+  q.applyMatrix4(matrix);
+  return q;
+}
 // Delen met hetzelfde (bijzondere) materiaal tot één mesh, zonder kleuren per hoekpunt
 function mergeSameMaterial(g: T3.Object3D, parts: T3.Mesh[], material: T3.Material): void {
   let n = 0;
   const gs = parts.map(o => {
     o.updateMatrix();
-    const q = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-    q.applyMatrix4(o.matrix);
+    const q = placedCopy(o.geometry, o.matrix);
     n += q.attributes.position.count;
     return q;
   });
-  const pos = new Float32Array(n * 3);
+  const pos = new Float32Array(n * 3),
+    nrm = new Float32Array(n * 3);
   // Ramen en glas: elk deel krijgt zijn eigen nummer (winPane), zodat de raam-shader elke ruit als geheel aan
   // of uit zet. Ook een glazen koepel van honderden hoekpunten is zo één ruit (zie windowShader).
   const isWindow = material === WIN || material === GLASS;
@@ -202,14 +185,15 @@ function mergeSameMaterial(g: T3.Object3D, parts: T3.Mesh[], material: T3.Materi
   gs.forEach((q, part) => {
     const count = q.attributes.position.count;
     pos.set((q.attributes.position as T3.BufferAttribute).array, k * 3);
+    nrm.set((q.attributes.normal as T3.BufferAttribute).array, k * 3);
     paneIds?.fill(part, k, k + count);
     k += count;
     q.dispose();
   });
   const mg = new T3.BufferGeometry();
   mg.setAttribute('position', new T3.BufferAttribute(pos, 3));
+  mg.setAttribute('normal', new T3.BufferAttribute(nrm, 3));
   if (paneIds) mg.setAttribute('winPane', new T3.BufferAttribute(paneIds, 1));
-  mg.computeVertexNormals();
   mg.computeBoundingSphere();
   mg.userData.merged = true; // hoort bij precies één model (zie disposeMerged)
   for (const o of parts) g.remove(o);
@@ -415,6 +399,25 @@ function paletteFamily(c: T3.Color): number | undefined {
   }
   return paletteFamilies.get(c.getHexString());
 }
+// Bolle en grillige vormen (keien, kruinen, bollen): daar hoort geen patroon van stenen of planken op
+const LUMPY_SHAPES = new Set(['IcosahedronGeometry', 'DodecahedronGeometry', 'OctahedronGeometry']);
+const hex2 = (v: number) =>
+  Math.round(Math.min(1, Math.max(0, v)) * 255)
+    .toString(16)
+    .padStart(2, '0');
+/**
+ * Het soort oppervlak van één deel: uit zijn kleur (zie util/surfacekind.ts), bijgestuurd door zijn vorm. Een kei
+ * of bol krijgt geen stenen of planken, en dun hout is een balk in plaats van een wand van planken.
+ * `shape` is de vorm zoals gemaakt, `placed` dezelfde vorm op zijn plek (voor de maten).
+ */
+function surfaceOfPart(c: T3.Color, shape: T3.BufferGeometry, placed: T3.BufferGeometry): SurfaceKind {
+  const kind = surfaceOfHex(hex2(c.r) + hex2(c.g) + hex2(c.b));
+  if (LUMPY_SHAPES.has(shape.type)) return kind === SURFACE.metal ? kind : SURFACE.plain;
+  if (kind !== SURFACE.wood) return kind;
+  if (!placed.boundingBox) placed.computeBoundingBox();
+  const size = placed.boundingBox!.getSize(tmpV3); // (net uitgerekend)
+  return woodShape(size.x, size.z, size.y);
+}
 /**
  * Eén vorm met kleuren per hoekpunt uit losse delen, elk met zijn eigen plaatsing (matrix). Met `shade`
  * (gebouwen) worden muren onderaan wat donkerder en krijgen hoekpunten die tegen een ander blok aan liggen
@@ -424,8 +427,7 @@ function paletteFamily(c: T3.Color): number | undefined {
 function bakeColours(items: [SolidMesh, T3.Matrix4][], shade: boolean, seed?: number): T3.BufferGeometry {
   let n = 0;
   const gs = items.map(([o, matrix]): [T3.BufferGeometry, T3.Color] => {
-    const q = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-    q.applyMatrix4(matrix);
+    const q = placedCopy(o.geometry, matrix);
     n += q.attributes.position.count;
     return [q, o.material.color];
   });
@@ -453,7 +455,10 @@ function bakeColours(items: [SolidMesh, T3.Matrix4][], shade: boolean, seed?: nu
   const tints =
     seed == null ? null : PALETTE.map((f, i) => f.tints[Math.floor(hash01(seed, 30 + i) * f.tints.length)]);
   const pos = new Float32Array(n * 3),
-    col = new Float32Array(n * 3);
+    nrm = new Float32Array(n * 3),
+    col = new Float32Array(n * 3),
+    // Het soort oppervlak per hoekpunt (alleen gebouwen: figuren hebben geen patroon)
+    surf = shade ? new Float32Array(n) : null;
   let k = 0;
   gs.forEach(([q, c], part) => {
     const cnt = q.attributes.position.count,
@@ -461,6 +466,8 @@ function bakeColours(items: [SolidMesh, T3.Matrix4][], shade: boolean, seed?: nu
     const family = tints ? paletteFamily(c) : undefined,
       tint = family == null || !tints ? NO_TINT : tints[family];
     pos.set(p, k * 3);
+    nrm.set((q.attributes.normal as T3.BufferAttribute).array, k * 3);
+    surf?.fill(surfaceOfPart(c, items[part][0].geometry, q), k, k + cnt);
     for (let i = 0; i < cnt; i += 3) {
       // Per driehoek: liggende vlakken (vloeren, platen, daken) houden hun volle kleur
       const flat =
@@ -487,8 +494,9 @@ function bakeColours(items: [SolidMesh, T3.Matrix4][], shade: boolean, seed?: nu
   });
   const mg = new T3.BufferGeometry();
   mg.setAttribute('position', new T3.BufferAttribute(pos, 3));
+  mg.setAttribute('normal', new T3.BufferAttribute(nrm, 3));
   mg.setAttribute('color', new T3.BufferAttribute(col, 3));
-  mg.computeVertexNormals();
+  if (surf) mg.setAttribute('surf', new T3.BufferAttribute(surf, 1));
   mg.computeBoundingSphere();
   // Deze vorm hoort bij precies één model: weg ermee als het model weggaat (zie disposeMerged)
   mg.userData.merged = true;
@@ -569,7 +577,6 @@ export function hullGeometry(geo: T3.BufferGeometry): T3.BufferGeometry {
 export const M_ = (c: Paint): T3.Material => (typeof c === 'string' ? mat(c) : c);
 export const WIN = new T3.MeshStandardMaterial({
   color: '#36424c',
-  flatShading: true,
   roughness: 0.4,
   metalness: 0.2,
   emissive: new T3.Color('#ffc46b'),
@@ -579,13 +586,11 @@ export const GLOWM = new T3.MeshStandardMaterial({
   color: '#5a2a10',
   emissive: new T3.Color('#ff8a2a'),
   emissiveIntensity: 1.4,
-  flatShading: true,
 });
 export const CYANM = new T3.MeshStandardMaterial({
   color: '#123c40',
   emissive: new T3.Color('#38e6e8'),
   emissiveIntensity: 1.2,
-  flatShading: true,
 });
 const FIREM = new T3.MeshBasicMaterial({ color: '#ff9d3a' }),
   FIREM2 = new T3.MeshBasicMaterial({ color: '#ffe08a' });
@@ -607,13 +612,33 @@ export function setColorBlind(on: boolean): void {
 export const GB = new T3.BoxGeometry(1, 1, 1);
 GB.translate(0, 0.5, 0);
 const GC: Record<string, T3.BufferGeometry> = {};
-export function gCyl(rt: number, rb: number, s: number, th?: number): T3.BufferGeometry {
-  const k = rt + '_' + rb + '_' + s + '_' + (th || 0);
-  if (GC[k]) return GC[k];
-  const g = new T3.CylinderGeometry(rt, rb, 1, s, 1, false, 0, th || TAU);
-  g.translate(0, 0.5, 0);
-  return (GC[k] = g);
+/** Vanaf zoveel zijden is een cilinder of kegel "rond" bedoeld; met minder is het een balk, paal of piramide. */
+const ROUND_FROM = 8;
+/** Zoveel zijden krijgt een ronde vorm van dichtbij minstens: dan zie je geen hoeken meer aan de rand. */
+const ROUND_SIDES = 16;
+/** Een hoekige vorm: elk vlakje krijgt zijn eigen richting, zodat het licht per vlak anders valt. */
+function faceted(g: T3.BufferGeometry): T3.BufferGeometry {
+  const flat = g.index ? g.toNonIndexed() : g;
+  flat.computeVertexNormals();
+  if (flat !== g) g.dispose();
+  return flat;
 }
+/**
+ * Een cilinder (of kegel als rt 0 is) van 1 hoog, met `s` zijden. Ronde vormen (8 zijden of meer) worden glad
+ * belicht en krijgen van dichtbij extra zijden: zo is een toren of ton echt rond in plaats van achtkantig. De
+ * hoekpunten van de oude vorm blijven op hun plek (we verdubbelen), dus wat ertegenaan gebouwd is, past nog.
+ */
+export function gCyl(rt: number, rb: number, s: number, th?: number): T3.BufferGeometry {
+  const round = s >= ROUND_FROM;
+  let sides = s;
+  if (round && detail) while (sides < ROUND_SIDES) sides *= 2;
+  const k = rt + '_' + rb + '_' + sides + '_' + (th || 0);
+  if (GC[k]) return GC[k];
+  const g = new T3.CylinderGeometry(rt, rb, 1, sides, 1, false, 0, th || TAU);
+  g.translate(0, 0.5, 0);
+  return (GC[k] = round ? g : faceted(g));
+}
+/** Een bol uit driehoekjes. Fijnheid 0 is hoekig (een kei, een kruin); vanaf 1 is hij rond en glad belicht. */
 export function gIco(d: number): T3.BufferGeometry {
   const k = 'i' + d;
   if (GC[k]) return GC[k];
@@ -658,7 +683,7 @@ const GPYR = (() => {
   const g = new T3.ConeGeometry(Math.SQRT1_2, 1, 4);
   g.rotateY(Math.PI / 4);
   g.translate(0, 0.5, 0);
-  return g;
+  return faceted(g);
 })();
 export function mk(
   geo: T3.BufferGeometry,
@@ -687,6 +712,76 @@ export function bx(g: T3.Object3D, w: number, h: number, d: number, c: Paint, x 
   if (detail && typeof c === 'string' && WALLS.has(c) && h >= 0.3 && w >= 0.35 && d >= 0.35)
     wallTrim(g, w, h, d, c, x, y, z, ry);
   return o;
+}
+/**
+ * De vorm van een blok met afgeronde staande hoeken, 1 breed, hoog en diep. De zijkant is glad belicht, zodat
+ * het licht zacht om de hoek loopt; boven en onder is hij plat. Met `lying` ligt hij op zijn kant (as naar voren).
+ */
+function roundedBlock(lying: boolean): T3.BufferGeometry {
+  const CORNER = 0.42; // hoe ver de hoek is afgerond (0,5 zou een cilinder zijn)
+  const STEPS = 3; // stukjes per hoek
+  // De omtrek, tegen de klok in van boven gezien: per hoek een kwart cirkel
+  const rim: { x: number; z: number; nx: number; nz: number }[] = [];
+  for (let corner = 0; corner < 4; corner++) {
+    const cx = (corner === 0 || corner === 3 ? 1 : -1) * (0.5 - CORNER);
+    const cz = (corner < 2 ? 1 : -1) * (0.5 - CORNER);
+    for (let i = 0; i <= STEPS; i++) {
+      const angle = (corner + i / STEPS) * (Math.PI / 2);
+      const nx = Math.cos(angle);
+      const nz = Math.sin(angle);
+      rim.push({ x: cx + nx * CORNER, z: cz + nz * CORNER, nx, nz });
+    }
+  }
+  const spots: number[] = [];
+  const normals: number[] = [];
+  const point = (x: number, y: number, z: number, nx: number, ny: number, nz: number) => {
+    spots.push(x, y, z);
+    normals.push(nx, ny, nz);
+  };
+  for (let i = 0; i < rim.length; i++) {
+    const a = rim[i];
+    const b = rim[(i + 1) % rim.length];
+    // De zijkant: twee driehoeken per stukje omtrek
+    point(a.x, -0.5, a.z, a.nx, 0, a.nz);
+    point(a.x, 0.5, a.z, a.nx, 0, a.nz);
+    point(b.x, 0.5, b.z, b.nx, 0, b.nz);
+    point(a.x, -0.5, a.z, a.nx, 0, a.nz);
+    point(b.x, 0.5, b.z, b.nx, 0, b.nz);
+    point(b.x, -0.5, b.z, b.nx, 0, b.nz);
+    // Boven- en onderkant: een waaier vanuit het midden
+    point(0, 0.5, 0, 0, 1, 0);
+    point(b.x, 0.5, b.z, 0, 1, 0);
+    point(a.x, 0.5, a.z, 0, 1, 0);
+    point(0, -0.5, 0, 0, -1, 0);
+    point(a.x, -0.5, a.z, 0, -1, 0);
+    point(b.x, -0.5, b.z, 0, -1, 0);
+  }
+  const g = new T3.BufferGeometry();
+  g.setAttribute('position', new T3.Float32BufferAttribute(spots, 3));
+  g.setAttribute('normal', new T3.Float32BufferAttribute(normals, 3));
+  if (lying) g.rotateX(Math.PI / 2);
+  g.translate(0, 0.5, 0);
+  return g;
+}
+const ROUNDED_UP = roundedBlock(false);
+const ROUNDED_LYING = roundedBlock(true);
+/**
+ * Een blok met afgeronde hoeken: voor lijven, armen en benen. Hij is even groot als een gewoon blok (bx), dus
+ * kleren en riemen eromheen blijven passen. Van ver weg (zonder detail) is het gewoon een blok.
+ */
+export function roundBx(
+  g: T3.Object3D,
+  w: number,
+  h: number,
+  d: number,
+  c: Paint,
+  x = 0,
+  y = 0,
+  z = 0,
+  lying = false,
+) {
+  const shape = detail ? (lying ? ROUNDED_LYING : ROUNDED_UP) : GB;
+  return mk(shape, M_(c), g, x, y, z, w, h, d);
 }
 // Muurkleuren: alleen deze blokken zijn muren (en geen tonnen, kisten of schoorstenen)
 const WALLS = new Set([
@@ -821,8 +916,13 @@ export function cn(g: T3.Object3D, r: number, h: number, c: Paint, x = 0, y = 0,
   }
   return cone;
 }
+/**
+ * Een bol. Fijnheid 0 blijft hoekig: dat zijn keien, kruinen en klonten. Een bol die rond bedoeld is (1 of
+ * meer) maken we van dichtbij een stap fijner, zodat je aan de rand geen hoeken meer ziet; heel kleine
+ * bolletjes niet: daar zie je het verschil niet.
+ */
 export const sp = (g: T3.Object3D, r: number, c: Paint, x = 0, y = 0, z = 0, d = 0, sy = 1) =>
-  mk(gIco(d), M_(c), g, x, y, z, r, r * sy, r);
+  mk(gIco(detail && d === 1 && r >= 0.06 ? 2 : d), M_(c), g, x, y, z, r, r * sy, r);
 export function gr(g: T3.Object3D, w: number, h: number, d: number, c: Paint, x = 0, y = 0, z = 0, ry = 0) {
   const roof = mk(GPRISM, M_(c), g, x, y, z, w, h, d, ry);
   if (detail && typeof c === 'string' && h > 0.15 && w * d > 0.15) {
@@ -840,10 +940,17 @@ export function gr(g: T3.Object3D, w: number, h: number, d: number, c: Paint, x 
 // Rijen dakpannen (of lagen riet): dunne latjes evenwijdig aan de nok, op beide dakvlakken.
 // Het dak is zo geen glad vlak meer maar heeft reliëf, bij elk gebouw met een zadeldak.
 const DARKER: Record<string, string> = {};
-const darker = (c: string) => (DARKER[c] ||= '#' + new T3.Color(c).multiplyScalar(0.8).getHexString());
+// (een donkere plint of lichte hoeksteen is van hetzelfde materiaal als de muur: zie sameSurfaceAs)
+function tintOf(cache: Record<string, string>, c: string, make: (colour: T3.Color) => T3.Color): string {
+  if (cache[c]) return cache[c];
+  const tint = '#' + make(new T3.Color(c)).getHexString();
+  if (/^#[0-9a-f]{6}$/i.test(c)) sameSurfaceAs(tint, c);
+  return (cache[c] = tint);
+}
+const WHITE = new T3.Color('#ffffff');
+const darker = (c: string) => tintOf(DARKER, c, colour => colour.multiplyScalar(0.8));
 const LIGHTER: Record<string, string> = {};
-const lighter = (c: string) =>
-  (LIGHTER[c] ||= '#' + new T3.Color(c).lerp(new T3.Color('#ffffff'), 0.22).getHexString());
+const lighter = (c: string) => tintOf(LIGHTER, c, colour => colour.lerp(WHITE, 0.22));
 const courseTilt = new T3.Euler(0, 0, 0, 'YXZ');
 function roofCourses(
   g: T3.Object3D,
@@ -1014,7 +1121,6 @@ export const C = {
 };
 export const GLASS = new T3.MeshStandardMaterial({
   color: '#7ab3cf',
-  flatShading: true,
   roughness: 0.15,
   metalness: 0.4,
   emissive: new T3.Color('#ffd79a'),
@@ -1074,6 +1180,7 @@ function windowShader(shader: T3.Shader): void {
     );
 }
 for (const m of [WIN, GLASS]) {
+  reflectSky(m, 1.3);
   m.onBeforeCompile = windowShader;
   // (ramen en glas hebben dezelfde shader-opbouw: ze mogen hetzelfde programma delen)
   m.customProgramCacheKey = () => 'tp-window';

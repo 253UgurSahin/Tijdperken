@@ -60,6 +60,8 @@ Een real-time strategiespel in de browser: leid je stam van de **steentijd** naa
   keer de moeilijkheid) en krijg je een medaille van brons, zilver of goud. Zet je de vredige modus aan, dan telt
   de score van dat spel half
 - 3D-wereld in WebGL ([three.js](https://threejs.org) r149), met dag/nacht, seizoenen, regen en schaduwen
+- Voorwerpen met een eigen oppervlak: bakstenen met voegen, planken met nerf, dakpannen, riet en pleister;
+  ronde vormen zijn echt rond, metaal en glas spiegelen de lucht, en bomen worden rijker als je inzoomt
 - RTS-interface: grondstoffen met dorpelingen per taak, selectiepaneel, knoppenraster en minikaart
 - Bouwen, verzamelen, gebied uitbreiden, onderzoek, een leger trainen en kampen veroveren
 - Paneel Verbeteren: werktuigen en wapens, gebouwen een niveau omhoog (ook alles tegelijk, met de totale kosten),

@@ -26,6 +26,8 @@ interface QualityLevel extends PostSettings {
   /** Hoeveel grassprieten en steentjes (0-1), en of grond, water, bomen en bergen fijn getekend worden. */
   scatter: number;
   fine: boolean;
+  /** Tot welke afstand van de camera (in tegels) bomen hun rijke vorm krijgen (0 = nooit), zie nodes.ts. */
+  lushTrees: number;
   /** Hoeveel lampen 's nachts echt licht geven (de lichtvlekken op de grond zijn er altijd). */
   lamps: number;
   /** Hooguit zo veel karren en dragers tegelijk op de weg (zie game/carts.ts). */
@@ -44,6 +46,7 @@ export const LEVELS: Record<string, QualityLevel> = {
     particles: false,
     scatter: 0, // geen grassprieten en steentjes
     fine: false, // eenvoudiger grond, water, bomen en bergen
+    lushTrees: 0,
     lamps: 0, // een nacht kost dan net zoveel als een dag
     carts: CART_CAP.low,
   },
@@ -56,8 +59,10 @@ export const LEVELS: Record<string, QualityLevel> = {
     post: true,
     bloom: false,
     outline: true,
+    sharpen: 0.3, // maakt goed dat deze stand met iets minder pixels rekent
     scatter: 0.5,
     fine: true,
+    lushTrees: 16, // pas als je inzoomt (zoom 1,7 en dichter): dan staan er weinig bomen in beeld
     lamps: 3,
     carts: CART_CAP.mid,
   },
@@ -72,10 +77,13 @@ export const LEVELS: Record<string, QualityLevel> = {
     post: true,
     bloom: true,
     outline: true,
-    sharpen: 0.22,
+    sharpen: 0.4,
     hdr: true, // felle kleuren: alleen echte lichten gloeien
     scatter: 1,
     fine: true,
+    // Zodra je een klein beetje inzoomt (zoom 1,1 en dichter). In het gewone overzicht staan er zoveel bomen in
+    // beeld dat de rijke vorm bijna twee keer zoveel tekenwerk kost, terwijl je het verschil daar amper ziet.
+    lushTrees: 25,
     lamps: 6,
     carts: CART_CAP.high,
   },
@@ -132,10 +140,11 @@ function customLevel(): QualityLevel {
     bloom: !!g.bloom,
     outline: !!g.outline,
     particles: g.particles !== false,
-    sharpen: g.bloom ? 0.22 : 0,
+    sharpen: g.bloom || g.outline ? 0.4 : 0,
     hdr: !!g.bloom,
     scatter: g.shadows ? 1 : 0.5,
     fine: (g.scale || 1) >= 0.8,
+    lushTrees: (g.scale || 1) >= 0.8 ? (g.shadows ? 25 : 16) : 0,
     lamps: g.shadows ? 6 : 3,
     carts: CART_CAP.mid,
   };
@@ -169,7 +178,7 @@ function apply(name: string, later?: boolean) {
   configurePost(L);
   setScatterDensity(L.scatter);
   setFineDetail(L.fine);
-  setNodeDetail(L.fine);
+  setNodeDetail(L.fine, L.lushTrees);
   // Lampen die uit staan doen niet mee in de shaders: op Laag kost een nacht zo net zoveel als een dag
   PL.forEach((p, i) => (p.visible = i < L.lamps));
   // Een ander aantal lampen geeft andere nachtshaders: die maken we klaar, anders hapert de eerste

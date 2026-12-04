@@ -46,6 +46,56 @@ function lumpy(geo: T3.BufferGeometry, seed: number, amount = 0.3) {
   g.computeVertexNormals();
   return g;
 }
+/**
+ * Maak een hoekige vorm zachter: elk hoekpunt krijgt een richting tussen "plat vlakje" (0) en "ronde bol" (1) in.
+ * Halverwege zie je nog wel vlakjes, maar zonder harde knikken: zo oogt een kruin als een klomp blad en niet als
+ * een geslepen steen. Hoekpunten op dezelfde plek tellen samen.
+ */
+const softA = new T3.Vector3(),
+  softB = new T3.Vector3();
+function softened(geo: T3.BufferGeometry, round: number): T3.BufferGeometry {
+  const g = geo.index ? geo.toNonIndexed() : geo.clone();
+  g.computeVertexNormals();
+  const p = g.attributes.position as T3.BufferAttribute,
+    n = g.attributes.normal as T3.BufferAttribute;
+  const keyAt = (i: number) =>
+    Math.round(p.getX(i) * 500) + ',' + Math.round(p.getY(i) * 500) + ',' + Math.round(p.getZ(i) * 500);
+  const sums = new Map<string, T3.Vector3>();
+  for (let i = 0; i < p.count; i++) {
+    const key = keyAt(i),
+      sum = sums.get(key) || new T3.Vector3();
+    sums.set(key, sum.add(softA.fromBufferAttribute(n, i)));
+  }
+  for (let i = 0; i < p.count; i++) {
+    const smooth = sums.get(keyAt(i))!; // (hierboven voor elk hoekpunt gezet)
+    softA.fromBufferAttribute(n, i).lerp(softB.copy(smooth).normalize(), round).normalize();
+    n.setXYZ(i, softA.x, softA.y, softA.z);
+  }
+  return g;
+}
+/**
+ * Eén laag takken van een spar, van dichtbij: een kegel met een rand als een ster. De punten zijn de uiteinden
+ * van de takken, die een beetje omlaag hangen. De top zit op hoogte 1, de rand op straal 1.
+ */
+function spruceTier(points: number, seed: number): T3.BufferGeometry {
+  const rim: [number, number, number][] = [];
+  for (let i = 0; i < points * 2; i++) {
+    const a = (i / (points * 2)) * TAU,
+      tip = i % 2 === 0,
+      r = (tip ? 1 : 0.66) * (0.88 + hash2(i, seed, 71) * 0.24);
+    rim.push([Math.cos(a) * r, tip ? -0.06 : 0.1, Math.sin(a) * r]);
+  }
+  const v: number[] = [];
+  for (let i = 0; i < rim.length; i++) {
+    const a = rim[i],
+      b = rim[(i + 1) % rim.length];
+    v.push(0, 1, 0, ...b, ...a); // de bovenkant, naar de top
+    v.push(0, 0.16, 0, ...a, ...b); // de onderkant, naar de stam
+  }
+  const g = new T3.BufferGeometry();
+  g.setAttribute('position', new T3.Float32BufferAttribute(v, 3));
+  return softened(g, 0.45);
+}
 // Bladeren wiegen zacht in de wind, met af en toe een vlaag die over het land trekt. Elke boom krijgt een eigen
 // ritme (op basis van zijn plek), en hoe hoger een stukje blad, hoe meer het beweegt. Onderin is het bladerdek
 // donkerder (daar komt minder licht), bovenin lichter: dat geeft de kruinen diepte. In de winter ligt er sneeuw
@@ -63,16 +113,32 @@ interface LeafLook {
   snow?: [number, number];
   /** Loofboom: in de winter kaal, met donkere takjes door de kruin (naaldbomen niet). */
   twigs?: boolean;
+  /**
+   * Het patroon van losse blaadjes: hoeveel vlekjes per tegel, en hoe ver ze omhoog zijn uitgerekt (1 = rond
+   * zoals blad, kleiner = lange strepen omlaag zoals naalden aan een tak).
+   */
+  leaf?: [number, number];
 }
+// GLSL: een laag ronde vlekjes in een rooster van vakjes, elk vlekje toevallig lichter of donkerder (-0,5..0,5)
+const LEAF_SPOTS = `float leafSpots(vec3 p) {
+  vec3 cell = floor(p);
+  float rnd = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  float dist = length(fract(p) - 0.5);
+  return (rnd - 0.5) * (1.0 - smoothstep(0.22, 0.5, dist));
+}
+`;
 function foliage(color: string, look: LeafLook = {}): T3.MeshStandardMaterial {
   const { low = 0.25, high = 1.1, blossom = { value: 0 }, snow = [0.6, 0.85], twigs = false } = look;
-  const m = new T3.MeshStandardMaterial({ color, flatShading: true, roughness: 0.88 });
+  const leaf = look.leaf || [15, 1];
+  // (geen flatShading: de vormen zelf zijn hoekig of zacht, zie leafClump en gCyl in kit.ts)
+  const m = new T3.MeshStandardMaterial({ color, roughness: 0.88 });
   m.onBeforeCompile = shader => {
     shader.uniforms.uWind = WIND;
     shader.uniforms.uShadeRange = { value: new T3.Vector2(low, high) };
     shader.uniforms.uBlossom = blossom;
     shader.uniforms.uSnowMask = { value: new T3.Vector2(snow[0], snow[1]) };
     shader.uniforms.uTwigs = { value: twigs ? 1 : 0 };
+    shader.uniforms.uLeaf = { value: new T3.Vector2(leaf[0], leaf[1]) };
     shader.vertexShader =
       'uniform float uWind;\nvarying float vLeafY;\nvarying float vPick;\n' +
       shader.vertexShader.replace(
@@ -92,12 +158,23 @@ function foliage(color: string, look: LeafLook = {}): T3.MeshStandardMaterial {
       );
     shader.fragmentShader =
       'uniform vec2 uShadeRange;\nuniform vec2 uSnowMask;\nuniform float uBlossom;\nuniform float uTwigs;\n' +
+      'uniform vec2 uLeaf;\n' +
+      LEAF_SPOTS +
       'varying float vLeafY;\nvarying float vPick;\n' +
       shader.fragmentShader
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
         diffuseColor.rgb *= mix(0.66, 1.08, smoothstep(uShadeRange.x, uShadeRange.y, vLeafY));
+        // Losse blaadjes: lichte en donkere vlekjes over de kruin, vast op hun plek in de wereld. Twee lagen van
+        // verschillende grootte door elkaar, zodat je geen raster ziet. Van ver vervagen ze.
+        {
+          vec3 leafAt = (vec4(-vViewPosition - viewMatrix[3].xyz, 0.0) * viewMatrix).xyz;
+          leafAt *= vec3(uLeaf.x, uLeaf.x * uLeaf.y, uLeaf.x);
+          float leafSeen = clamp(1.0 - length(fwidth(leafAt)) * 0.9, 0.0, 1.0);
+          float leaves = leafSpots(leafAt) + 0.6 * leafSpots(leafAt * 0.47 + 7.3);
+          diffuseColor.rgb *= 1.0 + leaves * 0.34 * leafSeen;
+        }
         // Winter: een kale kruin is geen dicht blok maar een wirwar van takken. Donkere streepjes door de kruin
         // (een golfpatroon over de plek in de wereld) laten hem open ogen, en niet als een steen met sneeuw erop.
         // (uSnowCover komt van addSnow hieronder: zo groeit het mee met de sneeuw, zonder eigen seizoenswaarde.)
@@ -146,8 +223,8 @@ function foliage(color: string, look: LeafLook = {}): T3.MeshStandardMaterial {
   return m;
 }
 export const FOL: Record<string, T3.MeshStandardMaterial> = {
-  pine: foliage('#3f6b3f', { snow: [0.32, 0.62] }),
-  pine2: foliage('#4a7a45', { snow: [0.32, 0.62] }),
+  pine: foliage('#3f6b3f', { snow: [0.32, 0.62], leaf: [22, 0.35] }),
+  pine2: foliage('#4a7a45', { snow: [0.32, 0.62], leaf: [22, 0.35] }),
   birch: foliage('#8fbf5a', { low: 0.5, high: 1.3, blossom: BLOSSOM, snow: [0.6, 0.85], twigs: true }),
   oak: foliage('#4f8a3c', { low: 0.35, high: 1.15, blossom: BLOSSOM, snow: [0.6, 0.85], twigs: true }),
   bush: foliage('#4d7d38', { low: 0.0, high: 0.32, snow: [0.55, 0.85], twigs: true }),
@@ -330,6 +407,138 @@ for (const k in NVAR) {
   FAR_SET[k] = HIDDEN_FAR[k]?.length ? mergeByMaterial(NVAR[k], HIDDEN_FAR[k]) : NEAR_SET[k];
 }
 
+/*
+ * Van dichtbij (zie nodeTier) krijgen bomen en struiken een rijkere vorm: een ronde stam met een voet, een kruin
+ * uit veel zachte klompen blad, en sparren met takkige lagen. Van iets verder zie je dat verschil niet meer en
+ * tekenen we de eenvoudige vorm van hierboven: een bos van duizend bomen blijft zo licht.
+ */
+// Klompen blad met deuken, half zacht belicht. Grote klompen zijn fijner dan BLOB (80 vlakjes in plaats van 20),
+// kleine klompen iets grover (32 vlakjes): daar zie je het verschil niet, en een bos telt duizenden klompen.
+const LEAF = [1, 2, 3, 4].map(seed => softened(lumpy(gIco(1), 10 + seed, 0.34), 0.6));
+const LEAF_SMALL = [1, 2, 3].map(seed =>
+  softened(lumpy(new T3.OctahedronGeometry(1, 1), 20 + seed, 0.3), 0.6),
+);
+/** Vanaf deze breedte krijgt een klomp blad de fijne vorm. */
+const BIG_CLUMP = 0.25;
+const TIER = [1, 2, 3].map(seed => spruceTier(7, seed));
+/** Een ronde, gladde koker van 1 hoog zonder deksels (de onderkant zit in de grond, de bovenkant in de kruin). */
+function stem(top: number, bottom: number): T3.BufferGeometry {
+  const g = new T3.CylinderGeometry(top, bottom, 1, 8, 1, true);
+  g.translate(0, 0.5, 0);
+  return g;
+}
+/** Een ronde stam die naar boven dunner wordt, met een brede voet. */
+const trunk = (c: string, r: number, h: number): NodePart[] => [
+  bakePart(stem(r * 0.72, r), c, 0, 0, 0, 1, h, 1),
+  bakePart(stem(r * 1.05, r * 1.7), c, 0, 0, 0, 1, 0.09, 1),
+];
+/** Klompen blad rond een middelpunt: [x, y, z, breedte, hoogte]. Elke klomp een andere vorm en draaiing. */
+const crown = (m: T3.Material, clumps: [number, number, number, number, number][]): NodePart[] =>
+  clumps.map(([x, y, z, w, h], i) => {
+    const shape = w >= BIG_CLUMP ? LEAF[i % LEAF.length] : LEAF_SMALL[i % LEAF_SMALL.length];
+    return bakePart(shape, m, x, y, z, w, h, w, [0, i * 1.9, 0]);
+  });
+/** Lagen takken van een spar, van breed onderaan naar smal bovenaan: [hoogte, straal, lengte]. */
+const tiers = (layers: [number, number, number][]): NodePart[] =>
+  layers.map(([y, r, h], i) =>
+    bakePart(TIER[i % TIER.length], i % 2 ? FOL.pine2 : FOL.pine, 0, y, 0, r, h, r, [0, i * 0.7, 0]),
+  );
+const CLOSE_PARTS: Record<string, NodePart[]> = {
+  pine: [
+    ...trunk(C.woodd, 0.07, 0.5),
+    ...tiers([
+      [0.24, 0.46, 0.4],
+      [0.46, 0.38, 0.38],
+      [0.68, 0.3, 0.36],
+      [0.9, 0.21, 0.32],
+      [1.08, 0.12, 0.26],
+    ]),
+  ],
+  pineTall: [
+    ...trunk(C.woodd, 0.07, 0.55),
+    ...tiers([
+      [0.2, 0.47, 0.36],
+      [0.4, 0.41, 0.36],
+      [0.6, 0.34, 0.34],
+      [0.8, 0.27, 0.32],
+      [1.0, 0.19, 0.3],
+      [1.18, 0.11, 0.26],
+    ]),
+  ],
+  birch: [
+    ...trunk('#e8e4d8', 0.05, 0.78),
+    bakePart(GB, '#3a3630', 0.02, 0.22, 0, 0.075, 0.04, 0.075),
+    bakePart(GB, '#3a3630', -0.02, 0.48, 0.01, 0.07, 0.035, 0.07),
+    BRANCH('#d9d4c6', 0.05, 0.56, 0.02, 0.4, -1.0, 0.24),
+    BRANCH('#d9d4c6', -0.05, 0.62, -0.03, 2.8, -1.0, 0.2),
+    ...crown(FOL.birch, [
+      [0, 0.92, 0, 0.26, 0.3],
+      [0.15, 0.8, 0.07, 0.17, 0.2],
+      [-0.14, 0.84, -0.06, 0.16, 0.19],
+      [0.03, 1.14, 0.02, 0.17, 0.2],
+      [-0.03, 0.76, 0.15, 0.14, 0.16],
+    ]),
+  ],
+  birchPair: [
+    ...trunk('#e8e4d8', 0.05, 0.9),
+    bakePart(GB, '#3a3630', 0, 0.3, 0, 0.085, 0.05, 0.085),
+    bakePart(GB, '#3a3630', -0.02, 0.56, 0.01, 0.07, 0.035, 0.07),
+    BRANCH('#d9d4c6', 0.05, 0.6, 0.02, 0.6, -1.0, 0.22),
+    ...crown(FOL.birch, [
+      [0.03, 0.8, 0, 0.25, 0.25],
+      [-0.14, 0.9, -0.08, 0.16, 0.18],
+      [0.16, 0.72, 0.08, 0.15, 0.16],
+      [-0.02, 1.1, 0.02, 0.2, 0.24],
+      [0.08, 1.28, -0.02, 0.12, 0.15],
+    ]),
+  ],
+  oak: [
+    ...trunk('#6e5537', 0.085, 0.5),
+    BRANCH('#6e5537', 0.08, 0.38, 0.04, 0.3, -0.9),
+    BRANCH('#6e5537', -0.06, 0.4, -0.05, 2.6, -1.0, 0.26),
+    ...crown(FOL.oak, [
+      [0, 0.8, 0, 0.42, 0.34],
+      [0.22, 0.64, 0.1, 0.25, 0.22],
+      [-0.2, 0.62, -0.14, 0.24, 0.21],
+      [0.04, 1.03, 0.02, 0.26, 0.2],
+      [-0.12, 0.66, 0.22, 0.2, 0.18],
+      [0.14, 0.7, -0.22, 0.2, 0.18],
+      [-0.26, 0.82, 0.06, 0.18, 0.17],
+    ]),
+  ],
+  oakWide: [
+    ...trunk('#6e5537', 0.1, 0.54),
+    BRANCH('#6e5537', 0.1, 0.42, 0.02, 0.2, -1.0, 0.32),
+    BRANCH('#6e5537', -0.08, 0.44, 0.08, 2.0, -1.0, 0.3),
+    ...crown(FOL.oak, [
+      [0, 0.84, 0, 0.4, 0.32],
+      [0.26, 0.68, 0.06, 0.26, 0.23],
+      [-0.22, 0.7, 0.14, 0.24, 0.22],
+      [0.02, 0.66, -0.26, 0.24, 0.21],
+      [-0.06, 1.05, -0.04, 0.28, 0.21],
+      [-0.24, 0.62, -0.2, 0.2, 0.18],
+      [0.2, 0.9, -0.14, 0.2, 0.18],
+      [0.1, 0.64, 0.26, 0.2, 0.17],
+    ]),
+  ],
+  bush: [
+    ...crown(FOL.bush, [
+      [0, 0.14, 0, 0.23, 0.18],
+      [0.15, 0.1, 0.08, 0.15, 0.12],
+      [-0.13, 0.09, -0.06, 0.13, 0.11],
+      [0.03, 0.11, -0.16, 0.12, 0.1],
+    ]),
+    bakePart(gIco(0), '#c43c3c', 0.08, 0.28, 0.06, 0.045, 0.045, 0.045),
+    bakePart(gIco(0), '#c43c3c', -0.1, 0.24, 0.02, 0.045, 0.045, 0.045),
+    bakePart(gIco(0), '#d4483e', 0.2, 0.2, 0.12, 0.038, 0.038, 0.038),
+    bakePart(gIco(0), '#c43c3c', -0.02, 0.3, -0.1, 0.038, 0.038, 0.038),
+    bakePart(gIco(0), '#d4483e', 0.16, 0.26, -0.04, 0.034, 0.034, 0.034),
+  ],
+};
+// (wat geen rijke vorm heeft, zoals rotsen en ertsen, houdt van dichtbij de gewone vorm: dezelfde, geen kopie)
+const CLOSE_SET: Record<string, NodePart[]> = {};
+for (const k in NVAR) CLOSE_SET[k] = CLOSE_PARTS[k] ? mergeByMaterial(CLOSE_PARTS[k]) : NEAR_SET[k];
+
 // Losse rotsblokken op de bergen: zo zijn de bergen niet glad maar ruw en rotsig.
 // Ze staan half in de grond en krijgen bovenop de berg een laagje sneeuw (lichtere kleur).
 // (Eenvoudige vormen en geen eigen schaduw: het zijn er veel, en ze moeten licht blijven)
@@ -391,16 +600,35 @@ function placeCrags(x0: number, x1: number, y0: number, y1: number, area: Quad) 
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
   });
 }
-/** De getekende vormen van één soort: dichtbij en ver weg (die delen dezelfde plekken en kleuren). */
+/**
+ * De getekende vormen van één soort: van heel dichtbij (close, de rijke vorm), gewoon (near) en ver weg (far).
+ * Ze delen dezelfde plekken en kleuren; er is er steeds maar één zichtbaar.
+ */
 interface NodeMeshes {
+  close: T3.InstancedMesh[];
   near: T3.InstancedMesh[];
   far: T3.InstancedMesh[];
 }
 let NI3: Record<string, NodeMeshes> = {};
+/** Alle meshes van één soort, elk één keer (close kan dezelfde lijst zijn als near). */
+const allMeshes = (set: NodeMeshes): T3.InstancedMesh[] =>
+  set.close === set.near ? [...set.near, ...set.far] : [...set.close, ...set.near, ...set.far];
 // Op "laag" alleen de eenvoudige boomvormen en minder rotsblokken: dat scheelt veel driehoekjes
 let richTrees = true;
-/** Rijke bomen en bergen aan (middel/hoog) of uit (laag); bouwt de bronnen opnieuw op. */
-export function setNodeDetail(rich: boolean) {
+/**
+ * Tot welke afstand van de camera (in tegels) bomen hun rijke vorm van dichtbij krijgen. Op Hoog is dat ook
+ * het gewone beeld; op Middel pas als je inzoomt (0 = nooit, op Laag).
+ */
+let lushDist = 0;
+/**
+ * Rijke bomen en bergen aan (middel/hoog) of uit (laag), en tot welke afstand de bomen hun rijke vorm krijgen;
+ * bouwt de bronnen opnieuw op.
+ */
+export function setNodeDetail(rich: boolean, lush = 0) {
+  if (lush !== lushDist) {
+    lushDist = lush;
+    applyNodeLook();
+  }
   if (rich === richTrees) return;
   richTrees = rich;
   drawnArea = null; // bij de volgende controle alles opnieuw neerzetten
@@ -432,6 +660,13 @@ let drawnArea: Quad | null = null,
   drawnSize = 0;
 // Ver uitgezoomd (zie isFar in camera.ts): geen schaduw van bomen en rotsen, en geen kleine onderdelen
 let farLook = false;
+// Dichtbij genoeg voor de rijke bomen (zie lushDist)
+let closeLook = false;
+/** Is de camera dichtbij genoeg voor de rijke bomen? Met wat speling, anders flikkert het bij het zoomen. */
+function wantClose(): boolean {
+  if (!richTrees || lushDist <= 0) return false;
+  return camDist() < lushDist * (closeLook ? 1.08 : 1);
+}
 
 /** De vier hoeken van het beeld op de grond, het midden ertussen en de afstand tot de verste hoek. */
 function viewOnGround() {
@@ -465,6 +700,8 @@ function inQuad(q: Quad, x: number, y: number): boolean {
 export function nodesNeedUpdate(): boolean {
   const area = drawnArea;
   if (!area || isFar() !== farLook) return true;
+  // Dichterbij of verder weg: alleen een andere vorm tonen, de plekken blijven dezelfde
+  if (wantClose() !== closeLook) applyNodeLook();
   const view = viewOnGround();
   if (view.size < drawnSize * 0.5) return true;
   return stretch(view.quad, view.cx, view.cy, 1, 2).some(([x, y]) => !inQuad(area, x, y));
@@ -472,17 +709,22 @@ export function nodesNeedUpdate(): boolean {
 function applyNodeLook() {
   // (op "laag" ook dichtbij de set zonder de kleine onderdelen)
   const useFar = farLook || !richTrees;
+  closeLook = !useFar && wantClose();
   for (const v in NI3) {
     const shadow = !farLook && v !== 'oil' && v !== 'sand';
-    // Lege vormen onzichtbaar: dan slaat three.js ze helemaal over (geen shader en geen buffers klaarzetten)
-    for (const m of NI3[v].near) {
-      m.castShadow = shadow;
-      m.visible = !useFar && m.count > 0;
-    }
-    for (const m of NI3[v].far) {
-      m.castShadow = shadow;
-      m.visible = useFar && m.count > 0;
-    }
+    const show = (meshes: T3.InstancedMesh[], on: boolean) => {
+      // Lege vormen onzichtbaar: dan slaat three.js ze helemaal over (geen shader en geen buffers klaarzetten)
+      for (const m of meshes) {
+        m.castShadow = shadow;
+        m.visible = on && m.count > 0;
+      }
+    };
+    const set = NI3[v];
+    // (een soort zonder rijke vorm heeft bij close dezelfde lijst als bij near: dan telt de laatste regel)
+    show(set.far, useFar);
+    show(set.near, !useFar && !closeLook);
+    if (set.close !== set.near) show(set.close, closeLook);
+    else if (closeLook) show(set.near, true);
   }
 }
 
@@ -517,7 +759,7 @@ export function rebuildNodes(full?: boolean): void {
     y1 = Math.min(H - 1, Math.ceil(Math.max(...ys)));
   if (full) {
     for (const k in NI3)
-      for (const m of [...NI3[k].near, ...NI3[k].far]) {
+      for (const m of allMeshes(NI3[k])) {
         NGROUP.remove(m);
         m.dispose(); // (de buffers met plekken en kleuren meteen vrijgeven, niet pas bij de garbage collector)
       }
@@ -541,7 +783,9 @@ export function rebuildNodes(full?: boolean): void {
         return m;
       };
       const near = NEAR_SET[v].map(instanced),
-        far = FAR_SET[v].map(instanced);
+        far = FAR_SET[v].map(instanced),
+        // (zonder rijke vorm: gewoon dezelfde meshes als near)
+        close = CLOSE_SET[v] === NEAR_SET[v] ? near : CLOSE_SET[v].map(instanced);
       // Ver weg gebruikt dezelfde buffers met plekken en kleuren als dichtbij: die schrijven we maar één keer.
       // (Eerst één kleur zetten, zodat de kleurbuffer bestaat voor we hem delen.)
       for (const m of near) {
@@ -551,11 +795,11 @@ export function rebuildNodes(full?: boolean): void {
           m.instanceColor = near[0].instanceColor;
         }
       }
-      for (const m of far) {
+      for (const m of close === near ? far : [...far, ...close]) {
         m.instanceMatrix = near[0].instanceMatrix;
         m.instanceColor = near[0].instanceColor;
       }
-      NI3[v] = { near, far };
+      NI3[v] = { close, near, far };
     }
   }
   const n: Record<string, number> = {};
@@ -598,7 +842,7 @@ export function rebuildNodes(full?: boolean): void {
       n[v] = k + 1;
     }
   for (const v in NI3) {
-    for (const m of [...NI3[v].near, ...NI3[v].far]) m.count = n[v];
+    for (const m of allMeshes(NI3[v])) m.count = n[v];
     const first = NI3[v].near[0];
     first.instanceMatrix.needsUpdate = true;
     if (first.instanceColor) first.instanceColor.needsUpdate = true;
