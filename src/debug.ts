@@ -25,6 +25,8 @@ interface DevTools {
   /** De 3D-scène (R3.info: hoeveel er getekend wordt) en de beeldkwaliteit: __tp.quality.setQuality('mid'). */
   scene3d?: typeof scene3d;
   quality?: typeof quality;
+  /** Het laden van de echte materialen: __tp.materials.materialProgress. */
+  materials?: typeof materials;
   caches?: typeof caches;
   config?: typeof config;
   meteor?: () => void;
@@ -133,6 +135,8 @@ import * as scene3d from './render/scene';
 import * as quality from './render/quality';
 window.__tp.scene3d = scene3d;
 window.__tp.quality = quality;
+import * as materials from './render/matload';
+window.__tp.materials = materials;
 import * as caches from './game/caches';
 window.__tp.caches = caches;
 import * as config from './config';

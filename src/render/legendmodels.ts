@@ -487,7 +487,7 @@ export const LEGEND_MODELS: Record<string, (g: T3.Group) => void> = {
     const IRON = '#3d3f45',
       BRICK = '#8a4a38',
       FACE = '#f6f0dc',
-      TRIM = '#b9853a';
+      TRIM = C.bronze;
     cy(g, 0.94, 0.1, C.stoned, 0, 0, 0, 8);
     cy(g, 0.8, 0.08, C.stone, 0, 0.1, 0, 8);
     // Het geraamte: vier ijzeren palen met dwarsbalken; de twee kanten van de camera af zijn dichtgemetseld

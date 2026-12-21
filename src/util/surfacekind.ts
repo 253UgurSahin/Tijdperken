@@ -1,9 +1,11 @@
 // Welk soort oppervlak bij een kleur van de 3D-bouwdoos hoort: metselwerk, planken, dakpannen, riet, pleister of metaal.
+import type { MaterialName } from '../data/materials';
 
 /*
  * De modellen zijn opgebouwd uit gekleurde blokken. Aan de kleur zien we wat het moet voorstellen: baksteenrood
  * is een muur, bruin is hout, leigrijs is een dak. De 3D-wereld tekent daar het passende patroon op (zie
- * render/surface.ts). Dit bestand is puur: alleen kleuren en getallen, dus te testen.
+ * render/surface.ts) en, zodra ze geladen zijn, het echte materiaal (zie data/materials.ts).
+ * Dit bestand is puur: alleen kleuren en getallen, dus te testen.
  */
 
 /** De soorten oppervlak. Het getal gaat mee naar de videokaart (één getal per hoekpunt). */
@@ -29,27 +31,78 @@ export const SURFACE = {
 } as const;
 export type SurfaceKind = (typeof SURFACE)[keyof typeof SURFACE];
 
-// De vaste kleuren van de bouwdoos (dezelfde als C in render/kit.ts) en hun soort
-const KNOWN: Record<string, SurfaceKind> = {
-  aaa69b: SURFACE.masonry, // steen
-  '86837b': SURFACE.masonry, // donkere steen
-  a3553f: SURFACE.masonry, // baksteen
-  c6a479: SURFACE.masonry, // leem
-  '8a6a44': SURFACE.wood,
-  '5f4630': SURFACE.wood,
-  '566170': SURFACE.tiles, // leien
-  a5523e: SURFACE.tiles, // dakpannen
-  b8955a: SURFACE.thatch,
-  e5dbc5: SURFACE.plaster,
-  e9ecee: SURFACE.plaster, // wit
-  b8b9b2: SURFACE.plaster, // beton
-  '8e979f': SURFACE.metal,
-  '4c5359': SURFACE.metal,
-  b9853a: SURFACE.metal, // brons
-  '6e5236': SURFACE.plain, // aarde: bruin, maar geen hout
-};
+/** Wat een kleur voorstelt: het patroon, en het echte materiaal dat erbij hoort (null: geen, dan blijft het effen). */
+export interface Surface {
+  kind: SurfaceKind;
+  material: MaterialName | null;
+}
+const of = (kind: SurfaceKind, material: MaterialName | null): Surface => ({ kind, material });
+
+/**
+ * De vaste kleuren van de bouwdoos (C in render/kit.ts). Het zijn de gemiddelde kleuren van echte materialen: grijzer en
+ * zachter dan je denkt. Het korrelige, het vuil en de lichte en donkere plekken komen uit het materiaal zelf.
+ */
+export const PAINT = {
+  wood: '#876b4c',
+  woodd: '#654f3a',
+  log: '#75624c',
+  thatch: '#a68d60',
+  shingle: '#857a6a',
+  slate: '#666a6e',
+  tile: '#a5614a',
+  stone: '#a59e90',
+  stoned: '#857e72',
+  ashlar: '#b3aa99',
+  brick: '#9b614b',
+  clay: '#b79a74',
+  plaster: '#dccfb6',
+  white: '#e2e0d9',
+  concrete: '#aca9a0',
+  metal: '#8a9095',
+  dmetal: '#555a5e',
+  corrugated: '#80868a',
+  bronze: '#a5793f',
+  glass: '#6fa7c4',
+  soil: '#6a523a',
+  field: '#5f4a33',
+  paving: '#9d968a',
+  cobble: '#8b857b',
+  gravel: '#98907f',
+} as const;
+
+// Wat elke vaste kleur voorstelt (de sleutel is de kleur zonder #)
+const KNOWN: Record<string, Surface> = Object.fromEntries(
+  (
+    [
+      [PAINT.wood, SURFACE.wood, 'planken'],
+      [PAINT.woodd, SURFACE.wood, 'planken'],
+      [PAINT.log, SURFACE.wood, 'schors'],
+      [PAINT.thatch, SURFACE.thatch, 'riet'],
+      [PAINT.shingle, SURFACE.tiles, 'shingel'],
+      [PAINT.slate, SURFACE.tiles, 'leisteen'],
+      [PAINT.tile, SURFACE.tiles, 'dakpan'],
+      [PAINT.stone, SURFACE.masonry, 'blokken'],
+      [PAINT.stoned, SURFACE.masonry, 'veldsteen'],
+      [PAINT.ashlar, SURFACE.masonry, 'hardsteen'],
+      [PAINT.brick, SURFACE.masonry, 'baksteen'],
+      [PAINT.clay, SURFACE.plaster, 'pleister'],
+      [PAINT.plaster, SURFACE.plaster, 'pleister'],
+      [PAINT.white, SURFACE.plaster, 'pleister'],
+      [PAINT.concrete, SURFACE.plaster, 'beton'],
+      [PAINT.metal, SURFACE.metal, 'verf'],
+      [PAINT.dmetal, SURFACE.metal, 'staal'],
+      [PAINT.corrugated, SURFACE.metal, 'golfplaat'],
+      [PAINT.bronze, SURFACE.metal, 'verf'],
+      [PAINT.soil, SURFACE.plain, 'aarde'], // bruin, maar geen hout
+      [PAINT.field, SURFACE.plain, 'akker'],
+      [PAINT.paving, SURFACE.masonry, 'tegel'],
+      [PAINT.cobble, SURFACE.masonry, 'kei'],
+      [PAINT.gravel, SURFACE.plain, 'grind'],
+    ] as const
+  ).map(([hex, kind, material]) => [hex.slice(1), of(kind, material)]),
+);
 // Kleuren die van een bekende kleur zijn afgeleid (een donkere plint, een lichte hoeksteen): zie sameSurfaceAs
-const DERIVED = new Map<string, SurfaceKind>();
+const DERIVED = new Map<string, Surface>();
 
 /** Maak van '#A3553F' of 'a3553f' de sleutel 'a3553f'. */
 const keyOf = (hex: string): string => hex.replace('#', '').toLowerCase();
@@ -57,11 +110,14 @@ const keyOf = (hex: string): string => hex.replace('#', '').toLowerCase();
 /** Deze kleur is een tint van `like` (iets donkerder of lichter): hij krijgt hetzelfde soort oppervlak. */
 export function sameSurfaceAs(hex: string, like: string): void {
   const key = keyOf(hex);
-  if (!(key in KNOWN)) DERIVED.set(key, surfaceOfHex(like));
+  if (!(key in KNOWN)) DERIVED.set(key, describeHex(like));
 }
 
 /** Het soort oppervlak bij een kleur (als '#rrggbb' of 'rrggbb'). */
-export function surfaceOfHex(hex: string): SurfaceKind {
+export const surfaceOfHex = (hex: string): SurfaceKind => describeHex(hex).kind;
+
+/** Het soort oppervlak en het echte materiaal bij een kleur (als '#rrggbb' of 'rrggbb'). */
+export function describeHex(hex: string): Surface {
   const key = keyOf(hex);
   if (key in KNOWN) return KNOWN[key];
   const derived = DERIVED.get(key);
@@ -69,16 +125,17 @@ export function surfaceOfHex(hex: string): SurfaceKind {
   return guessSurface(key);
 }
 
+const PLAIN = of(SURFACE.plain, null);
 /**
  * Een kleur die we niet kennen: we raden naar de tint. Bruin is hout, neutraal lichtgrijs is steen, bijna wit
  * is pleister. Al het andere (felle kleuren, groen, heel donker) blijft effen: liever geen patroon dan een fout
  * patroon, zoals bakstenen op een draak.
  */
-function guessSurface(key: string): SurfaceKind {
+function guessSurface(key: string): Surface {
   const r = parseInt(key.slice(0, 2), 16) / 255,
     g = parseInt(key.slice(2, 4), 16) / 255,
     b = parseInt(key.slice(4, 6), 16) / 255;
-  if (Number.isNaN(r + g + b)) return SURFACE.plain;
+  if (Number.isNaN(r + g + b)) return PLAIN;
   const max = Math.max(r, g, b),
     min = Math.min(r, g, b),
     light = (max + min) / 2,
@@ -94,11 +151,11 @@ function guessSurface(key: string): SurfaceKind {
     if (hue < 0) hue += 360;
   }
   if (hue >= 15 && hue <= 45 && colourful >= 0.15 && colourful <= 0.7 && light >= 0.12 && light <= 0.55)
-    return SURFACE.wood;
-  if (colourful < 0.1 && light >= 0.5 && light <= 0.74) return SURFACE.masonry;
+    return of(SURFACE.wood, 'planken');
+  if (colourful < 0.1 && light >= 0.5 && light <= 0.74) return of(SURFACE.masonry, 'hardsteen');
   // (bij bijna wit zegt 'kleurig' weinig: daar tellen we het verschil tussen de drie kleuren zelf)
-  if (light > 0.86 && spread < 0.12) return SURFACE.plaster;
-  return SURFACE.plain;
+  if (light > 0.86 && spread < 0.12) return of(SURFACE.plaster, 'pleister');
+  return PLAIN;
 }
 
 /**

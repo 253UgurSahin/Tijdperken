@@ -8,6 +8,7 @@ import { RES } from '../data/resources';
 import { G, sel } from '../game/state';
 import { RINGG, quadG, ringAt } from './decals';
 import {
+  C,
   bx,
   cy,
   disposeMerged,
@@ -293,7 +294,7 @@ function materialPile(g: T3.Object3D, age: number, x: number, z: number, side: n
     }
   } else if (age <= 4) {
     // Steenblokken en een stapeltje planken; in de Gouden Eeuw baksteen
-    const stone = age >= 4 ? '#a3553f' : '#aaa69b';
+    const stone = age >= 4 ? C.brick : C.stone;
     bx(g, 0.12 * k, 0.08 * k, 0.1 * k, stone, x - side * 0.05, 0, z - 0.04);
     bx(g, 0.1 * k, 0.08 * k, 0.1 * k, stone, x + side * 0.07, 0, z - 0.03);
     bx(g, 0.1 * k, 0.07 * k, 0.09 * k, stone, x + side * 0.01, 0.08 * k, z - 0.035);
