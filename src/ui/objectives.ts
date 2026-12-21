@@ -15,21 +15,23 @@ import { popNow } from '../game/entities';
 import { RIVAL, verb } from '../data/rivals';
 import { theWonder } from '../data/wonders';
 import { rbById } from '../game/rivals';
-import { G, sel } from '../game/state';
+import { G } from '../game/state';
+import { sel } from '../core/sel';
 import { rivalWonderRaces, rivalWonderSavings } from '../game/wonders';
 import { clearSel } from '../input/selection';
 import { centerOn } from '../render/camera';
 import { challengeStatus, type ChallengeStatus } from '../game/scenario';
 import { victoryGoals } from '../game/victory';
 import { measureHud } from '../main';
-import { ageUp } from './age';
 import { andJoin, chunkShortStep, placed } from './coach';
 import { esc, fmt, gem, theAge } from './format';
 import { ico } from './glyphs';
-import { setHTML, sigs } from './header';
+import { sigs } from '../core/redraw';
+import { setHTML } from './header';
 import { runCoachAct, setExpand, toast } from './hud';
 import { togglePanel } from './panel';
 import { $, isCompact } from '../util/dom';
+import { give } from './send';
 
 /** De eisen voor het volgende tijdperk: regels om af te vinken, hoeveel er klaar zijn en of alles er is. */
 interface AgeRequirements {
@@ -246,7 +248,7 @@ $('#mission').addEventListener('click', e => {
     showRace(+t.dataset.race);
     return;
   }
-  if (t.id === 'ageBtn') ageUp();
+  if (t.id === 'ageBtn') give({ c: 'ageUp' });
   else if (t.id === 'fixBtn') {
     sfx('tick');
     if (fixAct) runCoachAct(fixAct);

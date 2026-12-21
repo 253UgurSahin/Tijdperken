@@ -1,7 +1,5 @@
 // Kaartjes voor gebeurtenissen (met keuzes), de tijdelijke bonussen daarvan en handelsaanbiedingen.
 import type { Buff, Followup, GameEvent } from '../types';
-import { store } from '../core/store';
-import { sfx } from '../audio/sound';
 import {
   CHOICE_TIME,
   EVENT,
@@ -15,17 +13,18 @@ import {
   type EventDef,
 } from '../data/events';
 import { RES } from '../data/resources';
-import { has, pay } from '../game/economy';
-import { answerRivalOffer } from '../game/diplomacy';
-import { dayLength, eventRules, haveNow, resolveEvent } from '../game/events';
+import { has } from '../game/economy';
+import { dayLength, eventRules, haveNow } from '../game/events';
 import { G } from '../game/state';
 import { costHTML, esc, fmt, gem } from './format';
-import { setHTML, sigs } from './header';
-import { note, toast } from './hud';
+import { sigs } from '../core/redraw';
+import { setHTML } from './header';
+import { toast } from './hud';
 import { closeSidePanels } from './panel';
 import { $, isCompact } from '../util/dom';
 import { ico } from './glyphs';
 import { rivalOfferHTML } from './diplomacy';
+import { give } from './send';
 
 /**
  * Op een telefoon past er maar één ding tegelijk in beeld. Komt er een nieuw kaartje dat om een antwoord
@@ -116,7 +115,7 @@ $('#event').addEventListener('click', e => {
   const t = (e.target as HTMLElement).closest('button');
   if (!t || t.disabled) return;
   // Elke knop op het kaartje is een keuze met data-ev
-  resolveEvent(+t.dataset.ev!);
+  give({ c: 'event', choice: +t.dataset.ev! });
 });
 
 // Hoe lang een tijdelijke bonus nog duurt, in dagen of (op de laatste dag) in uren
@@ -241,24 +240,6 @@ export function renderOffer() {
 $('#offer').addEventListener('click', e => {
   const t = (e.target as HTMLElement).closest('button');
   if (!t || t.disabled || !G.offer) return;
-  const o = G.offer;
-  // Een bericht van een rivaal: ja of nee (zie game/diplomacy.ts)
-  if (o.from) {
-    answerRivalOffer(t.dataset.o === 'ok');
-    return;
-  }
-  if (t.dataset.o === 'ok') {
-    // Zonder afzender is het de reizende handelaar: die heeft altijd want, amt, give en price
-    if (!has({ [o.give!]: o.price! })) {
-      toast(`Je hebt niet genoeg ${RES[o.give!].n.toLowerCase()} meer.`, 'bad');
-      return; // (het aanbod blijft staan)
-    }
-    pay({ [o.give!]: o.price! });
-    G.res[o.want!] += o.amt!;
-    toast(`Geruild: ${o.amt} ${RES[o.want!].n.toLowerCase()} ontvangen.`, 'good');
-    sfx('upgrade');
-  } else note('Aanbod van de handelaar afgeslagen.');
-  G.offer = null;
-  sigs.offer = null;
-  store.uiDirty = true;
+  // De handelaar of een rivaal: ja of nee
+  give({ c: 'offer', yes: t.dataset.o === 'ok' });
 });

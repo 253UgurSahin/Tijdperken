@@ -29,7 +29,7 @@ import {
   parkLiveGame,
   save,
   wipe,
-} from '../game/save';
+} from './storage';
 import { currentChallenge } from '../game/scenario';
 import { G, newGame, placeName } from '../game/state';
 import { setView } from '../input/input';
@@ -37,7 +37,6 @@ import { measureHud } from '../main';
 import { dailyLine, medalCount, modsHTML, showChallenges } from './challenges';
 import { fmt } from './format';
 import { ico } from './glyphs';
-import { sigs } from './header';
 import { setSpeed, toast, lastSpeed } from './hud';
 import { newGameDraft, showNewGame } from './newgame';
 import { peopleBarHTML, playerProfile } from './peoples';
@@ -56,6 +55,7 @@ import {
 import type { PlayCamera } from '../render/camera';
 import { startGlide } from '../render/cinematic';
 import { cam } from '../render/scene';
+import { give } from './send';
 
 let prevSpeed = 1;
 // Wat er moet gebeuren als het open venster dichtgaat (op welke manier dan ook), of null
@@ -182,18 +182,9 @@ $('#modal').addEventListener('input', e => {
 });
 $('#modal').addEventListener('change', e => {
   const input = e.target as HTMLInputElement;
-  if (input.id === 'peace') setPeaceful(input.checked);
+  if (input.id === 'peace') give({ c: 'peaceful', on: input.checked });
 });
 
-/** Vredige modus aan of uit. Eén keer aan is genoeg om de score van dit spel half te laten tellen. */
-function setPeaceful(on: boolean) {
-  G.peaceful = on;
-  if (on) G.stats.peaceUsed = true;
-  toast(
-    on ? 'Vredige modus aan: geen aanvallen meer. Je score telt dit spel half.' : 'Aanvallen staan weer aan.',
-  );
-  sigs.def = null;
-}
 /** Korte regel voor de knop Laden, zoals "laatste: vandaag 14:32". */
 function lastSaveLine() {
   const slots = listSlots(),
@@ -447,7 +438,7 @@ function changeSetting(k: string, v?: string | number) {
     return setColorBlind(SET.colorblind); // (figuren worden vanzelf opnieuw gemaakt, zie entKey in render/sync.ts)
   }
   if (k === 'V2') return setView(!store.V2, true);
-  if (k === 'peaceful') return setPeaceful(!G.peaceful);
+  if (k === 'peaceful') return give({ c: 'peaceful', on: !G.peaceful });
   // Bij Beeldkwaliteit is v altijd een woord, zoals 'auto' of 'high'
   if (k === 'quality') return setQuality(v as string);
   if (k.startsWith('gfx.')) {

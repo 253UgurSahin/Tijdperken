@@ -11,7 +11,6 @@ import type {
   Villager,
 } from '../types';
 import { store } from '../core/store';
-import { sfx } from '../audio/sound';
 import { CN, CS, DAYLEN, H, W, onMapSize } from '../config';
 import { dayLength } from './events';
 import { AGES } from '../data/ages';
@@ -64,15 +63,15 @@ import {
   strikesBack,
   youAttacked,
 } from './diplomacy';
-import { G, sel } from './state';
+import { G } from './state';
 import { checkVictory } from './victory';
 import { refreshWonders, rivalWonderDone, wonderDestroyed } from './wonders';
-import { note, toast } from '../ui/hud';
 import { dist } from '../util/math';
 import { findPath, follow } from '../world/pathfinding';
 import { pickRivalSites } from '../world/rivalsites';
 import type { RivalSite } from '../world/rivalsites';
 import { blk, bmap, isUnl, node, passable, ter } from '../world/world';
+import { note, out, sfx, toast } from './signals';
 
 /** Een gebouw van een rivaal zoals het in de opslag staat (zie saveRivals). */
 interface SavedRivalBuilding {
@@ -295,7 +294,6 @@ function removeBuilding(b: RivalBuilding): void {
       const i = (b.y + dy) * W + b.x + dx;
       if (bmap[i] === b.id) bmap[i] = 0;
     }
-  if (sel.rb === b.id) sel.rb = null;
   store.mapVersion++;
 }
 
@@ -859,7 +857,7 @@ export function launchAttack(r: Rival, group: Foe[]): void {
   store.notePos = [lead.x, lead.y];
   toast(`${who} ${n} soldaten uit het ${compass(r.x, r.y)}. ${when}`, 'bad');
   sfx('alarm');
-  store.raidPing = { x: r.x + 1, y: r.y + 1, t: 8 };
+  out.raidPing(r.x + 1, r.y + 1, []);
   store.uiDirty = true;
   allyHelp(r.id); // bondgenoten sturen misschien hulp (zie game/diplomacy.ts)
 }
@@ -943,10 +941,6 @@ export function rivalDefeated(r: Rival): void {
     'good',
   );
   sfx('age');
-  if (sel.rival === r.id) {
-    sel.rival = null;
-    sel.rivalUnit = null;
-  }
   computeAvail();
   checkVictory(); // misschien was dit de laatste rivaal (overwinning Verovering)
   store.uiDirty = true;

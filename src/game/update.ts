@@ -1,7 +1,6 @@
 // Eén speltik: werkt alles in de wereld een klein stapje bij.
 import type { Foe } from '../types';
 import { store } from '../core/store';
-import { sfx } from '../audio/sound';
 import { VILLAGER_FOOD } from '../data/economy';
 import { NODES } from '../data/nodes';
 import { RKEYS } from '../data/resources';
@@ -11,6 +10,7 @@ import { computeAvail, computeCaches } from './caches';
 import { spawnFoe, spawnVillager, trainCost } from './entities';
 import { makeOffer, th, updateEvents } from './events';
 import { expireRivalOffer } from './diplomacy';
+import { pruneGroups } from './army';
 import { armyUpkeep, fUpdate, isRaider, uUpdate, updateProj } from './military';
 import { updateRivals } from './rivals';
 import { G } from './state';
@@ -20,16 +20,14 @@ import { hasRule } from './mods';
 import { bMaxHp, researchTime } from './upgrades';
 import { updateGrades } from './houses';
 import { vUpdate } from './villagers';
-import { sigs } from '../ui/header';
-import { note, toast } from '../ui/hud';
 import { dist } from '../util/math';
 import { amt, bmap, node, nodeLists } from '../world/world';
 import { updateMeteors } from './meteors';
-import { checkAchievements } from './achievements';
 import { checkVictory } from './victory';
 import { makeBoss } from './bosses';
 import { updateFinale } from './finale';
-import { updateCarts } from './carts';
+import { note, sfx, toast } from './signals';
+import { redraw } from '../core/redraw';
 
 /** Onthoud waar alles stond vóór de volgende speltik, zodat de weergave ertussen kan tekenen. */
 export function rememberPositions() {
@@ -58,7 +56,7 @@ export function update(dt: number) {
     if (G.offer.from) expireRivalOffer();
     else {
       G.offer = null;
-      sigs.offer = null;
+      redraw('offer');
       note('De handelaar is verder getrokken.');
     }
   }
@@ -71,7 +69,7 @@ export function update(dt: number) {
       G.research = null;
       toast(`Onderzoek klaar: ${T.n}. ${T.d}.`, 'good');
       sfx('upgrade');
-      sigs.upg = null;
+      redraw('upg');
     }
   }
   rescueIfStuck(dt);
@@ -91,17 +89,13 @@ export function update(dt: number) {
     store.periodic = 0.5;
     computeCaches();
     updateGrades(0.5); // huizen groeien of vervallen langzaam (zie game/houses.ts)
+    pruneGroups(); // is iedereen van een groep gesneuveld, dan is de groep ook weg
     checkVictory(); // een gekozen doel gehaald, zoals 30 nachten of de Gouden Eeuw?
   }
   store.slowP -= dt;
   if (store.slowP <= 0) {
     store.slowP = 2;
     computeAvail();
-  }
-  store.achievementTimer -= dt;
-  if (store.achievementTimer <= 0) {
-    store.achievementTimer = 3;
-    checkAchievements();
   }
   // Je volk en je leger eten (zie VILLAGER_FOOD in data/economy.ts en armyUpkeep in game/military.ts)
   const eatPerMinute = G.vs.length * VILLAGER_FOOD + armyUpkeep();
@@ -151,23 +145,6 @@ export function update(dt: number) {
   updateFinale(dt); // de sterrenpoort laadt op (zie game/finale.ts)
   updateMeteors(dt);
   updateProj(dt);
-  updateCarts(dt);
-  for (const e of G.fx) {
-    e.life -= dt;
-    if (e.type === 'smoke') {
-      e.z += e.vz * dt;
-      e.x += 0.12 * dt;
-      e.y -= 0.12 * dt;
-    } else if (e.type === 'float') e.z = (e.z || 0) + dt * 18;
-    else if (e.type === 'chip') {
-      e.x += e.vx * dt;
-      e.y += e.vy * dt;
-      e.z += e.vz * dt;
-      e.vz -= 180 * dt;
-      if (e.z < 0) e.z = 0;
-    }
-  }
-  G.fx = G.fx.filter(e => e.life > 0);
   {
     const h = th();
     if (h && h.done && !G.over) {
@@ -189,10 +166,6 @@ export function update(dt: number) {
       }
       return false;
     });
-  if (store.raidPing) {
-    store.raidPing.t -= dt;
-    if (store.raidPing.t <= 0) store.raidPing = null;
-  }
 }
 
 // Niemand meer over en geen eten om iemand op te leiden: dan zat het spel muurvast (geen verlies, maar ook

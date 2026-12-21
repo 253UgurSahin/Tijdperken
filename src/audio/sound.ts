@@ -2,13 +2,15 @@
 import { SET, saveSet } from '../core/settings';
 
 export let MG: GainNode | null = null;
-function out() {
+// Het geluid van nu komt van een plek in de wereld: dan gaat het hierdoor (zachter, en wat naar links of rechts)
+let placeOut: AudioNode | null = null;
+function out(): AudioNode {
   if (!MG) {
     MG = AC!.createGain();
     MG.connect(AC!.destination);
   }
   MG.gain.value = SET.vol;
-  return MG;
+  return placeOut ?? MG;
 }
 export let AC: AudioContext | null = null,
   sndOn = SET.sound !== false;
@@ -99,6 +101,24 @@ function horn(f: number, dur: number, vol: number, delay = 0) {
     o.start(t);
     o.stop(t + dur + 0.02);
   }
+}
+/**
+ * Een geluid van een plek in de wereld. `volume`: 0 (te ver weg) tot 1, `pan`: -1 (links) tot 1 (rechts).
+ * (Waar de camera staat weet dit bestand niet: zie hearing in ui/connect.ts.)
+ */
+export function sfxPlace(k: string, minGap: number, volume: number, pan: number): void {
+  if (volume < 0.03 || !sndOn || (!AC && !ac())) return;
+  const gain = AC!.createGain(),
+    side = AC!.createStereoPanner?.();
+  gain.gain.value = volume;
+  if (side) {
+    side.pan.value = pan;
+    gain.connect(side);
+    side.connect(out());
+  } else gain.connect(out());
+  placeOut = gain;
+  sfx(k, minGap);
+  placeOut = null;
 }
 export function sfx(k: string, minGap = 0.05) {
   if (!sndOn || (!SET.alerts && ALERTS.has(k)) || (!SET.uiSounds && UI_SOUNDS.has(k))) return;

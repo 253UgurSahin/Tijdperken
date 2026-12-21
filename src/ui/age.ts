@@ -1,74 +1,37 @@
-// Naar het volgende tijdperk gaan.
+// Een nieuw tijdperk in beeld: de banner, de fanfare, en de kleur van het hele scherm. (De regels: game/age.ts.)
 import { store } from '../core/store';
 import { sfx } from '../audio/sound';
-import { AGES, AGE_UP } from '../data/ages';
+import { AGES } from '../data/ages';
 import { B, ROADS } from '../data/buildings';
-import { RES, RKEYS } from '../data/resources';
-import { earnBlessing } from '../game/blessings';
-import { bossAfterAgeUp } from '../game/bosses';
-import { computeAvail } from '../game/caches';
-import { CHAPTERS, built } from '../game/chapters';
-import { has, pay } from '../game/economy';
-import { popNow } from '../game/entities';
+import { RES } from '../data/resources';
+import { CHAPTERS } from '../game/chapters';
 import { G } from '../game/state';
-import { checkVictory } from '../game/victory';
-import { canUpg, roadTier } from '../game/upgrades';
-import { sigs } from './header';
-import { screenEffect, showBanner, toast } from './hud';
+import { roadTier } from '../game/upgrades';
+import { redraw } from '../core/redraw';
+import { screenEffect, showBanner } from './hud';
 import { buildResBar } from './resources';
 import { ageTimeline } from './format';
-import { ageName } from '../data/scenarios';
 import { $ } from '../util/dom';
-import { retiredIn } from '../data/succession';
-import { UNITS } from '../data/units';
 import { startAgeCinematic } from '../render/cinematic';
 
-/** "De IJzertijd breekt aan.", "Het Dronetijdperk breekt aan.", maar "De Middeleeuwen breken aan." */
-function ageArrives(age: number): string {
-  const name = ageName(age);
-  const plural = AGES[age].n.endsWith('eeuwen');
-  return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${plural ? 'breken' : 'breekt'} aan.`;
-}
-
-// Naar het volgende tijdperk, als je alles hebt wat ervoor nodig is
-export function ageUp() {
-  const nx = AGE_UP[G.age + 1];
-  if (!nx || !has(nx.cost) || popNow() < nx.pop || !nx.need.every(built)) return;
-  pay(nx.cost);
-  enterNextAge();
-}
-
 /**
- * Het volgende tijdperk begint: banner, fanfare, de camera zweeft even uit boven je stad (zie render/cinematic.ts),
- * een melding, en na de banner een nieuwe zegening.
+ * Een nieuw tijdperk: banner, fanfare en de camera zweeft even uit boven je stad (zie render/cinematic.ts).
+ * Win je ermee (`justWon`), dan speelt alleen de overwinningsfanfare: niet twee fanfares door elkaar.
  */
-export function enterNextAge() {
-  const wonBefore = G.won;
-  G.age++;
+export function showNewAge(age: number, justWon: boolean): void {
+  const A = AGES[age];
   showBanner(
-    `<div class="in"><div class="eyebrow">Hoofdstuk ${AGES[G.age].r}</div><div class="t">${AGES[G.age].n}</div><div class="y">${AGES[G.age].y} · ${CHAPTERS[G.age].t}</div></div>`,
+    `<div class="in"><div class="eyebrow">Hoofdstuk ${A.r}</div><div class="t">${A.n}</div><div class="y">${A.y} · ${CHAPTERS[age].t}</div></div>`,
   );
-  const nr = RKEYS.filter(k => RES[k].age === G.age && !RES[k].cr).map(k => RES[k].n.toLowerCase());
   startAgeCinematic();
   screenEffect('age'); // een zachte gloed in de kleur van het nieuwe tijdperk rond de rand van het scherm
-  const nu = G.bs.filter(canUpg).length;
-  const old = retiredIn(G.age, G.people).map(k => (B[k] || UNITS[k]).n.toLowerCase());
-  toast(
-    `${ageArrives(G.age)}${nr.length ? ` Ontdekt: ${nr.join(' en ')}.` : ''} Nieuwe verbeteringen: werktuigen, wapens${nu ? ` en ${nu} gebouwen` : ''}.${old.length ? ` Verouderd: ${old.join(', ')}.` : ''}`,
-    'age',
-  );
-  computeAvail();
   onAgeChange();
-  earnBlessing(); // het kiesvenster komt pas als de banner weg is (zie ui/blessings.ts)
-  bossAfterAgeUp(); // de volgende aanval wordt geleid door een kampioen (zie game/bosses.ts)
-  checkVictory(); // was dit tijdperk je doel (kort spel)? Dan meteen winnen
-  // Win je hiermee, dan speelt alleen de overwinningsfanfare (zie celebrateWin): niet twee fanfares door elkaar
-  const justWon = G.won && !wonBefore;
   if (!justWon) sfx('ageup');
+  // De nieuwe grondstoffen lichten even op in de strook bovenaan
   setTimeout(
     () =>
       document.querySelectorAll<HTMLElement>('#resbar .res').forEach(el => {
-        if (RES[el.dataset.k!].age === G.age) {
+        if (RES[el.dataset.k!].age === age) {
           el.classList.add('new');
           setTimeout(() => el.classList.remove('new'), 3000);
         }
@@ -76,6 +39,7 @@ export function enterNextAge() {
     60,
   );
 }
+/** Het scherm in de kleuren en namen van je tijdperk zetten. */
 export function onAgeChange() {
   store.curAge = G.age;
   document.body.dataset.age = String(G.age);
@@ -87,10 +51,7 @@ export function onAgeChange() {
   $('#ageLine').outerHTML = ageTimeline(G.age).replace('<ol ', '<ol id="ageLine" ');
   paintAgeColour(A.acc);
   buildResBar(true);
-  sigs.cats = null;
-  sigs.grid = null;
-  sigs.ins = null;
-  store.uiDirty = true;
+  redraw('cats', 'grid', 'ins');
 }
 
 // De kleur van het tijdperk kleurt de hele interface mee (CSS-variabele --acc).

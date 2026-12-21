@@ -2,10 +2,9 @@
 import { store } from '../core/store';
 import { challengeMedal, goalInSentence, goalProgress, goalText, scenarioDef } from '../data/scenarios';
 import type { GoalFacts, ScenarioDef } from '../data/scenarios';
-import { endGame } from './achievements';
 import { popNow } from './entities';
 import { G } from './state';
-import { toast } from '../ui/hud';
+import { out, toast } from './signals';
 
 // Zoveel seconden voor het einde krijg je een waarschuwing (eerst bij 5 minuten, dan bij 1 minuut)
 const WARNINGS = [300, 60];
@@ -79,14 +78,14 @@ export function checkChallenge(): void {
     G.scenario!.doneAt = Math.round(G.t);
     store.uiDirty = true;
     // Bij een nieuw tijdperk eerst even de banner laten zien, dan pas het eindscherm
-    endGame(true, status.def.goal.type === 'age' ? 2600 : 800);
+    out.gameOver(true, status.def.goal.type === 'age' ? 2600 : 800);
     return;
   }
   if (status.left === 0) {
     G.over = true;
     G.scenario!.failed = 'time';
     store.uiDirty = true;
-    endGame(false, 300);
+    out.gameOver(false, 300);
     return;
   }
   warnTime(status.left);

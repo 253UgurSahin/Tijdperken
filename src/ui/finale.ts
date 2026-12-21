@@ -1,20 +1,21 @@
 // Balken bovenaan het scherm: hoe vol en hoe heel de sterrenpoort is (de finale), en hoe het met een kampioen staat.
 import { store } from '../core/store';
-import { sfx } from '../audio/sound';
 import { bossForAge, bossName } from '../data/bosses';
 import { chargeFrac, finaleText } from '../data/finale';
 import { liveBoss } from '../game/bosses';
 import { has } from '../game/economy';
 import { finishedGate, gateHealth } from '../game/finale';
-import { repairBuildings, repairCost } from '../game/repair';
-import { G, sel } from '../game/state';
+import { repairCost } from '../game/repair';
+import { G } from '../game/state';
+import { sel } from '../core/sel';
 import { clearSel } from '../input/selection';
 import { centerOn } from '../render/camera';
 import { costHTML, esc } from './format';
 import { ico } from './glyphs';
 import { setHTML } from './header';
-import { showBanner, toast } from './hud';
+import { showBanner } from './hud';
 import { $ } from '../util/dom';
+import { give } from './send';
 
 // De balk van de finale: zolang de poort oplaadt, of als hij tijdens het opladen verwoest is
 const showFinale = () => !!(G.finale && !G.finale.done);
@@ -160,8 +161,5 @@ $('#topbars').addEventListener('click', e => {
 // De knop Herstel op de balk: maakt alleen de sterrenpoort weer heel
 function repairGate() {
   const gate = finishedGate();
-  if (!gate || !repairBuildings([gate])) return;
-  toast('De sterrenpoort is weer helemaal heel.', 'good');
-  sfx('done');
-  store.uiDirty = true;
+  if (gate) give({ c: 'repair', b: gate.id });
 }

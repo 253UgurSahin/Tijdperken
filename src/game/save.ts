@@ -1,7 +1,5 @@
-// Opslaan en laden in de browser: drie eigen plekken en één automatische (zie data/saveslots.ts).
+// Een spel omzetten naar tekst en terug. Waar die tekst bewaard wordt, staat in ui/storage.ts (browser).
 import type { Building, GameState, Offer, OfferKind, RivalOffer, Stance } from '../types';
-import { store } from '../core/store';
-import { SET } from '../core/settings';
 import { CX, CY, H, TH, TW, W, setMapSize } from '../config';
 import { ACHIEVEMENT } from '../data/achievements';
 import { BLESSING } from '../data/blessings';
@@ -16,22 +14,7 @@ import { cleanFinale, resetCharge } from '../data/finale';
 import { cleanMods } from '../data/modifiers';
 import { DEFAULT_PEOPLE, PEOPLE } from '../data/peoples';
 import { RKEYS } from '../data/resources';
-import {
-  AUTO_SLOT,
-  MANUAL_SLOTS,
-  OLD_AGE,
-  OLD_SAVE_KEY,
-  SLOTS,
-  SLOT_INDEX_KEY,
-  cleanSlotIndex,
-  cleanSlotMeta,
-  latestSlot,
-  metaFromSave,
-  sameGame,
-  saveErrorText,
-  slotKey,
-} from '../data/saveslots';
-import type { SlotIndex, SlotMeta } from '../data/saveslots';
+import { OLD_AGE } from '../data/saveslots';
 import { cleanScenarioState } from '../data/scenarios';
 import { VICTORY } from '../data/victories';
 import { cleanWonders } from '../data/wonders';
@@ -42,20 +25,10 @@ import { settleLoadedGrades } from './houses';
 import { spawnFoe, spawnUnit, spawnVillager } from './entities';
 import { loadRivals, saveRivals } from './rivals';
 import type { SavedRival } from './rivals';
-import { currentChallenge } from './scenario';
-import { G, bById, baseState, gameOpts, placeName, setGame } from './state';
+import { note, out } from './signals';
+import { G, bById, baseState, gameOpts, setGame } from './state';
 import { refreshWonders } from './wonders';
 import { markRoadsChanged, migrateOldTown } from './roads';
-import { setZoom } from '../input/input';
-import { clearSel } from '../input/selection';
-import { clampCam } from '../render/camera';
-import { cam } from '../render/scene';
-import { onAgeChange } from '../ui/age';
-import { sigs } from '../ui/header';
-import { note, setSpeed, toast } from '../ui/hud';
-import { rate } from '../ui/resources';
-import { bigMapOpen, setBigMap } from '../render/minimap';
-import { $ } from '../util/dom';
 import { fromBase64, packZeros, toBase64, unpackZeros } from '../util/pack';
 import { amt, bmap, buildLists, genWorld, node, road, setBlk } from '../world/world';
 
@@ -63,7 +36,14 @@ import { amt, bmap, buildLists, genWorld, node, road, setBlk } from '../world/wo
 const packArray = (bytes: Uint8Array): string => toBase64(packZeros(bytes));
 const unpackArray = (text: string, length: number, packed: boolean): Uint8Array =>
   packed ? unpackZeros(fromBase64(text), length) : fromBase64(text);
-export function serialize(): string {
+/** Waar de camera staat: gaat mee in de opslag, zodat je verdergaat waar je keek. */
+export interface SavedView {
+  x: number;
+  y: number;
+  z?: number;
+}
+/** Het hele spel als tekst. `view`: de camera van de speler. */
+export function serialize(view: SavedView | null = null): string {
   const g: Record<string, unknown> = {};
   for (const k of [
     'age',
@@ -181,7 +161,7 @@ export function serialize(): string {
       .filter(f => !f.camp && !f.rival && !f.dead && !f.retreat)
       .map(f => ({ type: f.type, x: f.x, y: f.y, hp: f.hp, mhp: f.mhp, dmg: f.dmg, boss: f.boss })),
     rivals: saveRivals(), // rivalen met hun gebouwen en soldaten (zie game/rivals.ts)
-    cam: { x: cam.x, y: cam.y, z: cam.z },
+    cam: view ?? undefined,
     cv: 2,
   });
 }
@@ -221,7 +201,7 @@ interface SaveData {
   raiders?: { type: number; x: number; y: number; hp: number; mhp: number; dmg: number; boss?: number }[];
   /** Rivalen met hun gebouwen en soldaten (ontbreekt in opslag van vóór de rivalen). */
   rivals?: SavedRival[];
-  cam?: { x: number; y: number; z?: number };
+  cam?: SavedView;
   cv?: number;
 }
 /**
@@ -251,8 +231,6 @@ function checkSave(s: SaveData): string {
   return '';
 }
 
-// Is het lopende spel al aangeraakt door deserialize? (zie loadSlot)
-let loadTouched = false;
 // Een nummer uit de opslag, of een vaste waarde als het er niet (goed) in staat
 const num = (v: unknown, fallback: number): number =>
   typeof v === 'number' && Number.isFinite(v) ? v : fallback;
@@ -279,12 +257,20 @@ function cleanOffer(o: unknown): Offer | RivalOffer | null {
   return v as RivalOffer;
 }
 
-export function deserialize(str: string): boolean {
+/** Wat er uit een opslag kwam dat niet bij de regels hoort: waar de camera stond (of null: niet bekend). */
+export interface LoadedGame {
+  view: SavedView | null;
+}
+/**
+ * Een spel laden uit tekst: dat wordt het lopende spel. Geeft null als de tekst geen goede opslag is (dan is er
+ * niets veranderd). Gaat het halverwege mis, dan komt er een fout: wie laadt, zet dan zelf het oude spel terug.
+ */
+export function loadGame(str: string): LoadedGame | null {
   const s: SaveData = JSON.parse(str);
   const problem = checkSave(s);
   if (problem) {
     console.warn('Opslag niet geladen: ' + problem);
-    return false;
+    return null;
   }
   // Gebouwen, eenheden en onderzoek die niet (meer) bestaan, slaan we over in plaats van te crashen
   s.bs = s.bs.filter(o => B[o.type]);
@@ -292,8 +278,6 @@ export function deserialize(str: string): boolean {
   s.vs = s.vs.filter(o => o && typeof o.x === 'number');
   s.camps = s.camps.filter(c => c && typeof c.x === 'number');
   s.guards = s.guards.filter(o => FOES[o.type]);
-  // Vanaf hier raken we het lopende spel aan (zie loadSlot: gaat het alsnog mis, dan zetten we het terug)
-  loadTouched = true;
   // Eerst de kaartgrootte van deze opslag: de spelstand en de wereld hieronder hangen ervan af
   setMapSize(s.size);
   // De keuzes van het nieuw-spelscherm. Opslag van daarvóór: volk en moeilijkheid uit het spel, de rest standaard
@@ -455,315 +439,28 @@ export function deserialize(str: string): boolean {
   // Laadde de poort op, maar staat hij er niet meer? Dan is die lading weg (zoals bij een verwoeste poort)
   const gateStands = G.bs.some(b => b.type === 'stargate' && b.done);
   if (G.finale && !G.finale.done && !gateStands) resetCharge(G.finale);
-  if (s.cam) {
-    let x = s.cam.x,
-      y = s.cam.y;
-    if (s.cv !== 2) {
-      const X = x,
-        Y = y;
-      x = (X / TW + Y / TH) / 2;
-      y = (Y / TH - X / TW) / 2;
-      if (!(x >= 0 && x <= W && y >= 0 && y <= H)) {
-        x = CX;
-        y = CY;
-      }
-    }
-    cam.x = x;
-    cam.y = y;
-    cam.z = s.cam.z || 1;
-    clampCam();
-  }
-  clearSel();
   // Wegen zijn geladen: het net opnieuw uitrekenen. Een opslag van vóór de wegen krijgt gratis paden.
   markRoadsChanged();
   const oldTown = !s.rn;
   if (oldTown) migrateOldTown();
-  afterLoad();
+  worldReady(false);
   if (oldTown) note('Nieuw: gebouwen werken pas goed aan een weg. Je dorp kreeg gratis paden.', 'good');
-  liveGame = G;
-  return true;
+  return { view: savedView(s) };
 }
-// ---- opslagplekken ----
-
-// Het spel dat nu draait en echt gespeeld wordt (geladen of opgeslagen). Een nieuwe wereld is een ander object,
-// zo weet "Verder spelen" of het dit spel kan voortzetten of de nieuwste opslag moet laden.
-let liveGame: GameState | null = null;
-/** Draait er een spel dat je kunt voortzetten (geladen of opgeslagen, en niet verloren)? */
-export const isLiveGame = (): boolean => !!G && liveGame === G && !G.over;
-
-// Browsers noemen een volle opslag elk anders
-const isQuotaError = (e: unknown): boolean =>
-  e instanceof DOMException &&
-  (e.name === 'QuotaExceededError' ||
-    e.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
-    e.code === 22 ||
-    e.code === 1014);
-
-/**
- * De lijst met kaartjes. Staat er op een plek wel een opslag maar geen kaartje (bijv. omdat de lijst niet
- * bewaard kon worden), dan maken we het kaartje uit de opslag zelf: zo is geen enkele opslag onzichtbaar.
- */
-function readIndex(): SlotIndex {
-  let index: SlotIndex;
-  try {
-    index = cleanSlotIndex(JSON.parse(localStorage.getItem(SLOT_INDEX_KEY) || '{}'));
-  } catch (e) {
-    index = cleanSlotIndex({});
-  }
-  for (const id of SLOTS) {
-    if (index[id]) continue;
-    try {
-      const text = localStorage.getItem(slotKey(id));
-      if (text) index[id] = metaFromSave(JSON.parse(text));
-    } catch (e) {
-      // Niet te lezen: de plek lijkt leeg, maar de opslag zelf blijft staan
-    }
-  }
-  return index;
+/** Waar de camera stond. Heel oude opslag (cv is dan geen 2) bewaarde die plek nog in schermpunten. */
+function savedView(s: SaveData): SavedView | null {
+  if (!s.cam) return null;
+  const { x, y, z = 1 } = s.cam;
+  if (s.cv === 2) return { x, y, z };
+  const tileX = (x / TW + y / TH) / 2,
+    tileY = (y / TH - x / TW) / 2,
+    onMap = tileX >= 0 && tileX <= W && tileY >= 0 && tileY <= H;
+  return onMap ? { x: tileX, y: tileY, z } : { x: CX, y: CY, z };
 }
-function writeIndex(index: SlotIndex): void {
-  localStorage.setItem(SLOT_INDEX_KEY, JSON.stringify(index));
-}
-
-/**
- * De ene opslag van vóór de plekken verhuist naar de automatische plek, of (staat daar al iets) naar
- * de eerste lege eigen plek. Pas als dat gelukt is, gaat de oude weg. Is er geen plek vrij, dan blijft
- * hij gewoon staan. Zo raak je nooit een spel kwijt.
- */
-function moveOldSave(): void {
-  try {
-    const old = localStorage.getItem(OLD_SAVE_KEY);
-    if (!old) return;
-    const index = readIndex();
-    // Staat precies deze opslag al op een plek? Dan hoeft hij er niet nog een keer bij.
-    const alreadyMoved = SLOTS.some(id => index[id] && localStorage.getItem(slotKey(id)) === old);
-    if (!alreadyMoved) {
-      const free = SLOTS.find(id => !index[id]);
-      if (!free) return;
-      localStorage.setItem(slotKey(free), old);
-      index[free] = metaFromSave(JSON.parse(old));
-      writeIndex(index);
-    }
-    localStorage.removeItem(OLD_SAVE_KEY);
-  } catch (e) {
-    // Opslag vol of de oude opslag is kapot: dan blijft hij gewoon staan
-  }
-}
-moveOldSave();
-
-/** Alle plekken met hun kaartje (plaats, volk, tijdperk, dag, tijd), of null als een plek leeg is. */
-export const listSlots = (): SlotIndex => readIndex();
-
-/** Het kaartje van het spel dat nu draait, zoals het na opslaan op een plek staat. */
-export function currentMeta(at = Date.now()): SlotMeta {
-  const challenge = currentChallenge();
-  // Er is altijd een kaartje: we geven een object mee
-  return cleanSlotMeta({
-    place: placeName(),
-    challenge: challenge ? challenge.n : '',
-    people: G.people,
-    age: G.age,
-    day: G.day,
-    at,
-    won: G.won,
-    seed: G.seed,
-    map: G.opts.map,
-    size: W,
-  })!;
-}
-
-/**
- * Raak je het spel dat nu draait kwijt als er iets anders op de automatische plek komt (laden, nieuwe wereld,
- * uitdaging)? Ja, als het niet ook op een eigen plek (1, 2 of 3) staat. Een verloren spel telt niet.
- */
-export function liveGameAtRisk(): boolean {
-  if (!isLiveGame()) return false;
-  const index = readIndex(),
-    now = currentMeta();
-  return !MANUAL_SLOTS.some(id => sameGame(index[id], now));
-}
-
-/**
- * Het spel dat nu draait veiligstellen voordat er iets anders op de automatische plek komt (nieuwe wereld,
- * snel spel, nog een keer): het gaat naar een vrije eigen plek. Geeft die plek, of '' als er niets te
- * bewaren valt of als alle eigen plekken vol zijn (dan moet de speler zelf kiezen).
- */
-export function parkLiveGame(): string {
-  if (!liveGameAtRisk()) return '';
-  const free = MANUAL_SLOTS.find(id => !readIndex()[id]);
-  if (!free) return '';
-  return saveToSlot(free) === '' ? free : '';
-}
-
-/** Het spel op een plek bewaren. Geeft '' als het lukte, anders 'quota' (de opslag is vol) of 'blocked'. */
-export function saveToSlot(id: string): string {
-  liveGame = G;
-  if (id !== AUTO_SLOT) {
-    // Zelf opslaan: dit tabblad neemt het spel weer over
-    otherTab = false;
-    claimTab();
-  }
-  try {
-    const index = readIndex(),
-      key = slotKey(id),
-      before = localStorage.getItem(key);
-    localStorage.setItem(key, serialize());
-    index[id] = currentMeta();
-    try {
-      writeIndex(index);
-    } catch (e) {
-      // De lijst past er niet meer bij: dan ook de opslag zelf terugdraaien, anders klopt het kaartje niet
-      if (before) localStorage.setItem(key, before);
-      else localStorage.removeItem(key);
-      throw e;
-    }
-    return '';
-  } catch (e) {
-    return isQuotaError(e) ? 'quota' : 'blocked';
-  }
-}
-
-/**
- * Het spel van een plek laden. Lukt het niet (leeg of kapot), dan blijft het huidige spel staan: gaat het
- * halverwege mis, dan zetten we het spel van daarvoor terug. Een kapotte opslag krijgt een eigen sleutel
- * (`-kapot`), zodat het automatisch opslaan er niet overheen schrijft en er niets verloren gaat.
- */
-export function loadSlot(id: string): boolean {
-  let text: string | null = null;
-  try {
-    text = localStorage.getItem(slotKey(id));
-  } catch (e) {
-    return false;
-  }
-  if (!text) return false;
-  const backup = G ? serialize() : null;
-  loadTouched = false;
-  try {
-    if (deserialize(text)) return true;
-  } catch (e) {
-    console.error('Laden mislukt', e);
-    if (backup && loadTouched)
-      try {
-        deserialize(backup);
-      } catch (e2) {
-        console.error('Terugzetten mislukt', e2);
-      }
-  }
-  keepBroken(id, text);
-  return false;
-}
-// Een opslag die niet te laden is, bewaren we apart en halen we van de plek af
-function keepBroken(id: string, text: string): void {
-  try {
-    localStorage.setItem(slotKey(id) + '-kapot', text);
-    localStorage.removeItem(slotKey(id));
-    const index = readIndex();
-    index[id] = null;
-    writeIndex(index);
-  } catch (e) {
-    // Opslag vol of geblokkeerd: dan blijft hij staan
-  }
-}
-
-/** Een plek leegmaken. */
-export function deleteSlot(id: string): void {
-  try {
-    localStorage.removeItem(slotKey(id));
-    const index = readIndex();
-    index[id] = null;
-    writeIndex(index);
-  } catch (e) {
-    // Opslag niet bereikbaar: dan blijft alles zoals het was
-  }
-}
-
-// Twee tabbladen met hetzelfde spel zouden elkaars opslag overschrijven. Elk tabblad heeft daarom een eigen
-// nummer; wie het laatst opslaat, is de baas. Ziet een tabblad dat een ander tabblad opslaat, dan stopt het
-// zelf met automatisch opslaan (zelf opslaan op een plek kan nog wel).
-const OWNER_KEY = 'tijdperken-tab';
-const tabId = Math.random().toString(36).slice(2);
-let otherTab = false;
-addEventListener('storage', e => {
-  if (e.key !== OWNER_KEY || !e.newValue || e.newValue === tabId || otherTab) return;
-  otherTab = true;
-  toast('Dit spel is ook in een ander tabblad open. Hier wordt niet meer automatisch opgeslagen.', 'bad');
-});
-function claimTab(): void {
-  try {
-    localStorage.setItem(OWNER_KEY, tabId);
-  } catch (e) {
-    // (geen opslag: dan is er ook niets te overschrijven)
-  }
-}
-
-// Een volle opslag melden we één keer, niet elke minuut opnieuw (tot opslaan weer lukt)
-let autoSaveWarned = false;
-/** Automatisch opslaan: elke minuut, als je het tabblad verlaat, en voor je naar het hoofdmenu gaat. */
-export function save(): boolean {
-  if (otherTab) return false;
-  claimTab();
-  const error = saveToSlot(AUTO_SLOT);
-  const line = $('#saved').lastChild!; // de tekst achter het bolletje (zie index.html)
-  if (!error) {
-    line.textContent = `Automatisch opgeslagen op dag ${G.day}`;
-    autoSaveWarned = false;
-    return true;
-  }
-  line.textContent =
-    error === 'quota' ? 'Opslaan mislukt: de opslag is vol' : 'Opslaan lukt niet in deze browser';
-  if (!autoSaveWarned) toast(saveErrorText(error), 'bad');
-  autoSaveWarned = true;
-  return false;
-}
-/** De nieuwste opslag laden (bij het opstarten). Is die kapot, dan de volgende; zo raak je nooit alles kwijt. */
-export function load(): boolean {
-  for (let tries = 0; tries < SLOTS.length; tries++) {
-    const id = latestSlot(readIndex());
-    if (!id) return false;
-    if (loadSlot(id)) return true;
-    // (loadSlot heeft de kapotte plek apart gezet, dus de volgende ronde kiest een andere)
-  }
-  return false;
-}
-/**
- * Dit spel is voorbij: de automatische opslag weg, zodat "Verder spelen" er niet naar teruggaat.
- * Alleen als daar echt dit spel staat: een ander spel op die plek blijft bewaard.
- */
-export function wipe(): void {
-  if (sameGame(readIndex()[AUTO_SLOT], currentMeta())) deleteSlot(AUTO_SLOT);
-}
-export function afterLoad(): void {
+/** De wereld staat klaar (net gemaakt of geladen): alles uitrekenen, en dan mag het scherm hem tonen. */
+export function worldReady(fresh: boolean): void {
   computeCaches();
   settleLoadedGrades(); // huizen uit een oude opslag: welvaart pas na weg, bereik en sfeer (zie game/houses.ts)
   computeAvail();
-  onAgeChange();
-  setSpeed(1);
-  setZoom(cam.z);
-  for (const k in sigs) sigs[k] = null;
-  resetUiState();
-  store.uiDirty = true;
+  out.worldReady(fresh);
 }
-/** Wat er van het vorige spel in de UI kan blijven hangen (plaatsmodus, bevelen, pings, tempo's): allemaal weg. */
-function resetUiState(): void {
-  store.placing = null;
-  store.expandMode = false;
-  store.cmdMode = null;
-  store.demoMode = false;
-  store.demolishArm = 0;
-  store.raidPing = null;
-  store.notePos = null;
-  store.rateSnap = null;
-  store.rateT = 0;
-  for (const k in rate) delete rate[k]; // oude tempo's zouden grondstoffen ten onrechte rood kleuren
-  if (bigMapOpen()) setBigMap(false);
-  $('#resPop').hidden = true;
-}
-// Je verlaat het tabblad: bewaren (alleen tijdens het spelen, niet op het titelscherm)
-const saveOnLeave = () => {
-  if (document.hidden && G && !G.over && SET.autosave && $('#title').hidden) save();
-};
-addEventListener('visibilitychange', saveOnLeave);
-// (op iOS komt bij het sluiten van een tabblad soms alleen pagehide)
-addEventListener('pagehide', () => {
-  if (G && !G.over && SET.autosave && $('#title').hidden) save();
-});

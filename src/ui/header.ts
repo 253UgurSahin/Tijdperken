@@ -1,4 +1,5 @@
 // Bovenbalk: dag, tijd en tijdperk.
+import { sigs } from '../core/redraw';
 import { store } from '../core/store';
 import { TAU } from '../config';
 import { B } from '../data/buildings';
@@ -9,7 +10,8 @@ import { has } from '../game/economy';
 import { popCap, popNow } from '../game/entities';
 import { isMarching, isRaider } from '../game/military';
 import { buildCost, chunkCost, lackText } from '../game/placement';
-import { G, sel } from '../game/state';
+import { G } from '../game/state';
+import { sel } from '../core/sel';
 import { isNight, raidNight, season } from '../game/time';
 import { armsCost, armsUseful, canUpg, hasT, toolCost, upgCost } from '../game/upgrades';
 import { costText } from './buildmenu';
@@ -213,7 +215,6 @@ function drawDial(c: HTMLCanvasElement, S: number) {
 }
 
 /** Laatst getekende versie per stuk interface; leegmaken dwingt opnieuw tekenen af. */
-export const sigs: Record<string, string | null> = {};
 export function setHTML(el: HTMLElement, key: string, sig: string, fn: () => string) {
   if (sigs[key] === sig) return;
   sigs[key] = sig;

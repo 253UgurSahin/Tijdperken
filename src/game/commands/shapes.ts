@@ -1,0 +1,131 @@
+// Alles wat een speler kan doen, als lijst: de naam van elk bevel en wat erbij hoort.
+// Een bevel is een klein berichtje, zoals { c: 'stop', us: [12, 15] }. Alleen spelen? Dan gaat het meteen naar de
+// regels. Samen spelen? Dan gaat het naar de server, die eerst nakijkt of het berichtje klopt (checkCommand).
+
+import { GROUP_KEYS } from '../../data/army';
+
+/** Kijkt of een waarde klopt. Zo weten ook de types wat er in een bevel zit. */
+type Check<T> = (value: unknown) => value is T;
+
+const number: Check<number> = (value): value is number => typeof value === 'number' && Number.isFinite(value);
+/** Een nummer van iets (een soldaat, een gebouw) of van een tegel: een heel getal, niet negatief. */
+const id: Check<number> = (value): value is number => number(value) && Number.isInteger(value) && value >= 0;
+const text: Check<string> = (value): value is string => typeof value === 'string' && value.length <= 40;
+const yesNo: Check<boolean> = (value): value is boolean => typeof value === 'boolean';
+// Meer nummers dan dit in één bevel kan niet kloppen: zoveel mensen past er niet op de kaart
+const MOST_IDS = 2000;
+const ids: Check<number[]> = (value): value is number[] =>
+  Array.isArray(value) && value.length <= MOST_IDS && value.every(id);
+function oneOf<T extends string>(...options: T[]): Check<T> {
+  return (value): value is T => typeof value === 'string' && (options as string[]).includes(value);
+}
+/** Dit deel mag ook ontbreken. */
+function maybe<T>(check: Check<T>): Check<T | undefined> {
+  return (value): value is T | undefined => value === undefined || check(value);
+}
+
+/**
+ * Waar je op mikt: een vijand of soldaat van een rivaal (foe), een kamp, een gebouw van een rivaal (rival), of iets
+ * van een andere speler: een soldaat (unit), een dorpeling (villager) of een gebouw (building).
+ */
+const targetKind = oneOf('foe', 'camp', 'rival', 'unit', 'villager', 'building');
+const stance = oneOf('guard', 'hold', 'aggr');
+
+export const COMMANDS = {
+  // ---- soldaten (us: hun nummers) ----
+  /** Loop naar een plek. amove: vecht onderweg. patrol: loop heen en weer. together: samen aankomen. */
+  move: { us: ids, x: number, y: number, mode: oneOf('move', 'amove', 'patrol'), together: maybe(yesNo) },
+  attack: { us: ids, kind: targetKind, id },
+  stop: { us: ids },
+  stance: { us: ids, stance },
+  /** Wat nieuwe soldaten uit zichzelf doen. */
+  newStance: { stance },
+  /** Maak van deze soldaten en dorpelingen groep g (1 tot 5). */
+  group: { g: oneOf(...GROUP_KEYS), ids },
+
+  // ---- dorpelingen (vs: hun nummers) ----
+  buildAt: { vs: ids, b: id },
+  farmAt: { vs: ids, b: id },
+  /** Verzamel op tegel i. */
+  gatherAt: { vs: ids, i: id },
+  walkTo: { vs: ids, x: number, y: number },
+  /** Een vaste taak: een grondstof, 'build' (bouwen) of 'auto' (kies zelf). */
+  job: { vs: ids, job: text },
+  /** Eén dorpeling meer of minder op deze taak. */
+  moreWork: { job: text },
+  lessWork: { job: text },
+  /** Stuur de n dichtstbijzijnde vrije dorpelingen naar tegel i, of naar bouwplaats b. */
+  sendTo: { i: id, n: id },
+  helpBuild: { b: id },
+  trainVillager: {},
+  autoTrain: { on: yesNo },
+
+  // ---- bouwen en slopen ----
+  /** Zet een gebouw neer. vs: dorpelingen die het meteen gaan bouwen. */
+  place: { type: text, x: id, y: id, vs: ids },
+  /** Een hele rij van hetzelfde (wegen, muren) van (x, y) naar (x2, y2). */
+  placeLine: { type: text, x: id, y: id, x2: id, y2: id, vs: ids },
+  demolish: { b: id },
+  demolishLine: { x: id, y: id, x2: id, y2: id },
+  roadRemove: { i: id },
+  /** Leg een pad van gebouw b naar de dichtstbijzijnde weg. */
+  roadLink: { b: id },
+  buyLand: { cx: id, cy: id },
+
+  // ---- gebouwen ----
+  /** Gebouw aan of uit. */
+  power: { b: id, on: yesNo },
+  rally: { b: id, x: number, y: number },
+  train: { b: id, unit: text, n: id },
+  /** Haal nummer `index` uit de wachtrij (je krijgt de kosten terug). */
+  cancelTrain: { b: id, index: id },
+  buy: { b: id, res: text },
+  sell: { b: id, res: text },
+
+  // ---- verbeteren ----
+  upgrade: { b: id },
+  upgradeType: { type: text },
+  upgradeAll: {},
+  tools: {},
+  arms: {},
+  research: { tech: text },
+  renewType: { type: text },
+  renewAll: {},
+  renewRoads: {},
+  /** Maak alles weer heel, of alleen gebouw b. */
+  repair: { b: maybe(id) },
+  ageUp: {},
+
+  // ---- keuzes ----
+  blessing: { k: text },
+  skipBlessing: {},
+  event: { choice: id },
+  /** Antwoord op een aanbod (van de handelaar of van een rivaal). */
+  offer: { yes: yesNo },
+  diplomacy: { rival: id, action: text },
+  peaceful: { on: yesNo },
+  speed: { s: number },
+};
+
+type Shapes = typeof COMMANDS;
+export type CommandName = keyof Shapes;
+/** Wat er bij een bevel hoort, zoals { us, x, y, mode } bij 'move'. */
+export type CommandArgs<K extends CommandName> = {
+  [P in keyof Shapes[K] as undefined extends Checked<Shapes[K][P]> ? never : P]: Checked<Shapes[K][P]>;
+} & {
+  [P in keyof Shapes[K] as undefined extends Checked<Shapes[K][P]> ? P : never]?: Checked<Shapes[K][P]>;
+};
+type Checked<C> = C extends Check<infer T> ? T : never;
+/** Eén bevel: de naam (c) en wat erbij hoort. */
+export type Command = { [K in CommandName]: { c: K } & CommandArgs<K> }[CommandName];
+
+/** Is dit een goed bevel? Van buiten (over het netwerk) kan van alles komen: dan geeft dit null. */
+export function checkCommand(raw: unknown): Command | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const given = raw as Record<string, unknown>,
+    name = given.c;
+  if (typeof name !== 'string' || !Object.hasOwn(COMMANDS, name)) return null;
+  const shape = COMMANDS[name as CommandName] as Record<string, Check<unknown>>;
+  for (const part in shape) if (!shape[part](given[part])) return null;
+  return raw as Command;
+}

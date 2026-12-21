@@ -1,6 +1,5 @@
 import type { Building, Foe, Tile, VTarget, Villager } from '../types';
 // Het brein van de dorpelingen: kiezen wat ze doen, verzamelen, bouwen, schuilen.
-import { sfx } from '../audio/sound';
 import { W } from '../config';
 import { B } from '../data/buildings';
 import { gatherPull } from '../data/economy';
@@ -18,8 +17,8 @@ import { clamp, dist } from '../util/math';
 import { findPath, follow } from '../world/pathfinding';
 import { farmBoostFor } from './charm';
 import { roadLinked, roadRate } from './roads';
-import { flyToBar } from '../ui/flyres';
 import { amt, claims, isUnl, node, nodeLists, unreach, walkable } from '../world/world';
+import { out, sfxAt } from './signals';
 
 function nearestDrop(x: number, y: number): Building | null {
   let best = null,
@@ -121,6 +120,23 @@ export function unhide(v: Villager) {
       v.y = b.y + 0.5;
     }
   }
+}
+/** Een dorpeling laat los waar hij mee bezig was (en komt naar buiten als hij schuilt), zodat hij iets nieuws kan doen. */
+export function dropTask(v: Villager): void {
+  if (v.hidden) {
+    v.hidden = false;
+    const b = bById.get(v.shelter!);
+    if (b) {
+      v.x = b.x + 0.5;
+      v.y = b.y + B[b.type].size + 0.2;
+    }
+  }
+  v.tgt = null;
+  v.path = null;
+  v.state = 'idle';
+  v.wait = 0;
+  v.prefSite = null;
+  v.keep = null;
 }
 function farmFree(b: Building, v?: Villager): boolean {
   return (farmCnt.get(b.id) || 0) < farmSlots(b) || !!(v && v.tgt && v.tgt.k !== 'node' && v.tgt.b === b);
@@ -344,8 +360,8 @@ function arrive(v: Villager) {
         G.res[r] += a;
         G.stats.gathered += a;
         floater(v.x, v.y, '+' + a, RES[r].c);
-        flyToBar(v.x, v.y, r); // een icoontje vliegt naar de teller bovenin (zie ui/flyres.ts)
-        sfx('drop', 0.25);
+        out.flyToBar(v.x, v.y, r); // een icoontje vliegt naar de teller bovenin (zie ui/flyres.ts)
+        sfxAt('drop', v.x, v.y, 0.25);
       }
       v.carry = { res: null, amt: 0 };
       v.state = 'idle';
@@ -404,7 +420,7 @@ function doGather(v: Villager, dt: number) {
   while (v.timer >= 1) {
     v.timer -= 1;
     chips(v.x + v.dir * 0.3, v.y, RES[v.res!].c);
-    if (t.k === 'node') sfx('chop', 0.4);
+    if (t.k === 'node') sfxAt('chop', v.x, v.y, 0.4);
     if (t.k === 'node') {
       amt[t.i]--;
       if (amt[t.i] === 0) deplete(t.i);

@@ -15,7 +15,7 @@ import {
   slotTitle,
 } from '../data/saveslots';
 import type { SlotMeta } from '../data/saveslots';
-import { currentMeta, deleteSlot, liveGameAtRisk, listSlots, loadSlot, saveToSlot } from '../game/save';
+import { currentMeta, deleteSlot, liveGameAtRisk, listSlots, loadSlot, saveToSlot } from './storage';
 import { G } from '../game/state';
 import { TOUCH, ageTimeline } from './format';
 import { ico } from './glyphs';

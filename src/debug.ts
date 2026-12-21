@@ -139,7 +139,7 @@ import * as nodes3d from './render/nodes';
 import * as terrain3d from './render/terrain';
 window.__tp.nodes3d = nodes3d;
 window.__tp.terrain3d = terrain3d;
-import { sel } from './game/state';
+import { sel } from './core/sel';
 import { proj } from './render/camera';
 window.__tp.sel = sel;
 window.__tp.proj = proj;
@@ -161,12 +161,12 @@ import * as bonus from './game/bonus';
 window.__tp.bonus = bonus;
 window.__tp.tech = k => bonus.applyBonusChange(() => (G.tech[k] = 1));
 // Zegeningen: meteen naar het volgende tijdperk (met banner en keuze), of nu een keuze krijgen
-import { enterNextAge } from './ui/age';
+import { enterNextAge } from './game/age';
 import { earnBlessing } from './game/blessings';
 window.__tp.ageUp = () => enterNextAge();
 window.__tp.bless = () => earnBlessing();
-// Opslaan en laden testen zonder de opslag van de browser: __tp.saves.deserialize(__tp.saves.serialize())
-import * as saves from './game/save';
+// Opslaan en laden testen zonder de opslag van de browser: __tp.saves.loadText(__tp.saves.gameText())
+import * as saves from './ui/storage';
 window.__tp.saves = saves;
 // Volken: speel alle volken vrij (zonder nep-prestaties in je profiel te zetten), of begin meteen als een volk
 import { PEOPLES } from './data/peoples';
@@ -180,7 +180,7 @@ window.__tp.unlockPeoples = () => {
 };
 window.__tp.playAs = (people, diff = 1) => newGame({ people, diff });
 // Prestaties en score: het profiel bekijken, alles kijken wat je nu haalt, of meteen winnen of verliezen
-import * as achievements from './game/achievements';
+import * as achievements from './ui/results';
 window.__tp.profile = profile;
 window.__tp.achievements = achievements;
 window.__tp.checkAchievements = () => achievements.checkAchievements();

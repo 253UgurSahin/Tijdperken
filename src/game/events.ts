@@ -1,9 +1,8 @@
 // Gebeurtenissen in het spel: wanneer ze komen, wat een keuze doet, vervolgen en tijdelijke bonussen.
 // Ook de reizende handelaar. Welke gebeurtenissen er zijn, staat in data/events.ts.
 import { weightedPick } from '../util/random';
-import type { Buff, Building, GameEvent, Tile } from '../types';
+import type { Buff, Building, GameEvent, Offer, Tile } from '../types';
 import { store } from '../core/store';
-import { sfx } from '../audio/sound';
 import { DAYLEN, H, W } from '../config';
 import { B } from '../data/buildings';
 import { difficulty } from '../data/difficulty';
@@ -29,18 +28,18 @@ import { canMake } from '../data/succession';
 import { UNITS } from '../data/units';
 import { add, applyBonusChange, mul } from './bonus';
 import { built } from './chapters';
-import { pay } from './economy';
+import { has, pay } from './economy';
 import { spawnUnit, spawnVillager } from './entities';
 import { burst } from './fx';
 import { spawnRaid } from './military';
 import { dayPace, hasRule } from './mods';
-import { G, placeName, sel } from './state';
+import { G, placeName } from './state';
 import { isNight, raidNight, season } from './time';
 import { bMaxHp } from './upgrades';
-import { sigs } from '../ui/header';
-import { note, toast } from '../ui/hud';
 import { dist } from '../util/math';
 import { inb, isUnl, node, nodeLists, walkable } from '../world/world';
+import { note, out, sfx, toast } from './signals';
+import { redraw } from '../core/redraw';
 
 export const th = (): Building | undefined => G.bs.find(b => b.type === 'townhall');
 /** De beste soldaat die je kazerne nu kan trainen (voor huurlingen en zegeningen). */
@@ -162,7 +161,7 @@ export function startEvent(def: EventDef, from = ''): boolean {
   G.eventsSeen.push(def.k);
   if (G.eventsSeen.length > 60) G.eventsSeen.shift();
   sfx('alarm');
-  sigs.ev = null;
+  redraw('ev');
   note(`${def.n}: ${ev.text}`, 'age');
   return true;
 }
@@ -212,7 +211,7 @@ export function resolveEvent(i: number, timeout = false): void {
 
 function closeEvent(): void {
   G.event = null;
-  sigs.ev = null;
+  redraw('ev');
   store.uiDirty = true;
 }
 
@@ -261,7 +260,6 @@ function removeVillagers(n: number): void {
     const v = G.vs[(Math.random() * G.vs.length) | 0];
     v.dead = true; // anders blijven vijanden en pijlen nog even op een "spook" mikken
     G.vs = G.vs.filter(x => x !== v);
-    sel.vs.delete(v.id);
     G.stats.lost++; // telt mee voor de medailles van uitdagingen, net als in een gevecht
   }
 }
@@ -281,7 +279,6 @@ function sendSoldiersAway(n: number): void {
   const leaving = G.us.slice(-n);
   for (const u of leaving) {
     burst(u.x, u.y, '#d8c8a8');
-    sel.us.delete(u.id);
     u.dead = true; // (zie removeVillagers)
   }
   G.us = G.us.filter(u => !leaving.includes(u));
@@ -306,7 +303,7 @@ function addBuff(def: EventDef, choice: EventChoice): void {
     G.buffs = G.buffs.filter(b => b.k !== def.k);
     G.buffs.push(buff);
   });
-  sigs.buffs = null;
+  redraw('buffs');
 }
 
 // Tijdelijke bonussen die voorbij zijn, gaan eraf
@@ -315,7 +312,7 @@ function expireBuffs(): void {
   if (!over.length) return;
   applyBonusChange(() => (G.buffs = G.buffs.filter(b => b.until > G.t)));
   for (const b of over) note(`${b.n}: het effect is voorbij.`);
-  sigs.buffs = null;
+  redraw('buffs');
 }
 
 // Een vervolg plannen: over zoveel dagen komt het (of één van een paar, bij toeval)
@@ -342,7 +339,7 @@ function spawnBand(n: number, type: number): void {
     G.spawnQ.push({ type, x: e[0] + 0.5, y: e[1] + 0.5, scale, at: G.t + k * 0.7 });
   }
   store.notePos = [anchor[0], anchor[1]];
-  store.raidPing = { x: anchor[0], y: anchor[1], t: 8 };
+  out.raidPing(anchor[0], anchor[1], []);
   sfx('alarm');
 }
 
@@ -378,6 +375,26 @@ function burnForest(x: number, y: number): void {
   note(`Het vuur verwoestte ${n} bomen.`, 'bad');
 }
 
+/** Je antwoordt de reizende handelaar: ruilen (`yes`) of niet. */
+export function answerTrader(yes: boolean): void {
+  const o = G.offer;
+  if (!o || o.from) return;
+  // (zonder afzender is het de reizende handelaar: die heeft altijd want, amt, give en price)
+  const { want, amt, give, price } = o as Offer;
+  if (yes) {
+    if (!has({ [give]: price })) {
+      toast(`Je hebt niet genoeg ${RES[give].n.toLowerCase()} meer.`, 'bad');
+      return; // (het aanbod blijft staan)
+    }
+    pay({ [give]: price });
+    G.res[want] += amt;
+    toast(`Geruild: ${amt} ${RES[want].n.toLowerCase()} ontvangen.`, 'good');
+    sfx('upgrade');
+  } else note('Aanbod van de handelaar afgeslagen.');
+  G.offer = null;
+  redraw('offer');
+}
+
 export function makeOffer(): void {
   const gath = GATHER.filter(r => RES[r].age <= G.age),
     want = gath[(Math.random() * gath.length) | 0];
@@ -391,5 +408,5 @@ export function makeOffer(): void {
     `Een reizende handelaar biedt ${amt} ${RES[want].n.toLowerCase()} voor ${price} ${RES[give].n.toLowerCase()}.`,
   );
   sfx('select');
-  sigs.offer = null;
+  redraw('offer');
 }

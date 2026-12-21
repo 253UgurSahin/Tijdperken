@@ -16,11 +16,8 @@ import { placeBuilding, spawnFoe, spawnVillager } from './entities';
 import { hasRule } from './mods';
 import { setupRivals } from './rivals';
 import { layStartRoads } from './roads';
-import { afterLoad } from './save';
-import { clearSel } from '../input/selection';
-import { centerOn } from '../render/camera';
-import { cam } from '../render/scene';
-import { note } from '../ui/hud';
+import { worldReady } from './save';
+import { note } from './signals';
 import { dist } from '../util/math';
 import { mulberry32 } from '../util/random';
 import { codeFromSeed, randomSeed } from '../util/seedcode';
@@ -30,20 +27,6 @@ import { amt, buildLists, genWorld, inb, node, passable } from '../world/world';
 export let G!: GameState;
 /** Gebouwen op id. */
 export const bById = new Map<number, Building>();
-// Wat je geselecteerd hebt (allemaal op id). rb: een gebouw van een rivaal · rival: een rivaal zelf
-// (na een klik op een van zijn soldaten, of in het paneel Leger) · rivalUnit: de soldaat waarop je klikte
-export const sel = {
-  vs: new Set<number>(),
-  us: new Set<number>(),
-  b: null as number | null,
-  camp: null as number | null,
-  node: -1,
-  /** Een aangeklikte wegtegel (index op de kaart), of -1. */
-  road: -1,
-  rb: null as number | null,
-  rival: null as number | null,
-  rivalUnit: null as number | null,
-};
 export function baseState(seed: number): GameState {
   const g: GameState = {
     seed,
@@ -122,8 +105,9 @@ export function baseState(seed: number): GameState {
       peaceUsed: false, // stond de vredige modus ooit aan in dit spel? (dan telt de score half)
     },
     achieved: [], // prestaties die je in dít spel voor het eerst haalde
-    result: null, // de eindscore, zodra het spel gewonnen of verloren is (zie game/achievements.ts)
+    result: null, // de eindscore, zodra het spel gewonnen of verloren is (zie ui/results.ts)
     countedAsPlayed: false, // telt dit spel al mee bij "gespeeld" in je profiel?
+    practice: false, // je allereerste spel: de eerste aanval is dan een oefening (zie isPracticeRaid)
     opts: gameOpts(seed), // de keuzes van het nieuw-spelscherm (zie gameOpts hieronder)
     scenario: null, // de uitdaging van dit spel, of null (zie cleanScenarioState in data/scenarios.ts)
     mods: [], // spelregels van een uitdaging (sleutels uit data/modifiers.ts); het bonusregister telt ze mee
@@ -217,12 +201,9 @@ export function newGame(o: NewGameOptions = {}): void {
     G.opts.rivals = G.rivals.length;
     G.opts.victories = cleanVictories(G.opts.victories, G.rivals.length);
   }
-  clearSel();
-  centerOn(CX, CY, true);
-  cam.z = 1;
   note(`Je stam vestigt zich in ${placeName()}.`);
   if (challenge) note(`Uitdaging: ${challenge.n}. Doel: ${goalInSentence(challenge.goal)}.`, 'age');
-  afterLoad();
+  worldReady(true);
 }
 // Spelregel Kale grond: elke boom, struik, rots en ertsader heeft de helft minder (een oliebron niet)
 function thinOutNodes(): void {

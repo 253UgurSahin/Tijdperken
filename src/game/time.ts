@@ -1,5 +1,4 @@
 // Dag en nacht, seizoenen en wanneer aanvallen komen.
-import { sfx } from '../audio/sound';
 import { DAYLEN } from '../config';
 import { difficulty } from '../data/difficulty';
 import { seasonIndex } from '../data/modifiers';
@@ -11,7 +10,7 @@ import { isCharging } from './finale';
 import { bossName } from '../data/bosses';
 import { FINALE_SIDES } from '../data/finale';
 import { hasT } from './upgrades';
-import { note, screenEffect, toast } from '../ui/hud';
+import { note, out, sfx, toast } from './signals';
 
 /** Een seizoen: naam, hoeveel voedsel er komt (keer), en een kleurfilter over het beeld (of geen). */
 export interface Season {
@@ -80,7 +79,7 @@ export function advanceClock(dt: number): void {
         'good',
       );
       sfx('done');
-      screenEffect('win');
+      out.screenEffect('win');
     }
     let n = 0,
       boss = null;

@@ -7,21 +7,13 @@ import { PERSONALITY, RIVAL, armyToAttack, strengthWord, verb, type RivalDef } f
 import { theWonder } from '../data/wonders';
 import { canMake } from '../data/succession';
 import { UNITS } from '../data/units';
-import {
-  confirmSurprise,
-  rivalAttackDay,
-  rivalPower,
-  surpriseArmed,
-  surpriseTarget,
-  surpriseText,
-  yourPower,
-} from '../game/diplomacy';
+import { rivalAttackDay, rivalPower, surpriseTarget, surpriseText, yourPower } from '../game/diplomacy';
 import { isDead } from '../game/military';
-import { G, sel } from '../game/state';
+import { G } from '../game/state';
+import { sel } from '../core/sel';
 import {
   arrivalHour,
   clockText,
-  orderRivalAttack,
   rbById,
   rivalArmy,
   rivalById,
@@ -33,13 +25,16 @@ import { centerOn } from '../render/camera';
 import { iconFor } from '../render/icons';
 import { esc } from './format';
 import { ico } from './glyphs';
-import { setHTML, sigs } from './header';
+import { sigs } from '../core/redraw';
+import { setHTML } from './header';
 import { toast } from './hud';
 import { pactIconsHTML, relChipHTML, relationWords, showDiplomacy } from './diplomacy';
 import type { InspectorParts } from './inspector';
 import { bannerHTML } from './peoples';
 import { $ } from '../util/dom';
 import { dist } from '../util/math';
+import { give } from './send';
+import { confirmSurprise, surpriseArmed } from './surprise';
 
 // ---- Sterkte en status ----
 
@@ -387,7 +382,7 @@ function sendArmy(r: Rival, target: RivalBuilding) {
   if (!G.us.length) return;
   // Zonder oorlog: eerst een waarschuwing, pas de tweede klik valt aan
   if (surpriseTarget(target) && !confirmSurprise(r)) return;
-  orderRivalAttack(G.us, target);
+  give({ c: 'attack', us: G.us.map(u => u.id), kind: 'rival', id: target.id });
   const s = B[target.type].size / 2,
     from = armyCentre();
   const tiles = Math.round(dist(from.x, from.y, target.x + s, target.y + s));
@@ -400,11 +395,7 @@ function attackSoldier(r: Rival) {
     n = G.us.length;
   if (!f || f.helper || !n) return;
   if (surpriseTarget(f) && !confirmSurprise(r)) return;
-  for (const u of G.us) {
-    u.tgt = f;
-    u.order = 'attack';
-    u.path = null;
-  }
+  give({ c: 'attack', us: G.us.map(u => u.id), kind: 'foe', id: f.id });
   const who = n === 1 ? '1 soldaat valt' : `${n} soldaten vallen`;
   // (een soldaat van een rivaal heeft altijd een soort)
   toast(`${who} de ${UNITS[f.uk!].n.toLowerCase()} van ${RIVAL[r.k].n} aan.`, 'good');

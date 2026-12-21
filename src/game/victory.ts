@@ -3,10 +3,10 @@ import { store } from '../core/store';
 import { AGES } from '../data/ages';
 import { VICTORY, reachedVictory } from '../data/victories';
 import type { VictoryDef, VictoryStoryFacts } from '../data/victories';
-import { endGame, upgradeWin } from './achievements';
 import { chargeFrac } from '../data/finale';
 import { isCharging } from './finale';
 import { checkChallenge } from './scenario';
+import { out } from './signals';
 import { G, placeName } from './state';
 import { myWonderCount } from './wonders';
 
@@ -59,7 +59,7 @@ export function checkVictory() {
   G.wonBy = k;
   store.uiDirty = true;
   // Bij een nieuw tijdperk eerst even de banner laten zien (en bij de sterrenpoort het licht), dan pas het eindscherm
-  endGame(true, k === 'age' || k === 'stargate' ? 2600 : 800);
+  out.gameOver(true, k === 'age' || k === 'stargate' ? 2600 : 800);
 }
 
 /**
@@ -74,5 +74,6 @@ function checkFullVictoryAfterShort() {
   const k = reachedVictory(fullGoals, victoryFacts());
   if (!k) return;
   store.uiDirty = true;
-  upgradeWin(k, 2600);
+  G.wonBy = k;
+  out.gameOver(true, 2600);
 }

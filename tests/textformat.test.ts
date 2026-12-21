@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { B } from '../src/data/buildings';
 import { RES } from '../src/data/resources';
-import { SHAPE, SOFT_HYPHEN, fmt, fmtShort, hy } from '../src/ui/textformat';
+import { SHAPE, SOFT_HYPHEN, fmt, fmtShort, hy } from '../src/util/textformat';
 
 describe('hy: lange namen', () => {
   it('geeft elk woord van 11 letters of meer een afbreekstreepje', () => {

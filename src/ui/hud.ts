@@ -8,21 +8,24 @@ import { has } from '../game/economy';
 import { th } from '../game/events';
 import { isMarching, isRaider } from '../game/military';
 import { buildCost, lackText } from '../game/placement';
-import { G, bById, sel } from '../game/state';
-import { buildRoadLink } from '../game/roads';
+import { note, type ScreenEffect } from '../game/signals';
+import { G, bById } from '../game/state';
+import { sel } from '../core/sel';
+import { planRoadLink, roadLinkCost } from '../game/roads';
 import { selectIdle, zoomTo } from '../input/input';
 import { clearSel } from '../input/selection';
 import { centerOn } from '../render/camera';
 import { cam } from '../render/scene';
-import { ageUp } from './age';
 import { setTab } from './buildmenu';
-import { setHTML, sigs } from './header';
+import { sigs } from '../core/redraw';
+import { setHTML } from './header';
 import { $, isCompact } from '../util/dom';
 import { dist } from '../util/math';
 import { togglePanel } from './panel';
 import { ico } from './glyphs';
 import { shortToast } from './toasttext';
 import { esc } from './format';
+import { give } from './send';
 
 // Knoppen met data-ico (in index.html) krijgen hier hun pictogram vóór de tekst. Zo staat elk pictogram
 // maar op één plek getekend: in glyphs.ts.
@@ -32,20 +35,6 @@ for (const el of document.querySelectorAll<HTMLElement>('[data-ico]')) {
 }
 
 export let lastSpeed = 1;
-export function note(text: string, kind = '') {
-  if (!G) return;
-  G.log.unshift({
-    d: G.day,
-    t: text,
-    k: kind,
-    x: store.notePos ? store.notePos[0] : undefined,
-    y: store.notePos ? store.notePos[1] : undefined,
-    id: G.nid++,
-  });
-  store.notePos = null;
-  G.log.length = Math.min(G.log.length, 40);
-  store.uiDirty = true;
-}
 // Meldingen bovenin: hooguit twee tegelijk, en op een telefoon of naast een ander kaartje maar één (zie
 // fitToasts). Komt dezelfde melding nog eens, dan telt hij op ("2× ...") in plaats van een nieuwe strook.
 // Na een paar tellen zijn ze weg; alles blijft in het Logboek staan.
@@ -75,9 +64,14 @@ function newToast(text: string): ShownToast {
   shown.el.addEventListener('click', () => dropToast(shown)); // tik erop: meteen weg
   return shown;
 }
+/** Een melding van het scherm zelf (zoals "klik nog een keer"): in beeld en in het logboek. */
 export function toast(msg: string, kind = '') {
-  if (kind === 'bad') sfx('bad', 0.6);
   note(msg, kind);
+  showToast(msg, kind);
+}
+/** Een melding in beeld zetten. (Meldingen van de regels staan dan al in het logboek, zie game/signals.ts.) */
+export function showToast(msg: string, kind = '') {
+  if (kind === 'bad') sfx('bad', 0.6);
   // In beeld alleen de eerste zin; de hele tekst staat in het Logboek (en bij de muis)
   const text = shortToast(msg);
   const shown = shownToasts.find(s => s.text === text) || newToast(text);
@@ -118,8 +112,6 @@ export function showBanner(html: string, ms = 4500) {
   clearTimeout(bannerTimer);
   bannerTimer = setTimeout(() => (banner.hidden = true), ms);
 }
-/** Een effect over het hele scherm (zie styles/juice.css). */
-type ScreenEffect = 'age' | 'win' | 'hurt';
 /**
  * Een effect over het hele scherm: 'age' (gloed van een nieuw tijdperk), 'win' (gouden gloed) of 'hurt'
  * (rode rand als je stamhuis geraakt wordt).
@@ -140,17 +132,17 @@ export function hallHit() {
   screenEffect('hurt');
   if (SET.shake) store.shake = Math.max(store.shake, 0.15);
 }
-/**
- * Er komt een grondstof binnen. De strook bovenaan knippert daar niet meer bij (bij elke levering was dat
- * te onrustig); het nieuwe getal staat er vanzelf.
- */
+/** Hoe snel het spel loopt: 0 (pauze), 1, 2 of 4. */
 export function setSpeed(s: number) {
   if (s) lastSpeed = s;
-  G.speed = s;
-  document
-    .querySelectorAll<HTMLElement>('#speed button')
-    .forEach(b => b.classList.toggle('on', +b.dataset.s! === s));
+  give({ c: 'speed', s });
+  showSpeed();
   store.uiDirty = true;
+}
+/** De knop van de snelheid van nu licht op. */
+export function showSpeed() {
+  for (const b of document.querySelectorAll<HTMLElement>('#speed button'))
+    b.classList.toggle('on', +b.dataset.s! === G.speed);
 }
 $('#speed').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button');
@@ -185,7 +177,7 @@ export function runCoachAct(a: CoachAct): void {
     sigs.grid = null;
     if (!has(buildCost(a.b))) toast(`Nog ${lackText(buildCost(a.b))} nodig. Je kunt alvast een plek zoeken.`);
   } else if (a.k === 'expand') setExpand(true);
-  else if (a.k === 'age') ageUp();
+  else if (a.k === 'age') give({ c: 'ageUp' });
   else if (a.k === 'speed') setSpeed(2);
   else if (a.k === 'alarm') {
     // De dichtstbijzijnde aanvaller, of anders de dichtstbijzijnde soldaat van een rivaal die nog onderweg is
@@ -203,8 +195,10 @@ export function runCoachAct(a: CoachAct): void {
     }
   } else if (a.k === 'road') {
     // Pad aanleggen naar dit gebouw; lukt dat niet vanzelf, dan sleep je het zelf (het gebouw blijft gekozen)
-    const b = bById.get(a.id!);
-    if (b && !buildRoadLink(b)) {
+    const b = bById.get(a.id!),
+      plan = b && planRoadLink(b);
+    if (plan && has(roadLinkCost(plan))) give({ c: 'roadLink', b: b.id });
+    else if (b) {
       clearSel();
       sel.b = b.id;
       store.placing = 'road';

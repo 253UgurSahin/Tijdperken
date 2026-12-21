@@ -192,7 +192,8 @@ export function arrivalPaces(units: { dist: number; spd: number }[]): number[] {
 }
 
 // Groepen 1 tot en met 5 (sneltoetsen F1 tot F5)
-export const GROUP_KEYS: string[] = ['1', '2', '3', '4', '5'];
+export type GroupKey = '1' | '2' | '3' | '4' | '5';
+export const GROUP_KEYS: GroupKey[] = ['1', '2', '3', '4', '5'];
 
 /**
  * Groepen uit een opgeslagen spel netjes maken: alleen groep 1 tot 5, met een lijst nummers.

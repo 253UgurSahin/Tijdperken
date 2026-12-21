@@ -8,13 +8,12 @@ import { BLESSING } from '../../data/blessings';
 import { B } from '../../data/buildings';
 import { RES } from '../../data/resources';
 import { TECH, TK } from '../../data/tech';
-import { has, pay } from '../../game/economy';
+import { has } from '../../game/economy';
 import { G } from '../../game/state';
 import {
   armsCost,
   armsRows,
   armsUseful,
-  canUpg,
   hasT,
   lvlOf,
   researchTime,
@@ -22,27 +21,18 @@ import {
   upgradeRows,
   toolCost,
   upgCost,
-  upgrade,
-  upgradeArms,
-  upgradeTools,
   roadTier,
 } from '../../game/upgrades';
-import {
-  oldRoadCount,
-  renewBuilding,
-  renewCost,
-  renewRoads,
-  renewTarget,
-  roadRenewCost,
-} from '../../game/renew';
-import { repairBuildings, repairCost } from '../../game/repair';
+import { oldRoadCount, renewList, upgradable, renewCost, renewTarget, roadRenewCost } from '../../game/renew';
+import { repairCost } from '../../game/repair';
 import { blessingListHTML } from '../blessings';
 import { compareText, costHTML, esc, fmtShort, theAge } from '../format';
 import { iconFor } from '../../render/icons';
 import { ico } from '../glyphs';
-import { setHTML, sigs } from '../header';
-import { toast } from '../hud';
+import { sigs } from '../../core/redraw';
+import { setHTML } from '../header';
 import { $ } from '../../util/dom';
+import { give } from '../send';
 
 // Volgende tijdperk als tekst, voor "volgende verbetering in de ..."
 const nextAgeName = () => (AGES[G.age + 1] ? theAge(G.age + 1) : 'een later tijdperk');
@@ -120,17 +110,6 @@ function shortfall(c: Cost): Cost {
   for (const k in c) if (G.res[k] < c[k]) out[k] = Math.ceil(c[k] - G.res[k]);
   return out;
 }
-
-/** Verouderde gebouwen die in hun opvolger vernieuwd kunnen worden, per opvolger. */
-function renewList(): Building[] {
-  return G.bs.filter(b => renewTarget(b) !== null);
-}
-
-/**
- * Gebouwen die bij Verbeteren horen: te verbeteren en niet verouderd. Een verouderd gebouw hoort bij Vernieuwen;
- * het verbeteren zou weggegooid geld zijn, want vernieuwen zet het niveau weer op 1.
- */
-const upgradable = (b: Building): boolean => canUpg(b) && renewTarget(b) === null;
 
 export function renderUpgrades() {
   // Een verouderd gebouw dat vernieuwd kan worden, staat bij Vernieuwen (niet meer bij Verbeteren)
@@ -311,66 +290,16 @@ $('#upgrades').addEventListener('click', e => {
   const t = (e.target as HTMLElement).closest('button');
   if (!t || t.disabled) return;
   sfx('tick');
-  if (t.dataset.tech) {
-    const T = TK[t.dataset.tech];
-    if (!G.research && has(T.cost)) {
-      pay(T.cost);
-      G.research = { k: T.k, t: 0 };
-      toast(`Onderzoek gestart: ${T.n} (${Math.round(researchTime(T))}s).`);
-    }
-    sigs.upg = null;
-    store.uiDirty = true;
-    return;
-  }
-  if (t.dataset.ut) {
-    // Alle gebouwen van deze soort verbeteren die je kunt betalen
-    let n = 0;
-    for (const b of G.bs.filter(x => x.type === t.dataset.ut && upgradable(x))) if (upgrade(b, true)) n++;
-    toast(
-      n ? `${n} × ${B[t.dataset.ut].n.toLowerCase()} verbeterd.` : 'Te weinig grondstoffen.',
-      n ? 'good' : 'bad',
-    );
-  } else if (t.dataset.renew) {
-    // Alle verouderde gebouwen van deze soort vernieuwen die je kunt betalen
-    let n = 0;
-    for (const b of G.bs.filter(x => x.type === t.dataset.renew)) if (renewBuilding(b)) n++;
-    toast(
-      n ? `${n} × ${B[t.dataset.renew].n.toLowerCase()} vernieuwd.` : 'Te weinig grondstoffen.',
-      n ? 'good' : 'bad',
-    );
-    if (n) sfx('upgrade');
-  } else if (t.dataset.g === 'renewall') {
-    let n = 0;
-    for (const b of renewList()) if (renewBuilding(b)) n++;
-    toast(
-      n ? `${n} ${n === 1 ? 'gebouw' : 'gebouwen'} vernieuwd.` : 'Te weinig grondstoffen.',
-      n ? 'good' : 'bad',
-    );
-    if (n) sfx('upgrade');
-  } else if (t.dataset.g === 'roads') {
-    const n = renewRoads();
-    toast(n ? `${n} wegtegels vernieuwd.` : 'Te weinig grondstoffen.', n ? 'good' : 'bad');
-    if (n) sfx('upgrade');
-  } else if (t.dataset.g === 'repair') {
-    const ok = repairBuildings();
-    toast(ok ? 'Alle gebouwen hersteld.' : 'Te weinig grondstoffen.', ok ? 'good' : 'bad');
-  } else if (t.dataset.g === 'tools') upgradeTools();
-  else if (t.dataset.g === 'arms') upgradeArms();
-  else if (t.dataset.g === 'all') {
-    let n = 0;
-    for (const b of G.bs
-      .filter(upgradable)
-      .sort(
-        (a, c) =>
-          Object.values(upgCost(a)).reduce((x, y) => x + y, 0) -
-          Object.values(upgCost(c)).reduce((x, y) => x + y, 0),
-      ))
-      if (upgrade(b, true)) n++;
-    toast(
-      n ? `${n} ${n === 1 ? 'gebouw' : 'gebouwen'} verbeterd.` : 'Te weinig grondstoffen.',
-      n ? 'good' : 'bad',
-    );
-  }
+  const { tech, ut, renew, g } = t.dataset;
+  if (tech) give({ c: 'research', tech });
+  else if (ut) give({ c: 'upgradeType', type: ut });
+  else if (renew) give({ c: 'renewType', type: renew });
+  else if (g === 'renewall') give({ c: 'renewAll' });
+  else if (g === 'roads') give({ c: 'renewRoads' });
+  else if (g === 'repair') give({ c: 'repair' });
+  else if (g === 'tools') give({ c: 'tools' });
+  else if (g === 'arms') give({ c: 'arms' });
+  else if (g === 'all') give({ c: 'upgradeAll' });
   sigs.upg = null;
   store.uiDirty = true;
 });

@@ -2,20 +2,17 @@ import type { Meteor } from '../types';
 // Meteorieten: af en toe slaat er een in. Rond de krater liggen daarna nieuwe ertsen,
 // vooral van grondstoffen die bij jou schaars of op zijn. Zo raakt de wereld nooit helemaal leeg.
 import { store } from '../core/store';
-import { sfx } from '../audio/sound';
 import { CN, CS, CX, CY, W } from '../config';
 import { dayLength } from './events';
-import { SET } from '../core/settings';
 import { B } from '../data/buildings';
 import { NI, NODES } from '../data/nodes';
 import { RES } from '../data/resources';
 import { avail, computeAvail } from './caches';
-import { burst } from './fx';
+import { boom, burst } from './fx';
 import { G } from './state';
 import { add, mul } from './bonus';
 import { hasRule } from './mods';
 import { bMaxHp } from './upgrades';
-import { note, toast } from '../ui/hud';
 import { clamp, dist } from '../util/math';
 import {
   amt,
@@ -30,6 +27,7 @@ import {
   road,
   unreach,
 } from '../world/world';
+import { note, out, sfx, toast } from './signals';
 
 const WARNING = 14; // seconden tussen de waarschuwing en de inslag
 const FALL = 3.5; // de laatste seconden is de vuurbal te zien
@@ -148,10 +146,10 @@ function impact(m: Meteor) {
   const cx = Math.floor(m.x),
     cy = Math.floor(m.y);
   // Klap: explosie, rook en een schudden van het scherm
-  G.fx.push({ type: 'boom', x: m.x, y: m.y, life: 0.6, max: 0.6, r: 2.6 });
+  boom(m.x, m.y, 2.6, 0.6);
   for (let k = 0; k < 8; k++)
     burst(m.x + (Math.random() - 0.5) * 3, m.y + (Math.random() - 0.5) * 3, '#5a4a3a');
-  if (SET.shake) store.shake = 0.8;
+  out.shake(0.8);
   sfx('boom');
 
   // Gebouwen vlakbij raken beschadigd, maar storten niet in

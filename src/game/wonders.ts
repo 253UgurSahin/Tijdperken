@@ -1,7 +1,6 @@
 // Wereldwonderen in het spel: wie welk wonder heeft, wie eraan bouwt, en wat er gebeurt als er een af of kapot is.
 import type { Building, Rival, RivalBuilding, WonderOwner } from '../types';
 import { store } from '../core/store';
-import { sfx } from '../audio/sound';
 import { W } from '../config';
 import { B } from '../data/buildings';
 import { RIVAL, verb } from '../data/rivals';
@@ -12,11 +11,11 @@ import { gain } from './economy';
 import { floater, fxRing } from './fx';
 import { buildCost } from './placement';
 import { cancelRivalWonder, rivalWonderSaving } from './rivals';
-import { G, bById, sel } from './state';
+import { G, bById } from './state';
 import { isCharging } from './finale';
 import { checkVictory } from './victory';
-import { toast } from '../ui/hud';
 import { bmap, setBlk } from '../world/world';
+import { sfx, toast } from './signals';
 
 /** Een bouwplaats van een wonder: van wie ('you' of de sleutel van een rivaal), hoe ver (0 tot 1), het gebouw. */
 export interface WonderSite {
@@ -194,7 +193,6 @@ function removeSite(b: Building): void {
     }
   G.bs = G.bs.filter(o => o !== b);
   bById.delete(b.id);
-  if (sel.b === b.id) sel.b = null;
   store.mapVersion++;
 }
 

@@ -1,8 +1,6 @@
 // Legerbesturing in het spel: groepen, veteranen (rangen na overwinningen) en lopen in formatie.
 import type { Unit, Villager } from '../types';
 import { store } from '../core/store';
-import { sfx } from '../audio/sound';
-import { markTip, tipSeen } from '../core/tips';
 import {
   RANK_AT,
   arrivalPaces,
@@ -16,8 +14,8 @@ import {
 import { UNITS } from '../data/units';
 import { floater } from './fx';
 import { G } from './state';
-import { note, toast } from '../ui/hud';
 import { freeWalk } from '../world/world';
+import { note, out, sfx } from './signals';
 
 /* ---------- Groepen ---------- */
 
@@ -65,14 +63,13 @@ export function creditKill(u: Unit | null | undefined): void {
   floater(u.x, u.y, rankName(after) + '!', '#e2b92c');
   sfx('upgrade', 0.4);
   store.notePos = [u.x, u.y];
-  // De allereerste veteraan: leg dan één keer uit hoe rangen werken. Daarna alleen een regel in het logboek.
-  if (!tipSeen('veteran')) {
-    markTip('veteran');
-    toast(
-      `Je eerste veteraan! Na ${RANK_AT[0]}, ${RANK_AT[1]} en ${RANK_AT[2]} overwinningen stijgt een soldaat een rang: telkens +10% schade en leven.`,
-      'good',
-    );
-  } else note(`${UNITS[u.k].n} is nu ${rankName(after).toLowerCase()}: +10% schade en leven.`, 'good');
+  note(`${UNITS[u.k].n} is nu ${rankName(after).toLowerCase()}: +10% schade en leven.`, 'good');
+  // De allereerste veteraan: leg dan één keer uit hoe rangen werken
+  out.tip(
+    'veteran',
+    `Je eerste veteraan! Na ${RANK_AT[0]}, ${RANK_AT[1]} en ${RANK_AT[2]} overwinningen stijgt een soldaat een rang: telkens +10% schade en leven.`,
+    'good',
+  );
   store.uiDirty = true;
 }
 

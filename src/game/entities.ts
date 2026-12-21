@@ -1,7 +1,6 @@
 import type { Building, Camp, Foe, Unit, Villager } from '../types';
 // Gebouwen neerzetten en dorpelingen, soldaten en vijanden laten verschijnen.
 import { store } from '../core/store';
-import { sfx } from '../audio/sound';
 import { W } from '../config';
 import { B } from '../data/buildings';
 import { NAMES } from '../data/names';
@@ -12,10 +11,10 @@ import { add, mul } from './bonus';
 import { armsMul, bMaxHp, bPop } from './upgrades';
 import { startFinale } from './finale';
 import { playerWonderDone } from './wonders';
-import { toast } from '../ui/hud';
 import { clamp } from '../util/math';
 import { charmTip, showCharmEffect } from './charm';
 import { bmap, node, setBlk } from '../world/world';
+import { sfx, toast } from './signals';
 
 export function placeBuilding(type: string, x: number, y: number, instant?: boolean): Building {
   const d = B[type],

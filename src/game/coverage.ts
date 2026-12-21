@@ -6,8 +6,7 @@ import { SERVICES, inDisc, maskAt, servicesOf, stampDisc } from '../data/service
 import type { ServiceKey, ServiceSource } from '../data/services';
 import { G } from './state';
 import { roadLinked } from './roads';
-import { markTip, tipSeen } from '../core/tips';
-import { toast } from '../ui/hud';
+import { out } from './signals';
 
 // Per voorziening een teller per tegel: hoeveel cirkels van die soort de tegel raken
 let grids: Uint8Array[] = [];
@@ -52,9 +51,8 @@ export function servesOfType(type: string): { k: ServiceKey; r: number }[] {
 
 /** Eén keer uitleggen dat voorzieningen een bereik hebben (ook als je zo'n gebouw aanklikt, zie render/coverage.ts). */
 export function coverTip(): void {
-  if (tipSeen('cover')) return;
-  markTip('cover');
-  toast(
+  out.tip(
+    'cover',
     "Voorzieningen hebben een bereik: huizen in de cirkel krijgen voedsel, veiligheid, geloof, water of een markt. Kies zo'n gebouw om zijn bereik te zien.",
     'good',
   );

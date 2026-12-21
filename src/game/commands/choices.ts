@@ -1,0 +1,50 @@
+// Keuzes die je maakt: een zegening, een gebeurtenis, een aanbod, praten met een rivaal, en de speltijd.
+import { BLESSING } from '../../data/blessings';
+import { redraw } from '../../core/redraw';
+import { blessingChoices, skipBlessing, takeBlessing } from '../blessings';
+import { answerRivalOffer, doDiplomacy } from '../diplomacy';
+import { answerTrader, resolveEvent } from '../events';
+import { rivalById } from '../rivals';
+import { note, out, toast } from '../signals';
+import { G } from '../state';
+import type { CommandArgs } from './shapes';
+
+// Zo snel mag het spel lopen (0 is pauze)
+const SPEEDS = [0, 1, 2, 4];
+
+export const choiceCommands = {
+  blessing({ k }: CommandArgs<'blessing'>): void {
+    if (!takeBlessing(k)) return;
+    note(`Zegening gekozen: ${BLESSING[k].n}. Je vindt hem terug onder Verbeteren.`, 'good');
+    redraw('upg');
+  },
+  skipBlessing(): void {
+    if (!blessingChoices().length) skipBlessing(); // (alleen als er echt niets meer te kiezen is)
+  },
+  event({ choice }: CommandArgs<'event'>): void {
+    resolveEvent(choice);
+  },
+  offer({ yes }: CommandArgs<'offer'>): void {
+    if (!G.offer) return;
+    if (G.offer.from) answerRivalOffer(yes);
+    else answerTrader(yes);
+  },
+  diplomacy({ rival, action }: CommandArgs<'diplomacy'>): void {
+    const result = doDiplomacy(rivalById(rival), action);
+    if (result) out.dealResult(rival, result.ok, result.text);
+  },
+  /** Vredige modus aan of uit. Eén keer aan is genoeg om de score van dit spel half te laten tellen. */
+  peaceful({ on }: CommandArgs<'peaceful'>): void {
+    G.peaceful = on;
+    if (on) G.stats.peaceUsed = true;
+    toast(
+      on
+        ? 'Vredige modus aan: geen aanvallen meer. Je score telt dit spel half.'
+        : 'Aanvallen staan weer aan.',
+    );
+    redraw('def');
+  },
+  speed({ s }: CommandArgs<'speed'>): void {
+    if (SPEEDS.includes(s)) G.speed = s;
+  },
+};

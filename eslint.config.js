@@ -21,4 +21,29 @@ export default defineConfig(
     },
   },
   { files: ['tests/**/*.ts', '*.config.*'], languageOptions: { globals: { ...globals.node } } },
+  {
+    // De spelregels draaien ook op de server, dus zonder scherm, geluid of browser. Wat een speler moet zien of
+    // horen, melden ze via src/game/signals.ts; wat een speler doet, komt binnen via src/game/commands.
+    files: ['src/game/**/*.ts', 'src/world/**/*.ts', 'src/data/**/*.ts', 'src/util/**/*.ts'],
+    ignores: ['src/util/dom.ts'],
+    languageOptions: { globals: { ...globals.node } },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '(^|/)(ui|render|input|audio)/',
+              message: 'Spelregels mogen niets van het scherm, de invoer of het geluid gebruiken.',
+            },
+            {
+              regex: '(core/(settings|profile|tips|errors|sel)|util/dom)$',
+              message: 'Dit hoort bij de browser van één speler, niet bij de spelregels.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-globals': ['error', 'document', 'window', 'localStorage', 'matchMedia'],
+    },
+  },
 );

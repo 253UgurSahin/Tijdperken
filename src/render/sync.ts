@@ -5,7 +5,8 @@ import { store } from '../core/store';
 import { CN, CS, H, TAU, W } from '../config';
 import { B } from '../data/buildings';
 import { RES } from '../data/resources';
-import { G, sel } from '../game/state';
+import { G } from '../game/state';
+import { sel } from '../core/sel';
 import { RINGG, quadG, ringAt } from './decals';
 import {
   bx,

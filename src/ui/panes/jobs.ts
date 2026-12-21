@@ -3,18 +3,19 @@ import { store } from '../../core/store';
 import { sfx } from '../../audio/sound';
 import { B } from '../../data/buildings';
 import { GATHER, RES } from '../../data/resources';
-import { avail, computeCaches } from '../../game/caches';
+import { avail } from '../../game/caches';
 import { popCap, popNow, trainCost } from '../../game/entities';
 import { G } from '../../game/state';
 import { selectIdle } from '../../input/input';
-import { resetV } from '../../input/selection';
 import { costHTML, gem } from '../format';
-import { setHTML, sigs } from '../header';
+import { sigs } from '../../core/redraw';
+import { setHTML } from '../header';
 import { CB } from '../inspector';
 import { commonMissing, gradeSummary, unlinkedHomes } from '../../game/houses';
 import { HOUSE_GRADES } from '../../data/houses';
 import { SERVICE_BY_KEY } from '../../data/services';
 import { $ } from '../../util/dom';
+import { give } from '../send';
 
 // Staan de vaste taken open? null = nog niet aangeklikt: dan open zodra iemand een vaste taak heeft.
 // Meestal kiezen dorpelingen zelf hun werk, dus de lange lijst met plusjes en minnetjes is dicht.
@@ -115,24 +116,12 @@ $('#jobs').addEventListener('click', e => {
   }
   const t = (e.target as HTMLElement).closest('button');
   if (!t) return;
-  if (t.dataset.plus) {
-    const v = G.vs
-      .filter(v => v.job === 'auto')
-      .sort((a, b) => (a.carry.amt ? 1 : 0) - (b.carry.amt ? 1 : 0))[0];
-    if (v) {
-      v.job = t.dataset.plus;
-      resetV(v);
-    }
-  } else if (t.dataset.minus) {
-    const v = G.vs.find(v => v.job === t.dataset.minus);
-    if (v) {
-      v.job = 'auto';
-      resetV(v);
-    }
-  } else if (t.dataset.act === 'train') G.trainQ++;
-  else if (t.dataset.act === 'idle') selectIdle();
-  else if (t.dataset.act === 'auto') G.autoTrain = !G.autoTrain;
+  const { plus, minus, act } = t.dataset;
+  if (plus) give({ c: 'moreWork', job: plus });
+  else if (minus) give({ c: 'lessWork', job: minus });
+  else if (act === 'train') give({ c: 'trainVillager' });
+  else if (act === 'idle') selectIdle();
+  else if (act === 'auto') give({ c: 'autoTrain', on: !G.autoTrain });
   sigs.jobs = null;
-  computeCaches();
   store.uiDirty = true;
 });

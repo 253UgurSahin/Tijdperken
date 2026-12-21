@@ -1,10 +1,9 @@
 import { legendBlocked } from '../data/legends';
-import type { Building, Cost, Tile } from '../types';
+import type { Building, Cost, Tile, Villager } from '../types';
 // Gebouwen plaatsen en nieuw gebied kopen.
 import { store } from '../core/store';
-import { sfx } from '../audio/sound';
 import { CN, CS, W } from '../config';
-import { B } from '../data/buildings';
+import { B, ROADS } from '../data/buildings';
 import { NI, NODES } from '../data/nodes';
 import { RES } from '../data/resources';
 import { computeAvail } from './caches';
@@ -26,20 +25,18 @@ import {
   updateRoadNet,
 } from './roads';
 import { LINK_AUTO, needsRoad } from '../data/roads';
-import { markTip, tipSeen } from '../core/tips';
-import { mouse } from '../input/input';
-import { resetV, selVills } from '../input/selection';
-import { fmt } from '../ui/format';
-import { toast } from '../ui/hud';
-import { demolish } from '../ui/inspector';
+import { fmt } from '../util/textformat';
+import { demolish } from './demolish';
+import { dropTask } from './villagers';
 import { TER, amt, bmap, inb, isUnl, node, nodeVis, road, ter } from '../world/world';
 import { SUCCESSOR, canMake } from '../data/succession';
 import { chunkCostFor } from '../data/economy';
-import { noteSupply } from './carts';
+import { out, sfx, toast } from './signals';
 
 /** Wat een gebouw nu kost. Muren en poorten worden goedkoper door bonussen (zoals 'wall.cost'). */
 export function buildCost(type: string): Cost {
   const d = B[type];
+  if (d.road) return ROADS[roadTier()].cost; // een weg kost wat de wegsoort van jouw tijdperk kost
   const factor = d.wall ? mul('wall.cost') : 1;
   if (factor === 1) return d.cost;
   const cost: Cost = {};
@@ -90,10 +87,6 @@ export function lackText(c: Cost): string {
     .filter(k => G.res[k] < c[k])
     .map(k => `${fmt(Math.ceil(c[k] - G.res[k]))} ${RES[k].n.toLowerCase()}`);
   return m.length > 1 ? m.slice(0, -1).join(', ') + ' en ' + m[m.length - 1] : m[0] || '';
-}
-export function ghostPos(): Tile {
-  const s = B[store.placing!].size;
-  return [Math.floor(mouse.tx - s / 2 + 0.5), Math.floor(mouse.ty - s / 2 + 0.5)];
 }
 export function canPlace(type: string, x: number, y: number, skipCost?: boolean): string | null {
   const d = B[type];
@@ -167,65 +160,71 @@ export function layRoadTile(i: number, refund: boolean, quiet = false): void {
   }
   road[i] = roadTier();
 }
-export function placeLine(a: Tile, b: Tile) {
-  const d = B[store.placing!];
+/** Deze dorpelingen gaan meteen aan bouwplaats b beginnen. */
+function startBuilding(helpers: Villager[], b: Building): void {
+  for (const v of helpers) {
+    dropTask(v);
+    v.job = 'build';
+    v.prefSite = b;
+  }
+}
+/**
+ * Zet een hele rij van hetzelfde neer, van tegel a naar tegel b (wegen, muren, huizen). Waar het niet kan of te
+ * duur is, blijft een gat. `helpers` gaan er meteen aan bouwen.
+ */
+export function placeLine(type: string, a: Tile, b: Tile, helpers: Villager[]): void {
+  const d = B[type],
+    cost = buildCost(type);
   let n = 0,
-    first = null,
-    why = null;
+    first: Building | null = null,
+    why: string | null = null;
   for (const [x, y] of lineTiles(a, b)) {
-    const err = canPlace(store.placing!, x, y);
+    const err = canPlace(type, x, y);
     if (err) {
       why = why || err;
       continue;
     }
-    pay(buildCost(store.placing!));
+    pay(cost);
     n++;
     if (d.road) layRoadTile(y * W + x, true);
     else {
-      const nb = placeBuilding(store.placing!, x, y, false);
-      first = first || nb;
-      if (!d.wall) noteSupply(nb, buildCost(store.placing!)); // ook bij een hele rij: karren met bouwstof
+      const site = placeBuilding(type, x, y, false);
+      first = first || site;
+      if (!d.wall) out.supply(site.id, cost); // ook bij een hele rij: karren met bouwstof
     }
   }
-  if (n) {
-    sfx('place');
-    if (d.road) markRoadsChanged();
-    if (first)
-      for (const v of selVills()) {
-        resetV(v);
-        v.job = 'build';
-        v.prefSite = first;
-      }
-    toast(
-      d.road
-        ? `${n} ${n === 1 ? 'stuk' : 'stukken'} ${d.n.toLowerCase()} aangelegd.`
-        : `${n} × ${d.n.toLowerCase()} uitgezet.`,
-    );
-  } else if (why) toast(why + '.', 'bad');
-  store.uiDirty = true;
-}
-export function tryPlace(keep?: boolean) {
-  const [x, y] = ghostPos();
-  if (B[store.placing!].road || B[store.placing!].wall) {
-    placeLine([x, y], [x, y]);
+  if (!n) {
+    if (why) toast(why + '.', 'bad');
     return;
   }
-  const err = canPlace(store.placing!, x, y);
+  sfx('place');
+  if (d.road) markRoadsChanged();
+  if (first) startBuilding(helpers, first);
+  toast(
+    d.road
+      ? `${n} ${n === 1 ? 'stuk' : 'stukken'} ${ROADS[roadTier()].n.toLowerCase()} aangelegd.`
+      : `${n} × ${d.n.toLowerCase()} uitgezet.`,
+  );
+  store.uiDirty = true;
+}
+/** Zet één gebouw neer, met de linkerbovenhoek op tegel (x, y). `helpers` gaan er meteen aan bouwen. */
+export function placeOne(type: string, x: number, y: number, helpers: Villager[]): void {
+  if (B[type].road || B[type].wall) {
+    placeLine(type, [x, y], [x, y], helpers);
+    return;
+  }
+  const err = canPlace(type, x, y);
   if (err) {
     toast(err + '.', 'bad');
     return;
   }
-  pay(buildCost(store.placing!));
-  const b = placeBuilding(store.placing!, x, y, false);
+  const cost = buildCost(type);
+  pay(cost);
+  const b = placeBuilding(type, x, y, false);
   sfx('place');
-  for (const v of selVills()) {
-    resetV(v);
-    v.job = 'build';
-    v.prefSite = b;
-  }
-  toast(roadToast(b) || `${B[store.placing!].n} uitgezet. Dorpelingen komen het bouwen.`);
-  noteSupply(b, buildCost(store.placing!)); // een kar met bouwstof rijdt erheen (alleen om te zien)
-  if (!keep) store.placing = null;
+  startBuilding(helpers, b);
+  toast(roadToast(b) || `${B[type].n} uitgezet. Dorpelingen komen het bouwen.`);
+  out.supply(b.id, cost); // een kar met bouwstof rijdt erheen (alleen om te zien)
   store.uiDirty = true;
 }
 
@@ -243,13 +242,11 @@ function roadToast(b: Building): string {
     if (n) return `${d.n} uitgezet, met ${n} ${n === 1 ? 'stuk' : 'stukken'} pad naar de weg.`;
   }
   if (roadLinked(b)) return '';
-  if (!tipSeen('road')) {
-    markTip('road');
-    toast(
-      'Tip: gebouwen werken pas goed als ze aan een weg naar het stamhuis liggen. Zonder weg werken ze maar op een derde en brengt niemand iets naar een opslag. Sleep een pad, of tik op het gebouw en kies Pad aanleggen.',
-      'good',
-    );
-  }
+  out.tip(
+    'road',
+    'Tip: gebouwen werken pas goed als ze aan een weg naar het stamhuis liggen. Zonder weg werken ze maar op een derde en brengt niemand iets naar een opslag. Sleep een pad, of tik op het gebouw en kies Pad aanleggen.',
+    'good',
+  );
   return `${d.n} uitgezet, maar nog niet aan de weg: leg een pad aan.`;
 }
 /**

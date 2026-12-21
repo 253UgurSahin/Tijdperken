@@ -16,8 +16,9 @@ import {
   sourceActive,
 } from '../game/coverage';
 import { darkness } from '../game/time';
-import { ghostPos } from '../game/placement';
-import { G, bById, sel } from '../game/state';
+import { ghostPos } from '../input/placing';
+import { G, bById } from '../game/state';
+import { sel } from '../core/sel';
 import { mouse } from '../input/input';
 import { quadAt, rangeAt, ringAt } from './decals';
 import { CAM3, S3 } from './scene';

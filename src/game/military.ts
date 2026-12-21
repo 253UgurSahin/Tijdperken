@@ -14,23 +14,18 @@ import type {
 // Gevechten: soldaten, vijanden, torens en projectielen.
 import { store } from '../core/store';
 import { screenRight } from '../core/view';
-import { sfx } from '../audio/sound';
 import { CN, CX, CY, H, W } from '../config';
-import { SET } from '../core/settings';
 import { B } from '../data/buildings';
 import { difficulty, raidMatch, type RaidMatch } from '../data/difficulty';
 import { RES } from '../data/resources';
 import { FOES, UNITS, bonusMul, foodUpkeep } from '../data/units';
-import { endGame } from './achievements';
 import { computeAvail } from './caches';
 import { gain } from './economy';
-import { burst, floater } from './fx';
-import { G, bById, sel } from './state';
+import { beam, boom, burst, floater } from './fx';
+import { G, bById } from './state';
 import { add, mul } from './bonus';
 import { armsMul } from './upgrades';
 import { unhide } from './villagers';
-import { scrX } from '../render/scene';
-import { hallHit, note, toast } from '../ui/hud';
 import { dist } from '../util/math';
 import { findPath, follow } from '../world/pathfinding';
 import {
@@ -49,6 +44,7 @@ import { gateDestroyed, gateHurt, isCharging, raidBoost } from './finale';
 import { allyHelp, atWarWith, commonEnemyBeaten, fairTarget, helpersNear, yourPower } from './diplomacy';
 import { spreadOut } from '../data/finale';
 import { creditKill, veteranMul } from './army';
+import { note, out, sfx, sfxAt, toast } from './signals';
 
 /** Een schot: schade, spatschade, laser, kleur, groot projectiel, beginhoogte, van een vijand, geluid. */
 interface FireOpts {
@@ -82,11 +78,10 @@ function hit(t: Target, dmg: number, by?: Unit | null) {
   const hpBefore = t.hp;
   t.hp -= dmg;
   t.flash = 0.12;
-  if (t.kind === 'b' || t.kind === 'c' || t.kind === 'rb') sfx('hit', 0.15);
-  else sfx('hit', 0.3);
+  sfxAt('hit', t.x, t.y, t.kind === 'b' || t.kind === 'c' || t.kind === 'rb' ? 0.15 : 0.3);
   if ('rival' in t && t.rival) rivalHurt(t); // een rivaal merkt dat je hem aanvalt
   if (t.kind === 'b' && t.type === 'stargate') gateHurt(t, hpBefore); // waarschuwing tijdens de finale
-  if (t.kind === 'b' && t.type === 'townhall') hallHit(); // rode flits aan de rand van het scherm
+  if (t.kind === 'b' && t.type === 'townhall') out.hallHit(); // rode flits aan de rand van het scherm
   if (t.hp > 0) return;
   t.dead = true;
   if (t.kind === 'b') destroyBuilding(t);
@@ -94,13 +89,11 @@ function hit(t: Target, dmg: number, by?: Unit | null) {
   else if (t.kind === 'v') {
     G.stats.lost++; // voor de medailles van uitdagingen
     G.vs = G.vs.filter(x => x !== t);
-    sel.vs.delete(t.id);
     store.notePos = [t.x, t.y];
     toast(`${t.name} is omgekomen.`, 'bad');
     burst(t.x, t.y, '#b0463a');
   } else if (t.kind === 'u') {
     G.us = G.us.filter(x => x !== t);
-    sel.us.delete(t.id);
     burst(t.x, t.y, '#b0463a');
   } else if (t.kind === 'f' && t.helper) {
     burst(t.x, t.y, '#7a3a30'); // een helper van een bondgenoot sneuvelt: geen vijand van jou
@@ -129,13 +122,12 @@ function destroyBuilding(b: Building) {
   for (const v of G.vs) if (v.hidden && v.shelter === b.id) unhide(v);
   bById.delete(b.id);
   if (!d.wall) G.stats.lost++; // muren tellen niet: die zijn er juist om stuk te gaan
-  if (sel.b === b.id) sel.b = null;
   for (let k = 0; k < 6; k++) burst(b.x + Math.random() * d.size, b.y + Math.random() * d.size, '#8a7a62');
-  if (SET.shake) store.shake = d.wall ? 0.15 : 0.5;
-  sfx('boom');
+  out.shake(d.wall ? 0.15 : 0.5);
+  sfxAt('boom', b.x, b.y);
   if (b.type === 'townhall') {
     G.over = true;
-    endGame(false, 900);
+    out.gameOver(false, 900);
   } else if (d.wonder) {
     wonderDestroyed(b); // het wonder is weer vrij (zie game/wonders.ts)
   } else if (d.win) {
@@ -151,8 +143,8 @@ function destroyBuilding(b: Building) {
 function campDestroyed(c: Camp) {
   c.alive = false;
   G.stats.camps++;
-  store.hitStop = 0.25; // een korte "klap" (zie main.ts)
-  if (SET.shake) store.shake = Math.max(store.shake, 0.4);
+  out.hitStop(0.25); // een korte "klap" (zie main.ts)
+  out.shake(0.4);
   // Het eerste kamp was meer waard dan je hele economie van dat moment: de buit begint lager en groeit per
   // kamp-niveau harder, zodat verder weg veroveren echt loont
   const L: Cost = { food: 160, wood: 130, stone: 100 },
@@ -192,17 +184,16 @@ function campDestroyed(c: Camp) {
   commonEnemyBeaten('camp'); // een gezamenlijke vijand minder: rivalen vinden dat goed (zie game/diplomacy.ts)
   sfx('age');
   floater(c.x + 1, c.y + 1, 'BUIT', '#e2b92c');
-  if (sel.camp === c.id) sel.camp = null;
   computeAvail();
   store.uiDirty = true;
 }
 export function fire(from: Target, x: number, y: number, t: Target, o: FireOpts) {
   // Geluid hoort bij het wapen (musket, kanon, laser, ...); vijanden iets minder vaak
-  sfx(o.snd || 'shot', o.foe ? 0.3 : 0.12);
+  sfxAt(o.snd || 'shot', x, y, o.foe ? 0.3 : 0.12);
   const by = from && from.kind === 'u' ? from : null; // een eigen soldaat: hij krijgt de overwinning
   if (o.laser) {
     hit(t, o.dmg, by);
-    G.fx.push({ type: 'beam', x, y, x2: t.x, y2: t.y, life: 0.12, col: '#5ff0ff' });
+    beam(x, y, t.x, t.y, '#5ff0ff');
     return;
   }
   const p = tpos(t);
@@ -255,7 +246,7 @@ export function updateProj(dt: number) {
             if (dist(b.x + s, b.y + s, p.lx, p.ly) <= p.splash + s) hit(b, p.dmg);
           }
         }
-        G.fx.push({ type: 'boom', x: p.lx, y: p.ly, life: 0.35, r: p.splash });
+        boom(p.lx, p.ly, p.splash);
       } else if (!isDead(p.t)) hit(p.t, p.dmg, p.by);
     } else {
       p.x += (dx / d) * st;
@@ -357,7 +348,7 @@ export function uUpdate(u: Unit, dt: number) {
       d = dist(u.x, u.y, p.x, p.y) - p.rad;
     if (d <= U.r) {
       u.path = null;
-      u.dir = scrX(p.x, p.y) < scrX(u.x, u.y) ? -1 : 1;
+      u.dir = screenRight(p.x - u.x, p.y - u.y) < 0 ? -1 : 1;
       if (u.stance === 'hold' && u.order !== 'attack') {
         /* blijf staan */
       }
@@ -374,7 +365,7 @@ export function uUpdate(u: Unit, dt: number) {
             snd: U.snd,
           });
         else {
-          if (U.snd) sfx(U.snd, 0.15);
+          if (U.snd) sfxAt(U.snd, u.x, u.y, 0.15);
           hit(u.tgt, udmg(u, u.tgt), u);
         }
       }
@@ -671,7 +662,7 @@ export function fUpdate(f: Foe, dt: number) {
     d = dist(f.x, f.y, p.x, p.y) - p.rad;
   if (d <= f.r) {
     f.path = null;
-    f.dir = scrX(p.x, p.y) < scrX(f.x, f.y) ? -1 : 1;
+    f.dir = screenRight(p.x - f.x, p.y - f.y) < 0 ? -1 : 1;
     f.cd -= dt;
     if (f.cd <= 0) {
       f.cd = f.rate;
@@ -702,10 +693,9 @@ const joinWords = (list: string[]): string =>
  * Is aanval nummer `raidNumber` (1 = de eerste) de oefennacht? De allereerste aanval in je allereerste spel
  * is klein en zwak, zodat je rustig leert hoe een nacht gaat (geen uitdaging: daar gelden de regels van de
  * uitdaging). Ook de voorspelling (komt de kampioen mee?) gebruikt deze regel.
- * (het spel van nu telt al mee in games zodra er gespeeld wordt, zie checkAchievements: dus hooguit 1)
  */
 export const isPracticeRaid = (raidNumber: number): boolean =>
-  raidNumber === 1 && !G.scenario && !G.peaceful && (store.profile?.games ?? 0) <= 1;
+  raidNumber === 1 && !!G.practice && !G.scenario && !G.peaceful;
 
 export function spawnRaid(): void {
   G.raids++;
@@ -757,7 +747,7 @@ export function spawnRaid(): void {
     'bad',
   );
   sfx('alarm');
-  store.raidPing = { x: anchor[0], y: anchor[1], t: 8, more: anchors.slice(1) };
+  out.raidPing(anchor[0], anchor[1], anchors.slice(1));
   allyHelp(); // bondgenoten sturen misschien soldaten (zie game/diplomacy.ts)
 }
 // Hoe groot de volgende aanval is: groeit met elke aanval en elk tijdperk, maar blijft te overzien.

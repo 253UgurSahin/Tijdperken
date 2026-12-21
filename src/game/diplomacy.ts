@@ -5,7 +5,6 @@ import { bMaxHp } from './upgrades';
 import { weightedPick } from '../util/random';
 import type { AttackTarget, Cost, Foe, OfferKind, Rival, RivalMode, RivalOffer, Target } from '../types';
 import { store } from '../core/store';
-import { sfx } from '../audio/sound';
 import { W } from '../config';
 import { B } from '../data/buildings';
 import {
@@ -61,10 +60,10 @@ import { recallArmy, resText, rivalArmy, rivalById, spawnRivalUnit } from './riv
 import { G } from './state';
 import { armsMul } from './upgrades';
 import { veteranMul } from './army';
-import { sigs } from '../ui/header';
-import { note, toast } from '../ui/hud';
 import { dist } from '../util/math';
 import { isUnl, passable } from '../world/world';
+import { note, sfx, toast } from './signals';
+import { redraw } from '../core/redraw';
 
 // Een soort bericht kiezen met gewicht (zie weightedPick)
 const pickOfferKind = (list: [OfferKind, number][]): OfferKind | null => {
@@ -93,8 +92,8 @@ const roll = (chance: number): boolean => Math.random() * 100 < chance;
 const relNow = (r: Rival): number => Math.round(r.rel);
 // De interface opnieuw laten tekenen: het paneel Leger, de selectie en het venster Diplomatie
 function refresh(): void {
-  sigs.rivals = null;
-  sigs.ins = null;
+  redraw('rivals');
+  redraw('ins');
   store.uiDirty = true;
 }
 
@@ -287,7 +286,7 @@ export function youAttacked(r: Rival): void {
   toast(`Je valt ${nameOf(r)} aan zonder oorlogsverklaring: nu is het oorlog.${trust}`, 'bad');
 }
 
-// ---- Een aanval zonder oorlogsverklaring vraagt om een tweede klik ----
+// ---- Een aanval zonder oorlogsverklaring (het scherm vraagt dan om een tweede klik, zie ui/surprise.ts) ----
 
 /**
  * Begint een aanval op dit doel (een gebouw of soldaat van een rivaal) een oorlog? Dan die rivaal, anders null.
@@ -299,14 +298,6 @@ export function surpriseTarget(t: AttackTarget | null | undefined): Rival | null
   return r && !r.dead && !r.atWar ? r : null;
 }
 
-// Na de eerste klik: welke rivaal, en tot wanneer (echte tijd, ook als het spel stilstaat) de tweede klik telt
-const CONFIRM_MS = 8000;
-let armed = { id: 0, until: 0 };
-
-/** Wacht de aanval op deze rivaal op een tweede klik? (Dan zegt de knop "Zeker?") */
-export const surpriseArmed = (r: Rival | null): boolean =>
-  !!r && armed.id === r.id && Date.now() < armed.until;
-
 /** Wat een aanval zonder oorlogsverklaring kost, in één zin (voor de waarschuwing en de tooltip). */
 export function surpriseText(r: Rival): string {
   if (theyRaidedYou(r))
@@ -314,22 +305,6 @@ export function surpriseText(r: Rival): string {
   const others =
     living().length > 1 ? ` en vertrouwen de anderen je minder (relatie ${relText(REL.othersBetrayed)})` : '';
   return `Dan is het oorlog met ${nameOf(r)}${others}.`;
-}
-
-/**
- * Een aanval zonder oorlogsverklaring: de eerste klik geeft een waarschuwing (false),
- * een tweede klik binnen 8 seconden op iets van dezelfde rivaal valt echt aan (true).
- */
-export function confirmSurprise(r: Rival): boolean {
-  if (surpriseArmed(r)) {
-    armed = { id: 0, until: 0 };
-    return true;
-  }
-  armed = { id: r.id, until: Date.now() + CONFIRM_MS };
-  store.notePos = [r.x + 1, r.y + 1];
-  toast(`${surpriseText(r)} Klik nog een keer om aan te vallen.`, 'bad');
-  refresh();
-  return false;
 }
 
 /** Je versloeg een gezamenlijke vijand (een kamp of een kampioen): rivalen waarmee het vrede is, vinden dat goed. */
@@ -347,7 +322,7 @@ export function rivalConquered(beaten: Rival): void {
   for (const r of living()) if (r !== beaten) changeRelation(r, conquestEffect(r.p));
   if (G.offer && G.offer.from === beaten.id) {
     G.offer = null;
-    sigs.offer = null;
+    redraw('offer');
   }
 }
 
@@ -772,7 +747,7 @@ export function makeRivalOffer(r: Rival, kind: OfferKind): boolean {
   store.notePos = [r.x + 1, r.y + 1];
   note(offer.text, kind === 'demand' ? 'bad' : '');
   sfx(kind === 'demand' ? 'bad' : 'select');
-  sigs.offer = null;
+  redraw('offer');
   return true;
 }
 
@@ -785,7 +760,7 @@ export function answerRivalOffer(yes: boolean): void {
   const o = G.offer as RivalOffer;
   const r = o && rivalById(o.from);
   G.offer = null;
-  sigs.offer = null;
+  redraw('offer');
   store.uiDirty = true;
   if (!r || r.dead) return;
   const rel = offerRelation(o.kind);
@@ -843,7 +818,7 @@ export function expireRivalOffer(): void {
   const o = G.offer as RivalOffer;
   const r = o && rivalById(o.from);
   G.offer = null;
-  sigs.offer = null;
+  redraw('offer');
   store.uiDirty = true;
   if (!r || r.dead) return;
   store.notePos = [r.x + 1, r.y + 1];

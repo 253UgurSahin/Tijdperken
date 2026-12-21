@@ -790,6 +790,8 @@ export interface GameState {
   result: GameResult | null;
   /** Telt dit spel al mee bij "gespeeld" in je profiel? */
   countedAsPlayed: boolean;
+  /** Je allereerste spel: dan is de eerste aanval een oefening. (Opslag van vroeger weet dit niet.) */
+  practice?: boolean;
   opts: GameOpts;
   /** De uitdaging van dit spel, of null. */
   scenario: ScenarioState | null;
