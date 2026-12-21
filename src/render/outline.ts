@@ -36,6 +36,8 @@ const hulls = new Map<T3.Object3D, T3.Mesh[]>();
 let enabled = true;
 
 export const setOutlineEnabled = (on: boolean) => (enabled = on);
+/** Staat de omlijning aan (instelling en kwaliteit)? */
+export const outlineOn = (): boolean => enabled;
 
 // Hang aan elk zichtbaar onderdeel een schil; die beweegt vanzelf mee (ook armen en benen)
 function attach(o: T3.Object3D, m: T3.ShaderMaterial): T3.Mesh[] {
