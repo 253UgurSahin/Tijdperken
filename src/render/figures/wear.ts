@@ -162,7 +162,7 @@ export function belt(
       upTo: 0,
     });
   if (pouch)
-    b.ball([-g.w - out - 0.012, at - 0.07, 0.03], [0.028, 0.055, 0.045], {
+    b.ball([-g.w - out - 0.03, at - 0.075, 0.03], [0.026, 0.052, 0.045], {
       colour: pouch,
       kind: KIND.leather,
       bone: H.hips,
@@ -177,9 +177,10 @@ export function belt(
 export function apron(
   b: ShapeBuilder,
   sex: Sex,
-  look: TubeLook & { hem: number; flare: number; loose?: number; bib?: boolean },
+  look: TubeLook & { hem: number; flare: number; loose?: number; bib?: boolean; folds?: number },
 ): void {
-  const { hem, flare, loose = 0.014, bib = false, ...paint } = look;
+  const { hem, flare, loose = 0.014, bib = false, folds = 7, ...paint } = look,
+    wrinkle = pleats(folds, 0.05);
   if (b.lod > 1) return;
   const rings: Ring[] = [];
   for (const y of [hem, lerp(hem, 0.94, 0.5), 0.94, 1.05]) {
@@ -187,8 +188,8 @@ export function apron(
       k = clamp01((0.94 - y) / Math.max(0.01, 0.94 - hem + 0.12));
     rings.push({
       at: [0, y, 0.004],
-      w: g.w + loose + flare * k + 0.012,
-      f: g.f + loose + flare * k * 1.15 + 0.016,
+      w: g.w + loose + flare * k + 0.014 + 0.008 * k,
+      f: g.f + loose + flare * k * 1.15 + 0.018 + 0.01 * k,
     });
   }
   if (bib) rings.push(torsoRing(sex, 1.2, loose + 0.012), torsoRing(sex, 1.33, loose + 0.01));
@@ -199,6 +200,8 @@ export function apron(
     kind: KIND.cloth,
     arc: [28, 152],
     ...paint,
+    // (dezelfde plooien als de rok eronder, anders steekt die erdoorheen)
+    fold: (angle, i) => lerp(1, wrinkle(angle), clamp01((0.94 - rings[i].at[1]) / (0.94 - hem))),
     weights: (angle, i): Weights => {
       const y = rings[i].at[1];
       if (y < 0.95) return skirtBones(y)(angle);
@@ -290,8 +293,8 @@ export function shoulderCape(
 ): void {
   const { from = 1.3, loose = 0.035, ragged = false, ...paint } = look;
   const list: [number, 0 | 1 | 2, number][] = [
-    [from, 2, 0.055],
-    [lerp(from, 1.43, 0.5), 0, 0.045],
+    [from, 2, 0.068],
+    [lerp(from, 1.43, 0.5), 0, 0.056],
     [1.425, 1, 0.025],
     [1.455, 0, 0.012],
     [1.5, 2, 0.012],
@@ -320,7 +323,7 @@ export function shoulderCape(
 
 /** Een wit kraagje of een brede platte kraag op de schouders. */
 export function collar(b: ShapeBuilder, sex: Sex, look: TubeLook & { wide?: number; loose?: number }): void {
-  const { wide = 0.05, loose = 0.02, ...paint } = look;
+  const { wide = 0.05, loose = 0.028, ...paint } = look;
   const low = torsoAt(sex, 1.455 - wide * 0.7),
     high = torsoAt(sex, 1.475);
   const rings: Ring[] = [
@@ -678,5 +681,5 @@ export function hood(b: ShapeBuilder, sex: Sex, look: HeadLook & { cape?: number
     crown: 0.012,
     ...paint,
   });
-  shoulderCape(b, sex, { kind: KIND.cloth, ...paint, from: cape, loose: 0.028 });
+  shoulderCape(b, sex, { kind: KIND.cloth, ...paint, from: cape, loose: 0.042 });
 }

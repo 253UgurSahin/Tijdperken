@@ -11,6 +11,7 @@ import type { Look } from './dress';
 import { FIGURE_UNIFORMS } from './look';
 import { MARK, mark } from './marks';
 import type { Lod } from './shape';
+import { pick01 } from './vec';
 
 /** Een figuur uit de spelstand (alleen vijanden hebben een soort, een rivaal of een terugtocht). */
 export type Figure = Mobile & Partial<Pick<Foe, 'rival' | 'uk' | 'retreat' | 'type' | 'boss' | 'alpha'>>;
@@ -86,7 +87,7 @@ export function newRole(e: Figure, look: Look, lookKey: string): Role {
     offZ: 0,
     angle: 0,
     speed: 0,
-    step: 0,
+    step: pick01(e.id),
     clip: null,
     row: 0,
     oldRow: 0,
@@ -127,6 +128,9 @@ export const frame = {
   outlines: true,
   /** Lage kwaliteit: een stap grover, zonder fijne patronen. */
   coarse: false,
+  /** Hoeveel figuren er getekend zijn. Bij een grote menigte (crowd > 1) worden ze wat eerder grover. */
+  drawn: 0,
+  crowd: 1,
 };
 // Het beeld van de camera, als losse getallen (geen nieuwe objecten per beeldje)
 const V = new Float64Array(16);
@@ -161,6 +165,10 @@ export function beginFrame(dt: number, outlines: boolean): void {
   frame.shadows = sun.castShadow && !frame.dots;
   frame.outlines = outlines;
   frame.coarse = store.quality === 'low';
+  // (langzaam meeschuiven, zodat niet iedereen op hetzelfde moment van detail wisselt)
+  const crowd = Math.min(1.7, Math.max(1, frame.drawn / 150));
+  frame.crowd += (crowd - frame.crowd) * Math.min(1, frame.dt * 0.8);
+  frame.drawn = 0;
   FIGURE_UNIFORMS.uFine.value = frame.coarse ? 0 : 1;
 }
 
@@ -250,10 +258,11 @@ export function walkAlong(r: Role, moved: number, slow: string, middle: string, 
 
 /** Bij welk detail hoort deze hoogte op het scherm (pixels)? Met wat speling rond de grenzen. */
 function chooseLod(r: Role, pixels: number): Lod {
-  const p = pixels * (r.lod === 0 ? 1.08 : r.lod === 2 ? 0.93 : 1);
-  let lod: Lod = p > 66 ? 0 : p > 24 ? 1 : 2;
+  const p = (pixels * (r.lod === 0 ? 1.08 : r.lod === 2 ? 0.93 : 1)) / frame.crowd;
+  let lod: Lod = p > 80 ? 0 : p > 32 ? 1 : 2;
   if (frame.coarse) lod = p > 60 ? 1 : 2;
   r.lod = lod;
+  frame.drawn++;
   return lod;
 }
 
@@ -274,6 +283,7 @@ export function drawRole(r: Role, depth: number, outline: Outline, tall = 1.76):
     blend = k * k * (3 - 2 * k),
     flash = Math.max(0, 1 - (frame.time - r.hitAt) / 0.12);
   for (const a of r.actors) {
+    if (a.optional && !a.parts) continue; // (lege handen)
     a.x = r.x;
     a.z = r.z;
     a.angle = r.angle;

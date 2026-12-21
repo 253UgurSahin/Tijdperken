@@ -1,0 +1,125 @@
+// Controleert de figuren: gave vormen, voeten op de grond en bewegingen die netjes rondlopen.
+import { beforeAll, describe, expect, it } from 'vitest';
+import { ROW_SIZE, clip, clipNames, poseRows } from '../src/render/figures/bake';
+import { bakeHumanClips } from '../src/render/figures/clips';
+import { figureNames, figureShape } from '../src/render/figures/draw';
+import { villagerLook } from '../src/render/figures/dress';
+import '../src/render/figures/gear';
+import '../src/render/figures/people';
+import { boneMoves } from '../src/render/figures/pose';
+import { BONE_SLOTS, HUMAN, JOINT, mirror } from '../src/render/figures/rig';
+import type { Lod } from '../src/render/figures/shape';
+
+beforeAll(() => {
+  bakeHumanClips();
+});
+
+describe('vormen van figuren', () => {
+  it('heeft voor elke soort en elk detail een gave vorm', () => {
+    for (const name of figureNames())
+      for (const lod of [0, 1, 2] as Lod[]) {
+        const s = figureShape(name, lod),
+          points = s.positions.length / 3;
+        expect(points, name).toBeGreaterThan(20);
+        expect(
+          s.positions.every(v => Number.isFinite(v)),
+          name + ' plekken',
+        ).toBe(true);
+        expect(
+          s.normals.every(v => Number.isFinite(v)),
+          name + ' licht',
+        ).toBe(true);
+        expect(
+          s.index.every(i => i < points),
+          name + ' driehoeken',
+        ).toBe(true);
+        for (let i = 0; i < points; i++) {
+          expect(s.bones[i * 4], name).toBeLessThan(BONE_SLOTS);
+          expect(s.bones[i * 4 + 1], name).toBeLessThan(BONE_SLOTS);
+          expect(s.bones[i * 4 + 3], name).toBeLessThan(24);
+        }
+      }
+  });
+
+  it('wordt verder weg veel eenvoudiger', () => {
+    for (const name of figureNames()) {
+      const [near, mid, far] = ([0, 1, 2] as Lod[]).map(l => figureShape(name, l).index.length / 3);
+      expect(near, name).toBeLessThan(6500);
+      expect(mid, name).toBeLessThan(near * 0.62);
+      expect(far, name).toBeLessThan(mid);
+      expect(far, name).toBeLessThan(700);
+    }
+  });
+});
+
+describe('bewegingen', () => {
+  it('heeft overal bruikbare getallen', () => {
+    const { rows, count } = poseRows();
+    expect(count).toBeGreaterThan(500);
+    let ok = true;
+    for (let i = 0; i < count * ROW_SIZE; i++) if (!Number.isFinite(rows[i])) ok = false;
+    expect(ok).toBe(true);
+  });
+
+  /** Waar een punt van een voet is, in stap k van een beweging. */
+  const footPoint = (name: string, k: number, bone: number, side: number, forward: number) => {
+    const { rows } = poseRows(),
+      c = clip(name),
+      ankle = side > 0 ? JOINT.ankle : mirror(JOINT.ankle);
+    return boneMoves(rows, (c.row + k) * ROW_SIZE, bone, [ankle[0], 0, ankle[2] + forward]);
+  };
+
+  it('loopt rond: de laatste stap past weer op de eerste', () => {
+    const { rows } = poseRows();
+    for (const name of clipNames()) {
+      const c = clip(name);
+      if (!c.loop) continue;
+      let far = 0;
+      // (de tabel bewaart na de laatste stap nog een keer de eerste)
+      for (let i = 0; i < ROW_SIZE; i++)
+        far = Math.max(far, Math.abs(rows[c.row * ROW_SIZE + i] - rows[(c.row + c.steps) * ROW_SIZE + i]));
+      expect(far, name).toBeLessThan(1e-5);
+    }
+  });
+
+  it('zet de voeten op de grond en laat ze niet schuiven bij het lopen', () => {
+    for (const name of ['walk', 'jog', 'walkTool', 'jogFront']) {
+      const c = clip(name);
+      for (const [bone, side] of [
+        [HUMAN.footL, 1],
+        [HUMAN.footR, -1],
+      ]) {
+        let lowest = 9;
+        const slides: number[] = [];
+        for (let k = 0; k < c.steps; k++) {
+          const heel = footPoint(name, k, bone, side, -0.05),
+            ball = footPoint(name, k, bone, side, 0.11);
+          lowest = Math.min(lowest, heel[1], ball[1]);
+          const next = footPoint(name, k + 1, bone, side, 0.11);
+          // Staat de bal van de voet op de grond, dan gaat hij precies zo hard naar achteren als het lijf vooruit
+          if (ball[1] < 0.004 && next[1] < 0.004) slides.push(next[2] - ball[2] + c.stride / c.steps);
+        }
+        expect(lowest, name).toBeGreaterThan(-0.03);
+        expect(lowest, name).toBeLessThan(0.01);
+        expect(slides.length, name).toBeGreaterThan(2);
+        for (const s of slides) expect(Math.abs(s), name).toBeLessThan(0.012);
+      }
+    }
+  });
+});
+
+describe('kleding van dorpelingen', () => {
+  it('geeft hetzelfde nummer altijd hetzelfde uiterlijk, en genoeg verschil', () => {
+    expect(villagerLook(12, 3, 'wood')).toEqual(villagerLook(12, 3, 'wood'));
+    for (let age = 0; age < 9; age++) {
+      const looks = Array.from({ length: 60 }, (_, i) => villagerLook(1000 + i, age, 'wood'));
+      expect(
+        new Set(looks.map(l => `${l.parts} ${l.clothA} ${l.skin}`)).size,
+        'tijdperk ' + age,
+      ).toBeGreaterThan(35);
+      const women = looks.filter(l => l.woman).length;
+      expect(women).toBeGreaterThan(12);
+      expect(women).toBeLessThan(45);
+    }
+  });
+});

@@ -2,7 +2,6 @@
 import type { Villager } from '../../types';
 import { W } from '../../config';
 import { B } from '../../data/buildings';
-import { NODES } from '../../data/nodes';
 import { RES } from '../../data/resources';
 import { G, bById } from '../../game/state';
 import { darkness } from '../../game/time';
@@ -12,24 +11,15 @@ import { newActor } from './draw';
 import { villagerLook } from './dress';
 import { GEAR, gearKind, type Gear } from './gear';
 import { packColour } from './look';
-import {
-  METRE,
-  frame,
-  moveRole,
-  newRole,
-  place,
-  play,
-  readPlace,
-  turnTo,
-  walkAlong,
-  type Role,
-} from './stage';
+import { frame, moveRole, newRole, place, play, readPlace, turnTo, walkAlong, type Role } from './stage';
 import { clamp01, pick01, smooth } from './vec';
 
 /** Een nieuwe dorpeling op het toneel: een lijf en wat hij vasthoudt. */
 export function villagerRole(v: Villager): Role {
   const r = newRole(v, villagerLook(v.id, G.age, v.job), '');
-  r.actors.push(newActor(gearKind(G.age)));
+  const gear = newActor(gearKind(G.age));
+  gear.optional = true;
+  r.actors.push(gear);
   dressUp(r, v);
   return r;
 }
@@ -53,9 +43,9 @@ export function dressUp(r: Role, v: Villager): void {
 
 /** Hoe ver je van het midden van een bron staat om erbij te kunnen (tegels). */
 function reachOf(type: number): number {
-  if (type === 1) return 0.4; // boom: een armlengte plus een bijl
-  if (type === 2) return 0.4; // struik
-  return 0.54; // rots of erts
+  if (type === 1) return 0.46; // boom: een armlengte plus een bijl
+  if (type === 2) return 0.47; // struik
+  return 0.56; // rots of erts
 }
 const goal = { x: 0, z: 0 };
 /** De richting waarin hij moet kijken als hij werkt (NaN: maakt niet uit). */
@@ -67,7 +57,10 @@ let workFacing = NaN;
  * andere kant, dan loopt hij er netjes omheen.
  */
 function stepAside(r: Role, v: Villager): void {
-  goal.x = goal.z = 0;
+  // Ieder loopt een beetje naast het midden van het pad: zo lopen ze niet als een sliert achter elkaar
+  const lane = v.id * 2.4;
+  goal.x = Math.cos(lane) * 0.15;
+  goal.z = Math.sin(lane) * 0.15;
   workFacing = NaN;
   const x = place.x,
     z = place.z,
@@ -316,8 +309,3 @@ export function pairTalkers(roles: Iterable<Role>): void {
     }
   }
 }
-
-/** Is dit een bron waar een dorpeling aan werkt (voor wie dat wil weten)? */
-export const isWorkNode = (i: number): boolean => !!NODES[node[i]];
-/** Hoogte van een dorpeling in tegels. */
-export const villagerHeight = (r: Role): number => 1.76 * METRE * r.look.size;

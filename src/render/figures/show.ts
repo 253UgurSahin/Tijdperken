@@ -10,7 +10,7 @@ import { camDist, isFar } from '../camera';
 import { outlineOn } from '../outline';
 import { LAYER, puff } from '../particles';
 import { S3 } from '../scene';
-import { clip, rowAt } from './bake';
+import { clip } from './bake';
 import { beginFigures, endFigures, startFigures, type Outline } from './draw';
 import './gear';
 import { MARK, beginMarks, endMarks, mark, startMarks } from './marks';
@@ -171,5 +171,3 @@ export function clearFigures(): void {
   villagers.clear();
   fallen.length = 0;
 }
-/** Voor tests en de proefpagina: de rij in de tabel van een beweging op moment t. */
-export const poseRow = (name: string, t: number): number => rowAt(clip(name), t);

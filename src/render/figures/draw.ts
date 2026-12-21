@@ -41,6 +41,8 @@ export interface Actor {
   shown: number;
   /** Draaiing van de koepel van een voertuig, ten opzichte van het voertuig zelf. */
   aim: number;
+  /** Bestaat alleen uit losse delen (gereedschap): zonder delen valt er niets te tekenen. */
+  optional: boolean;
 }
 
 /** Een nieuw figuur in ruststand. */
@@ -63,6 +65,7 @@ export const newActor = (kind: string): Actor => ({
   flash: 0,
   shown: 1,
   aim: 0,
+  optional: false,
 });
 
 /** Zoveel getallen per figuur gaan naar de videokaart: vier keer vier (zie iPlace, iMove, iTint en iMore). */
@@ -278,7 +281,9 @@ function layerOf(name: string, lod: Lod): Layer {
   if (!layer) {
     // (startFigures is dan al geweest: die zet materiaal en scène klaar)
     layer = new Layer(baseGeometry(name, lod), material!, parent!);
-    layer.mesh.castShadow = layer.mesh.receiveShadow = true;
+    // (van dichtbij geeft een grovere vorm de schaduw, zie drawActor)
+    layer.mesh.castShadow = lod > 0;
+    layer.mesh.receiveShadow = true;
     layer.mesh.customDepthMaterial = shadowMaterial!;
     kind.layers[lod] = layer;
     active.push(layer);
@@ -304,9 +309,8 @@ export function beginFigures(): void {
 /** Zet een figuur in de lijst van zijn soort. */
 export function drawActor(a: Actor, lod: Lod, shadow: boolean, outline: Outline = 0): void {
   layerOf(a.kind, lod).add(a, false);
-  // De schaduw komt van een grovere vorm: die is veel sneller en het verschil zie je niet.
-  // (Is dit al de grofste, dan geeft de gewone vorm zelf de schaduw.)
-  if (shadow && lod < 2) layerOf(a.kind, (lod + 1) as Lod).add(a, true);
+  // Van dichtbij komt de schaduw van de grovere vorm: die is veel sneller en het verschil zie je niet
+  if (shadow && lod === 0) layerOf(a.kind, 1).add(a, true);
   if (outline) hullOf(a.kind, lod, outline === 1 ? 0 : 1).add(a, false);
 }
 /** Eind van een beeldje: alles naar de videokaart. `width` = dikte van de omlijning (tegels). */

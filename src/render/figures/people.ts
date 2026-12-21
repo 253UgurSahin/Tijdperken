@@ -128,7 +128,8 @@ function earlyWool(b: ShapeBuilder, sex: Sex): void {
     part: PART.apron,
     colour: '#b9a684',
     hem: sex === 'm' ? 0.62 : 0.34,
-    flare: sex === 'm' ? 0.05 : 0.1,
+    flare: sex === 'm' ? 0.05 : 0.105,
+    folds: sex === 'm' ? 7 : 9,
   });
 }
 
@@ -189,7 +190,8 @@ function medieval(b: ShapeBuilder, sex: Sex): void {
     part: PART.apron,
     colour: '#d2c7ae',
     hem: sex === 'm' ? 0.66 : 0.26,
-    flare: sex === 'm' ? 0.055 : 0.13,
+    flare: sex === 'm' ? 0.055 : 0.135,
+    folds: sex === 'm' ? 8 : 9,
   });
 }
 
@@ -255,6 +257,7 @@ function goldenAge(b: ShapeBuilder, sex: Sex): void {
     hem: sex === 'm' ? 0.6 : 0.22,
     flare: sex === 'm' ? 0.05 : 0.17,
     loose: 0.02,
+    folds: sex === 'm' ? 7 : 11,
   });
   shoulderCape(b, sex, { part: PART.cloak, tint: TINT.clothB, from: 1.27 });
 }
@@ -319,9 +322,10 @@ function industrial(b: ShapeBuilder, sex: Sex): void {
     part: PART.apron,
     colour: sex === 'm' ? '#6d5138' : '#ded8ca',
     hem: sex === 'm' ? 0.55 : 0.24,
-    flare: sex === 'm' ? 0.04 : 0.14,
+    flare: sex === 'm' ? 0.04 : 0.145,
     loose: 0.026,
     bib: true,
+    folds: sex === 'm' ? 7 : 10,
   });
   shoulderCape(b, sex, { part: PART.cloak, tint: TINT.clothB, from: 1.22 });
 }

@@ -2,7 +2,6 @@
 import { humanClip } from './bake';
 import { STAND, type Holding, type Stance } from './pose';
 import { JOG, RUN, WALK, stepStance, throughKeys, type Gait, type Key } from './motion';
-import { lerp, smooth } from './vec';
 
 const TAU = Math.PI * 2;
 /** Een golf die precies past in de herhaling (n keer per ronde). */
@@ -262,7 +261,8 @@ function walking(): void {
   carrying(heavy(WALK), chest, 'walkFront', IN_FRONT, -7);
   carrying(heavy(JOG), chest, 'jogFront', IN_FRONT, -10);
   carrying(heavy(WALK), chest, 'walkShoulder', ON_SHOULDER);
-  carrying(heavy(JOG), chest, 'jogShoulder', ON_SHOULDER, -3);
+  // (bij het draven leunt het lijf voorover: de vracht kantelt terug, zodat hij recht blijft liggen)
+  carrying(heavy(JOG), chest, 'jogShoulder', { ...ON_SHOULDER, loadUp: [0, 0.97, -0.24] }, -3);
   // Vluchten: rennen met de armen in de lucht
   humanClip('panic', { stride: RUN.stride, seconds: 0.55 }, {}, t => ({
     ...stepStance(RUN, t),
@@ -900,8 +900,9 @@ function falling(): void {
     soleR: [-66, 34],
     kneeL: 10,
     kneeR: 24,
-    armL: [18, 58, 20, 0],
-    armR: [40, 66, 40, 0],
+    // (de armen liggen plat op de grond: één langs het hoofd, één naast het lijf)
+    armL: [-9, 72, 48, 85],
+    armR: [-9, 38, 34, -85],
     cloak: [80, 0],
   };
   const back = keyed(
@@ -950,14 +951,14 @@ function falling(): void {
     hipsTurn: [86, -8, 0],
     spine: [4, 0, 0],
     head: [78, -50, 0],
-    footL: [0.14, 0.02, -0.68],
-    footR: [-0.2, 0.02, -0.56],
-    soleL: [78, 14],
-    soleR: [80, 20],
+    footL: [0.12, 0.08, -0.95],
+    footR: [-0.22, 0.08, -0.86],
+    soleL: [148, 14],
+    soleR: [148, 24],
     kneeL: 4,
     kneeR: 34,
-    armL: [150, 40, 50, 0],
-    armR: [40, 40, 30, 0],
+    armL: [10, 128, 62, -70],
+    armR: [8, 30, 36, 70],
     cloak: [84, 0],
   };
   const front = keyed(
@@ -987,7 +988,3 @@ function falling(): void {
   );
   humanClip('fallFront', { steps: 24, seconds: 1.2, loop: false }, {}, front);
 }
-
-/** Hoe hoog de borst van een uitgelopen houding komt (voor de overgang tussen lopen en rennen). */
-export const easeTo = (a: number, b: number, from: number, to: number, x: number): number =>
-  lerp(a, b, smooth(from, to, x));

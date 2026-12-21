@@ -509,5 +509,5 @@ function goods(b: ShapeBuilder, level: number): void {
 }
 
 /** Het spul bij een tijdperk (0..8). */
-export const gearKind = (age: number): string => 'spul' + (age === 0 ? 0 : age < 5 ? 1 : age < 7 ? 2 : 3);
+export const gearKind = (age: number): string => 'spul' + (age === 0 ? 0 : age < 6 ? 1 : age < 7 ? 2 : 3);
 for (const level of [0, 1, 2, 3] as const) defineFigure('spul' + level, b => gear(b, level), false);
