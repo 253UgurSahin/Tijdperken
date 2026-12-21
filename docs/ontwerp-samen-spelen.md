@@ -1,0 +1,41 @@
+# Zo zit het spel in elkaar (alleen en samen spelen)
+
+Dit is het ontwerp voor versie 2. Het doel: hetzelfde spel alleen spelen of samen met vrienden, zonder de
+regels twee keer te schrijven.
+
+## De drie lagen
+
+1. **Regels** (`src/game`, `src/world`, `src/data`): alles wat bepaalt wat er gebeurt. Deze laag kent geen
+   scherm, geen muis en geen geluid. Daardoor draait hij in je browser én op een server.
+2. **Beeld en geluid** (`src/render`, `src/audio`): tekent wat de regels bijhouden. Verandert zelf niets.
+3. **Menu's en besturing** (`src/ui`, `src/input`): zetten een klik om in een **opdracht**.
+
+Er zijn twee vaste wegen tussen die lagen:
+
+- **Opdrachten** (`src/game/commands.ts`): alles wat een speler kan doen gaat als een klein bericht naar de
+  regels, zoals "deze soldaten naar die plek" of "bouw hier een huis". Alleen spelen: meteen uitgevoerd.
+  Samen spelen: eerst naar de server.
+- **Seinen** (`src/game/signals.ts`): de regels melden wat een speler hoort te zien of te horen, zoals een
+  melding, een geluid op een plek of het eindscherm. In de browser hangt daar het echte scherm aan, op de
+  server gaat het naar de juiste speler.
+
+## Alleen spelen
+
+Blijft zoals het was: alles draait in je eigen browser, zonder server en zonder internet. Opslaan staat ook
+gewoon in de browser.
+
+## Samen spelen
+
+- De **server** rekent het spel uit (30 keer per seconde) en stuurt ongeveer 10 keer per seconde wat er
+  veranderd is. Elke browser tekent het zelf en maakt de bewegingen ertussen vloeiend.
+- Iedereen heeft een **eigen dorp** op dezelfde kaart. Vooraf kies je teams: samen tegen de computer, of tegen
+  elkaar.
+- Meedoen gaat met een **link**: geen account nodig.
+- De server is één programma dat ook de website zelf geeft. Met Docker start je hem met één opdracht.
+
+## Meerdere spelers in de regels
+
+- `G` is overal "het spel zoals de speler van nu het ziet": zijn eigen voorraad, gebouwen, volk en leger, en
+  samen met de anderen dezelfde wereld (tijd, vijanden, kampen, buurvolken).
+- De regels werken steeds voor één speler tegelijk; `asPlayer(speler, ...)` wisselt van speler.
+- Alleen spelen is hetzelfde, maar dan met één speler.
