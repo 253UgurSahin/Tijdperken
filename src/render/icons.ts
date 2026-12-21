@@ -17,9 +17,10 @@ function snap(obj: T3.Object3D, size = 128, zoom = 1): string {
   if (!IR || !IS || !ICAM) {
     IR = new T3.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     IR.setPixelRatio(1);
+    IR.toneMapping = T3.CustomToneMapping; // dezelfde "film" als het spel, zie truelight.ts
     IS = new T3.Scene();
-    IS.add(new T3.HemisphereLight(0xffffff, 0x6a7a58, 0.95));
-    const dl = new T3.DirectionalLight(0xfff2dd, 0.95);
+    IS.add(new T3.HemisphereLight(0xffffff, 0x6a7a58, 0.75));
+    const dl = new T3.DirectionalLight(0xfff2dd, 1.7);
     dl.position.set(-3, 6, 4);
     IS.add(dl);
     ICAM = new T3.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);

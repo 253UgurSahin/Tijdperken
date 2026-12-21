@@ -14,30 +14,37 @@ import { B } from '../data/buildings';
 import type { Building } from '../types';
 import { nearestK } from '../util/nearest';
 import { CAM3, PL, R3, S3, SUN_DIR, cam, hemi, sun } from './scene';
-import { setBloomDarkness, setGradeTime } from './post';
+import { keepsLight, setBloomDarkness, setGradeTime } from './post';
+import { toLight, toScreen } from './truelight';
 import { sunDirAt } from '../util/sunpath';
 import { setSkyShine } from './surface';
 
+// Alle lichtkleuren hieronder zijn echte lichtsterktes (zie truelight.ts), geen schermkleuren.
 // Zonlicht: perzik bij zonsopkomst, warm wit rond 12 uur, goud en dan oranje bij zonsondergang.
 // 's Nachts schijnt de maan (COLD).
-const DAWN = new T3.Color('#ffcf9e'),
-  NOON = new T3.Color('#fff4e2'),
-  EVE = new T3.Color('#ffb066'),
-  EVE_LATE = new T3.Color('#ff8a4a'),
-  COLD = new T3.Color('#9fb4e6'),
+const DAWN = new T3.Color(1.0, 0.68, 0.42),
+  NOON = new T3.Color(1.0, 0.93, 0.82),
+  EVE = new T3.Color(1.0, 0.6, 0.3),
+  EVE_LATE = new T3.Color(1.0, 0.4, 0.17),
+  COLD = new T3.Color(0.42, 0.56, 0.95),
   // Licht van de lucht: blauwig overdag, paarsig in de schemering, donkerblauw 's nachts
-  SKYD = new T3.Color('#d6e4ff'),
-  SKY_DUSK = new T3.Color('#b9a2c9'),
-  SKYN = new T3.Color('#38466e'),
-  // Licht dat van de grond terugkaatst op muren: groen van het gras overdag, donkerblauw 's nachts
-  BOUNCE_DAY = new T3.Color('#3a4628'),
-  BOUNCE_NIGHT = new T3.Color('#151b28'),
-  // Nevel in de verte
-  FOGD = new T3.Color('#b7c7cf'),
-  FOGN = new T3.Color('#0c1220'),
-  FOGDUSK = new T3.Color('#d9a07a'),
+  SKYD = new T3.Color(0.68, 0.84, 1.12),
+  SKY_DUSK = new T3.Color(0.72, 0.6, 0.88),
+  SKYN = new T3.Color(0.2, 0.3, 0.62),
+  // Licht dat van de grond terugkaatst op muren: warm van gras en aarde overdag, donkerblauw 's nachts
+  BOUNCE_DAY = new T3.Color(0.36, 0.33, 0.22),
+  BOUNCE_NIGHT = new T3.Color(0.05, 0.07, 0.13),
+  // Nevel in de verte (schermkleuren: die rekent de shader zelf om)
+  FOGD = new T3.Color('#b9c6cc'),
+  FOGN = new T3.Color('#0f1626'),
+  FOGDUSK = new T3.Color('#d9a67f'),
   // Bewolkt (regen of sneeuw): lucht en nevel trekken grijs
-  OVERCAST = new T3.Color('#c3cad2');
+  OVERCAST = new T3.Color('#bcc4cc');
+// Hoe sterk zon, maan en lucht schijnen. Zon tegen lucht is ongeveer 4 op 1, zoals op een heldere dag buiten.
+const SUN_POWER = 1.75,
+  MOON_POWER = 0.3,
+  SKY_POWER = 0.5,
+  SKY_POWER_NIGHT = 0.24;
 // Sfeer per tijdperk, heel subtiel: Gouden Eeuw warm, industrie wat heiiger, sterrentijd koeler.
 // [zonkleur, mistkleur, hoe sterk (0..1)]
 const AGE_MOOD = (
@@ -192,19 +199,23 @@ export function lighting(dk: number) {
   // met vage schaduwen. 's Nachts is het maanlicht wat sterker dan het licht van de lucht, zodat de maan
   // echte schaduwen geeft.
   const lowLift = 1 + (0.83 / Math.max(sinEl, 0.4) - 1) * 0.45;
+  const night = dim / 0.78;
   sun.intensity =
-    (0.95 * (1 - dim) + 0.24 * dim) * lowLift * (1 - 0.85 * Math.sin(Math.PI * toMoon)) * (1 - 0.6 * wet);
+    (SUN_POWER * (1 - night) + MOON_POWER * night) *
+    lowLift *
+    (1 - 0.85 * Math.sin(Math.PI * toMoon)) *
+    (1 - 0.65 * wet);
   hemi.color
     .copy(SKYD)
     .lerp(SKY_DUSK, dusk)
     .lerp(OVERCAST, wet * 0.6)
-    .lerp(SKYN, dim);
+    .lerp(SKYN, night);
   hemi.groundColor.copy(BOUNCE_DAY).lerp(BOUNCE_NIGHT, Math.min(1, dk / 0.78));
   // 's Ochtends wat extra licht uit de lucht: dan staat de zon laag achter de stad en zie je vooral de
   // schaduwkant van de huizen (zo begint een nieuw spel om 7 uur niet donker)
   const morning = G.clock < 12 ? low * (1 - Math.min(1, dk / 0.4)) : 0;
   hemi.intensity =
-    (0.55 * (1 - dim * 0.7) + Math.max(0, 0.83 - sinEl) * 0.22) * (1 + 0.4 * wet) * (1 + 0.35 * morning);
+    (SKY_POWER * (1 - night) + SKY_POWER_NIGHT * night) * (1 + 0.5 * wet) * (1 + 0.35 * morning);
   // Bij zonsopkomst en -ondergang kleurt de nevel aan de horizon warm; bij regen grijs
   fogNow
     .copy(moodFog)
@@ -215,7 +226,9 @@ export function lighting(dk: number) {
   setGradeTime(dusk * (1 - wet), wet);
   // (mist en achtergrondkleur zijn gezet in scene.ts)
   S3.fog!.color.copy(fogNow);
-  (S3.background as T3.Color).copy(fogNow);
+  // De achtergrond wordt zonder shader ingevuld: hier zelf omrekenen naar licht (en zo nodig naar het scherm)
+  const back = toLight((S3.background as T3.Color).copy(fogNow));
+  if (!keepsLight()) toScreen(back);
   setCityNight(dk, G.clock, G.age);
   setBloomDarkness(dk);
   // Metaal en glas spiegelen de lucht: 's nachts en onder een grijze lucht is daar weinig van over

@@ -22,6 +22,9 @@ interface DevTools {
   place: (type: string, x: number, y: number) => Building;
   GLOWS?: typeof GLOWS;
   gpu?: typeof gpuReport;
+  /** De 3D-scène (R3.info: hoeveel er getekend wordt) en de beeldkwaliteit: __tp.quality.setQuality('mid'). */
+  scene3d?: typeof scene3d;
+  quality?: typeof quality;
   caches?: typeof caches;
   config?: typeof config;
   meteor?: () => void;
@@ -126,6 +129,10 @@ import { GLOWS } from './render/decals';
 window.__tp.GLOWS = GLOWS;
 import { gpuReport } from './render/gpustats';
 window.__tp.gpu = gpuReport;
+import * as scene3d from './render/scene';
+import * as quality from './render/quality';
+window.__tp.scene3d = scene3d;
+window.__tp.quality = quality;
 import * as caches from './game/caches';
 window.__tp.caches = caches;
 import * as config from './config';

@@ -8,30 +8,18 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { CAM3, R3, S3 } from './scene';
 import { setOutlineEnabled } from './outline';
+import { LIGHT_GLSL } from './truelight';
 
-// Zachte "schouder" voor felle kleuren: tot 0.8 blijft alles gelijk, daarboven loopt het
-// geleidelijk naar wit in plaats van hard af te kappen. Zo houden zonnig zand, sneeuw en
-// witte randen hun tekening. Dezelfde formule zit in de nabewerking en (op laag/middel) in de
-// materialen; daarom staat hij hier één keer, met een eigen naam per plek.
-const shoulder = (name: string) => `vec3 ${name}(vec3 c) {
-    vec3 over = max(c - 0.8, 0.0);
-    return min(c, 0.8) + 0.2 * (1.0 - exp(-over / 0.2));
-  }`;
-T3.ShaderChunk.tonemapping_pars_fragment = T3.ShaderChunk.tonemapping_pars_fragment.replace(
-  'vec3 CustomToneMapping( vec3 color ) { return color; }',
-  shoulder('tpShoulder') +
-    '\nvec3 CustomToneMapping( vec3 color ) { return tpShoulder( color * toneMappingExposure ); }',
-);
-
-// Kleurcorrectie: zachte schouder, iets meer contrast en kleur, een klein beetje verscherpen
-// (fijne details komen beter uit) en zacht donkere hoeken (vignet) voor diepte. Daarbij warm licht en
-// koele schaduw (uSplit, sterker bij zonsopkomst en -ondergang) en 's nachts blauw maanlicht (uNight).
+// Kleurcorrectie. Op "hoog" komt hier echt licht binnen (feller dan wit kan ook): dan maakt de film er eerst
+// schermkleuren van (uFilm, zie truelight.ts); op "middel" en "laag" deden de materialen dat zelf al. Daarna een
+// klein beetje verscherpen, iets warmer licht en koelere schaduw (uSplit, sterker bij zonsopkomst en -ondergang),
+// 's nachts blauw maanlicht (uNight) en zacht donkere hoeken (vignet) voor diepte.
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
     uTexel: { value: new T3.Vector2() },
     uSharpen: { value: 0 },
-    uShoulder: { value: 1 },
+    uFilm: { value: 1 },
     uNight: { value: 0 },
     uSplit: { value: 1 },
     uWet: { value: 0 },
@@ -40,33 +28,30 @@ const GradeShader = {
   },
   vertexShader: `varying vec2 vUv;
     void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uTexel; uniform float uSharpen; uniform float uShoulder;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uTexel; uniform float uSharpen; uniform float uFilm;
     uniform float uNight; uniform float uSplit; uniform float uWet;
     uniform sampler2D tBloom; uniform float uBloom;
     varying vec2 vUv;
-    ${shoulder('softShoulder')}
+    ${LIGHT_GLSL}
+    float lightness(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
     void main() {
       vec3 c = texture2D(tDiffuse, vUv).rgb;
       if (uSharpen > 0.0) {
-        vec3 around = texture2D(tDiffuse, vUv + vec2(uTexel.x, 0.0)).rgb
-          + texture2D(tDiffuse, vUv - vec2(uTexel.x, 0.0)).rgb
-          + texture2D(tDiffuse, vUv + vec2(0.0, uTexel.y)).rgb
-          + texture2D(tDiffuse, vUv - vec2(0.0, uTexel.y)).rgb;
-        // Verscherpen: het verschil met de buren uitvergroten. Hoe sterker het verschil al is (een harde rand),
-        // hoe minder erbij komt: zo worden details scherp zonder lichte randjes ("halo's") om silhouetten.
-        vec3 edge = c - around * 0.25;
-        float strong = dot(abs(edge), vec3(0.333));
-        c = max(c + edge * uSharpen / (1.0 + strong * 6.0), 0.0);
+        float around = 0.25 * (lightness(texture2D(tDiffuse, vUv + vec2(uTexel.x, 0.0)).rgb)
+          + lightness(texture2D(tDiffuse, vUv - vec2(uTexel.x, 0.0)).rgb)
+          + lightness(texture2D(tDiffuse, vUv + vec2(0.0, uTexel.y)).rgb)
+          + lightness(texture2D(tDiffuse, vUv - vec2(0.0, uTexel.y)).rgb));
+        // Verscherpen: hoeveel lichter of donkerder dan de buren (als deel van het licht zelf, zodat het in de zon
+        // en in de schaduw even sterk is). Een harde rand is al scherp genoeg: daar komt weinig meer bij.
+        float own = lightness(c), edge = (own - around) / (own + around + 0.01);
+        c *= 1.0 + edge * uSharpen * 1.6 / (1.0 + abs(edge) * 5.0);
       }
-      // De gloed komt er hier bij (na het verscherpen, zodat de gloed zelf zacht blijft; vóór de schouder,
-      // zoals toen de gloedstap hem nog los over het beeld legde)
+      // De gloed komt er hier bij (na het verscherpen, zodat de gloed zelf zacht blijft)
       c += texture2D(tBloom, vUv).rgb * uBloom;
-      if (uShoulder > 0.5) c = softShoulder(c);
-      c = (c - 0.5) * 1.07 + 0.5;                       // contrast
-      float l = dot(c, vec3(0.299, 0.587, 0.114));
-      c = mix(vec3(l), c, 1.12);                         // verzadiging
+      if (uFilm > 0.5) c = tpFilm(c);
+      float l = lightness(c);
       // Warm licht, koele schaduw: lichte delen een tikje warmer, donkere een tikje koeler
-      c += (l - 0.45) * 0.04 * uSplit * vec3(1.0, 0.3, -0.9);
+      c += (l - 0.45) * 0.03 * uSplit * vec3(1.0, 0.3, -0.9);
       // Bewolkt (regen, sneeuw): de kleuren worden wat grauwer
       c = mix(c, vec3(l), 0.15 * uWet);
       // Maanlicht: 's nachts worden donkere, kleurloze delen (gras, muren, daken) blauwgrijs. Wat fel, warm
@@ -79,7 +64,7 @@ const GradeShader = {
         c = mix(c, moon, uNight * 0.55 * (1.0 - keep));
       }
       vec2 d = vUv - 0.5;
-      c *= 1.0 - dot(d, d) * 0.38;                       // vignet
+      c *= 1.0 - dot(d, d) * 0.26;                       // vignet
       gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
     }`,
 };
@@ -215,10 +200,10 @@ function build(hdr: boolean) {
   composer = new EffectComposer(R3, target);
   composer.addPass(new RenderPass(S3, CAM3));
   // Alleen echt felle dingen (vuur, lampen, lasers) gloeien: de drempel ligt hoog
-  bloom = new GlowPass(new T3.Vector2(256, 256), 0.55, 0.5, hdr ? 1.35 : 0.82);
+  bloom = new GlowPass(new T3.Vector2(256, 256), 0.36, 0.5, hdr ? 1.35 : 0.82);
   composer.addPass(bloom);
   grade = new ShaderPass(GradeShader);
-  grade.uniforms.uShoulder.value = hdr ? 1 : 0;
+  grade.uniforms.uFilm.value = hdr ? 1 : 0;
   // De laatste stap tekent direct op het scherm; niet wisselen betekent dat het tweede
   // (grote) render-doel van de composer nooit nodig is. Dat scheelt videogeheugen.
   grade.needsSwap = false;
@@ -262,8 +247,8 @@ export function configurePost({ post, bloom: useBloom, outline, sharpen = 0, hdr
     linkGlow();
   }
   setOutlineEnabled(outline);
-  // De zachte schouder voor felle kleuren zit in de laatste stap als die felle kleuren kent
-  // (hoog); anders in de materialen zelf. Zo gebeurt het altijd precies één keer.
+  // De film (licht → schermkleur) zit in de laatste stap als het beeld echt licht bewaart (hoog); anders in de
+  // materialen zelf. Zo gebeurt het altijd precies één keer.
   R3.toneMapping = composer && on.hdr ? T3.NoToneMapping : T3.CustomToneMapping;
 }
 
@@ -315,7 +300,7 @@ export function postTargetInfo(): {
  */
 export function setBloomDarkness(dk: number) {
   if (!bloom) return;
-  bloom.threshold = on.hdr ? 1.35 - dk * 0.6 : 0.82;
+  bloom.threshold = on.hdr ? 1.35 - dk * 0.3 : 0.82;
   // Hoe sterk het maanlicht in de kleurcorrectie is: 1 midden in de nacht (dan is dk 0,78).
   // (grade bestaat altijd samen met bloom, zie build)
   grade!.uniforms.uNight.value = Math.min(1, dk / 0.78);
@@ -330,6 +315,9 @@ export function setGradeTime(dusk: number, wet: number) {
   grade.uniforms.uSplit.value = 1 + 0.8 * dusk;
   grade.uniforms.uWet.value = wet;
 }
+
+/** Bewaart het beeld echt licht (hoog), of tekenen de materialen meteen schermkleuren (middel en laag)? */
+export const keepsLight = (): boolean => R3.toneMapping === T3.NoToneMapping;
 
 export function renderFrame() {
   // Staat on.post aan, dan is build() al gedaan en bestaat composer

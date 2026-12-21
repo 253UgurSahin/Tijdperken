@@ -261,7 +261,6 @@ function tracerMesh() {
       transparent: true,
       blending: T3.AdditiveBlending,
       depthWrite: false,
-      toneMapped: false,
     }),
   );
   m.renderOrder = 5;

@@ -4,6 +4,7 @@
 import * as T3 from 'three';
 import { hullGeometry, isMesh } from './kit';
 import { camDist } from './camera';
+import { LIGHT_GLSL } from './truelight';
 
 // De schil: naar buiten geduwd langs de normaal, met één vaste kleur, van binnenuit gezien (BackSide)
 function hullMaterial(colour: string): T3.ShaderMaterial {
@@ -16,11 +17,15 @@ function hullMaterial(colour: string): T3.ShaderMaterial {
         mv.xyz += n * uWidth;
         gl_Position = projectionMatrix * mv;
       }`,
+    // (op "hoog" bewaart het beeld echt licht, op de andere standen schermkleuren: zie truelight.ts)
     fragmentShader: `uniform vec3 uColor;
-      void main() { gl_FragColor = vec4(uColor, 1.0); }`,
+      ${LIGHT_GLSL}
+      void main() {
+        gl_FragColor = vec4(tpLight(uColor) * 2.0, 1.0);
+        #include <tonemapping_fragment>
+      }`,
     side: T3.BackSide,
     fog: false,
-    toneMapped: false,
   });
 }
 const SELECT = hullMaterial('#b8ff9a'),
