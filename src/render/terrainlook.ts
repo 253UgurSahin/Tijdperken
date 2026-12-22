@@ -1,13 +1,14 @@
-// Hoe de grond eruitziet: fijne details (gras, korrels, steentjes), rotswanden en sneeuw op de
-// bergen, natte oevers en zachte schaduw rond gebouwen en onder bomen. In de winter sneeuw over het
-// land en in de herfst blad rond de bomen. Platgelopen paadjes en erven (wear.ts), en natte grond met
-// plassen bij regen. Dit gebeurt in de videokaart, bovenop de kleur per tegel uit terrain.ts.
+// Rondom de grond: zachte schaduw bij gebouwen en bomen, platgelopen erven, en het koppelen van de kaarten en
+// materialen aan de shader van de grond (die staat in groundshader.ts).
 import type { Building } from '../types';
 import * as T3 from 'three';
 import { H, W, onMapSize } from '../config';
 import { NODES } from '../data/nodes';
 import { B } from '../data/buildings';
 import { G } from '../game/state';
+import { GROUND_COLOUR, GROUND_NORMAL, GROUND_PARS, GROUND_ROUGHNESS } from './groundshader';
+import { LAND_MAPS } from './landmap';
+import { MATERIAL_UNIFORMS, useMaterials } from './matload';
 import { DETAIL } from './textures';
 import { R3 } from './scene';
 import { WMAT } from './water';
@@ -36,10 +37,8 @@ function makeShade(): T3.DataTexture {
   t.needsUpdate = true;
   return t;
 }
-// De schaduwkaart en de kaartmaat voor de shader. Eén gedeeld object: bij een andere kaartgrootte
-// krijgt de shader zo meteen de nieuwe schaduwkaart en maat.
-const SHADE = { value: makeShade() },
-  MAP_SIZE = { value: new T3.Vector2(W, H) };
+// De schaduwkaart voor de shader. Eén gedeeld object: bij een andere kaartgrootte krijgt de shader zo meteen de nieuwe.
+const SHADE = { value: makeShade() };
 
 // Hoe donker het rond een bron wordt (bomen het meest, olie en zand niet)
 const NODE_SHADE: Record<string, number> = {
@@ -65,7 +64,6 @@ onMapSize(() => {
   shadeData = new Uint8Array(SW * SHH);
   SHADE.value.dispose();
   SHADE.value = makeShade();
-  MAP_SIZE.value.set(W, H);
   RW = SW + 2;
   raw = new Float32Array(RW * (SHH + 2));
   shadeTime = -9;
@@ -166,18 +164,19 @@ export function setFineDetail(on: boolean) {
   }
 }
 
-/** Voeg de extra details toe aan het grondmateriaal (MeshStandardMaterial). */
+/** Laat de grond tekenen door groundshader.ts (op een MeshStandardMaterial). */
 export function dressTerrain(mat: T3.MeshStandardMaterial) {
   mat.defines = mat.defines || {};
   FINE.push(mat);
   mat.onBeforeCompile = shader => {
-    shader.uniforms.uDetail = { value: DETAIL };
-    shader.uniforms.uShade = SHADE;
-    shader.uniforms.uMapSize = MAP_SIZE;
-    shader.uniforms.uSnowCover = SNOW_COVER;
-    shader.uniforms.uAutumn = LEAF_LITTER;
-    shader.uniforms.uWear = WEAR;
-    shader.uniforms.uRainWet = RAIN_WET;
+    Object.assign(shader.uniforms, LAND_MAPS, MATERIAL_UNIFORMS, {
+      uDetail: { value: DETAIL },
+      uShade: SHADE,
+      uSnowCover: SNOW_COVER,
+      uAutumn: LEAF_LITTER,
+      uWear: WEAR,
+      uRainWet: RAIN_WET,
+    });
     shader.vertexShader =
       'varying vec3 vWPos;\nvarying vec3 vWNrm;\n' +
       shader.vertexShader.replace(
@@ -186,157 +185,16 @@ export function dressTerrain(mat: T3.MeshStandardMaterial) {
         vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
         vWNrm = normalize(mat3(modelMatrix) * objectNormal);`,
       );
-    shader.fragmentShader =
-      'uniform sampler2D uDetail;\nuniform sampler2D uShade;\nuniform sampler2D uWear;\nuniform vec2 uMapSize;\n' +
-      'uniform float uSnowCover;\nuniform float uAutumn;\nuniform float uRainWet;\n' +
-      'varying vec3 vWPos;\nvarying vec3 vWNrm;\n' +
-      shader.fragmentShader
-        .replace('#include <map_fragment>', '#include <map_fragment>\n' + GROUND_COLOR)
-        .replace(
-          '#include <roughnessmap_fragment>',
-          `#include <roughnessmap_fragment>
-          roughnessFactor = mix(roughnessFactor, 0.4, wet);
-          // Nat van de regen wat glanzender, en plassen spiegelen (een glinstering als de zon even doorbreekt)
-          roughnessFactor = mix(roughnessFactor, 0.55, rainWet * 0.6);
-          roughnessFactor = mix(roughnessFactor, 0.12, puddle);`,
-        )
-        .replace(
-          '#include <normal_fragment_begin>',
-          // Rotswanden met hoekige vlakken (zoals de rest van de modellen), de rest blijft glad
-          `#include <normal_fragment_begin>
-          vec3 facetN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
-          normal = normalize(mix(normal, facetN, max(steep * 0.5, smoothstep(0.6, 1.4, vWPos.y) * 0.4)));`,
-        );
+    const after = (chunk: string, extra: string) =>
+      (shader.fragmentShader = shader.fragmentShader.replace(
+        `#include <${chunk}>`,
+        `#include <${chunk}>\n${extra}`,
+      ));
+    shader.fragmentShader = GROUND_PARS + '\n' + shader.fragmentShader;
+    after('map_fragment', GROUND_COLOUR);
+    after('roughnessmap_fragment', GROUND_ROUGHNESS);
+    after('normal_fragment_begin', GROUND_NORMAL);
   };
   mat.customProgramCacheKey = () => 'terrain-detail';
+  useMaterials(mat);
 }
-
-// De kleur van de grond, stap voor stap (GLSL)
-const GROUND_COLOR = `
-  vec2 wp = vWPos.xz;
-  vec4 dA = texture2D(uDetail, wp * 0.25);
-  // Tweede, fijnere laag details (niet op "laag": dat scheelt werk voor de videokaart)
-  #ifdef FINE_DETAIL
-    vec4 dB = texture2D(uDetail, wp * 0.71 + vec2(0.37, 0.61));
-  #else
-    vec4 dB = dA;
-  #endif
-  float macro = texture2D(uDetail, wp * 0.029).a;
-  vec3 base = diffuseColor.rgb;
-  // Wat voor grond is het? Groen = gras, warm = aarde of zand, wit = sneeuw, de rest = steen
-  float grassW = smoothstep(0.0, 0.07, base.g - max(base.r, base.b));
-  float soilW = (1.0 - grassW) * smoothstep(0.02, 0.12, base.r - base.b);
-  float snowW = smoothstep(0.7, 0.8, min(base.r, min(base.g, base.b)));
-  float stoneW = max(0.0, 1.0 - grassW - soilW) * (1.0 - snowW);
-  float detail = ((dA.r * 0.65 + dB.r * 0.35) - 0.5) * grassW * 0.8
-    + ((dA.g * 0.6 + dB.g * 0.4) - 0.5) * (soilW * 0.55 + snowW * 0.12)
-    + (dA.b * 0.6 + dB.b * 0.4 - 0.5) * stoneW * 0.55;
-  // Onder water geen details: daar kijk je door het water heen
-  detail *= smoothstep(-0.3, -0.08, vWPos.y);
-  vec3 col = base * (1.0 + detail);
-  // Grote vlekken: gras hier wat geler, daar wat frisser; zo oogt een veld minder egaal
-  col *= 0.93 + macro * 0.14;
-  col.r += (macro - 0.5) * 0.06 * grassW;
-  // Steil en boven het maaiveld: kale rotswand met lagen. Op een steile wand wordt de
-  // textuur van opzij geprojecteerd, anders zou hij uitgerekt worden tot strepen.
-  float steep = (1.0 - smoothstep(0.5, 0.8, vWNrm.y)) * smoothstep(0.25, 0.8, vWPos.y);
-  vec2 sideUV = vec2(abs(vWNrm.x) > abs(vWNrm.z) ? vWPos.z : vWPos.x, vWPos.y) * 0.45;
-  #ifdef FINE_DETAIL
-    float rockTex = texture2D(uDetail, sideUV).b * 0.7 + dB.b * 0.3;
-  #else
-    float rockTex = 0.4 + macro * 0.3; // (zonder zij-projectie: effen, anders strepen)
-  #endif
-  float strata = 0.9 + 0.1 * sin(vWPos.y * 8.0 + rockTex * 4.0);
-  vec3 rockCol = mix(vec3(0.46, 0.43, 0.4), vec3(0.72, 0.68, 0.62), rockTex) * strata * diffuse;
-  col = mix(col, rockCol, steep);
-  // Platgelopen: aangestampte aarde rond gebouwen en paadjes waar vaak gelopen wordt (zie wear.ts). De rand
-  // rafelt met de korrel van de grond, zodat een pad geen strakke streep wordt. Niet op rotswanden.
-  float trod = smoothstep(0.3, 0.65, texture2D(uWear, wp / uMapSize).r + (dA.g - 0.5) * 0.45)
-    * (grassW + soilW * 0.4) * (1.0 - steep);
-  col = mix(col, vec3(0.46, 0.38, 0.27) * (0.82 + dA.g * 0.36) * (0.93 + macro * 0.14), trod * 0.85);
-  // Sneeuw op hoge, vlakke stukken
-  float snow = smoothstep(3.4, 4.4, vWPos.y + dA.b * 0.8) * smoothstep(0.6, 0.78, vWNrm.y);
-  col = mix(col, vec3(0.88, 0.91, 0.95) * (0.95 + dA.g * 0.08), snow);
-  // Zachte schaduw rond gebouwen en onder bomen (hieronder ook gebruikt om te weten waar bomen staan)
-  float shade = texture2D(uShade, wp / uMapSize).r;
-  // Herfst: gevallen blad rond de bomen, in vlekjes. Rond een boom is de schaduwkaart ongeveer 0,1 tot 0,45
-  // (een boom zelf geeft 0,42); onder hoge gebouwen is hij donkerder, daar komt geen blad.
-  // (Alleen als er blad ligt: buiten de herfst slaat de videokaart dit hele stuk over.)
-  if (uAutumn > 0.001) {
-    float litter = (1.0 - trod) * uAutumn * grassW * smoothstep(0.08, 0.2, shade) * (1.0 - smoothstep(0.46, 0.58, shade))
-      * smoothstep(0.5, 0.64, dA.r * 0.7 + macro * 0.3);
-    vec3 leafCol = mix(vec3(0.62, 0.27, 0.07), vec3(0.84, 0.56, 0.14), dA.g);
-    col = mix(col, leafCol * (0.85 + macro * 0.3), litter * 0.85);
-  }
-  // Winter: sneeuw over het hele land. Hoe meer sneeuw, hoe lager de drempel: eerst plekken, dan bijna alles
-  // (tot 90% wit, zodat de grond er nog net doorheen schemert). Bij weinig sneeuw niet op de oever; als alles wit
-  // is wel, tot aan het ijs.
-  if (uSnowCover > 0.001) {
-    float cover = smoothstep(0.5 - uSnowCover * 0.3, 0.56 - uSnowCover * 0.3, macro * 0.6 + dA.g * 0.4)
-      * uSnowCover * smoothstep(0.55, 0.8, vWNrm.y)
-      // Tot aan het ijs: anders blijft de oever kaal en donker als een rand om een bevroren meer
-      * mix(smoothstep(-0.12, -0.03, vWPos.y), smoothstep(-0.2, -0.17, vWPos.y), uSnowCover);
-    // Platgelopen paadjes schemeren door de sneeuw heen, als grijze vertrapte sneeuw en niet als modder
-    cover *= 1.0 - trod * 0.45;
-    col = mix(col, vec3(0.55, 0.52, 0.48) * (0.9 + dA.g * 0.2), trod * uSnowCover * 0.7);
-    // Op wegen en de randen van gebieden blijft weinig liggen, zodat je ze blijft zien (en ze zijn wat donkerder:
-    // nat en platgelopen). Herkend aan de kleur van de grond zonder het seizoensfilter van het materiaal (dat maakt
-    // in de winter alles blauwgroener). Elke soort weg heeft een eigen kenmerk, zodat zand en kale plekken in de
-    // wildernis (grauw en donker getekend) niet voor een weg worden aangezien en gewoon wit worden.
-    vec3 paint = base / max(diffuse, vec3(0.05));
-    float spread = max(paint.r, max(paint.g, paint.b)) - min(paint.r, min(paint.g, paint.b));
-    float paintLum = dot(paint, vec3(0.3, 0.59, 0.11));
-    float warm = smoothstep(0.02, 0.06, paint.r - paint.g) * smoothstep(0.04, 0.1, paint.r - paint.b);
-    float grey = (1.0 - smoothstep(0.06, 0.1, spread)) * (1.0 - smoothstep(0.0, 0.02, paint.g - max(paint.r, paint.b)));
-    // De gouden rand: warm en lichter dan elk zand
-    float goldW = warm * smoothstep(0.79, 0.82, paintLum);
-    // Klinkers: licht grijs met een warme ondertoon; asfalt: donkergrijs met een blauwe ondertoon
-    float cobbleW = grey * smoothstep(0.45, 0.55, paintLum) * (1.0 - smoothstep(-0.03, -0.01, paint.b - paint.r));
-    float asphaltW = grey * smoothstep(0.025, 0.035, paint.b - paint.r) * (1.0 - smoothstep(0.38, 0.45, paintLum));
-    // De rand van een rivaal: fel, in zijn eigen kleur (zand is minder fel, of als het even fel is lichter)
-    float rivalW = max(smoothstep(0.48, 0.54, spread), smoothstep(0.36, 0.42, spread) * (1.0 - smoothstep(0.6, 0.68, paintLum)));
-    // Aarde: niet te onderscheiden van licht zand op je eigen land, dus allebei maar half: wat vlekkerige sneeuw
-    float dirtW = warm * smoothstep(0.5, 0.56, paintLum);
-    // Alleen laag bij de grond: op de bergen (ook grijs) blijft de sneeuw gewoon liggen
-    float bare = max(max(goldW, rivalW), max(cobbleW, asphaltW)) * 0.85;
-    bare = max(bare, dirtW * 0.5) * (1.0 - smoothstep(0.1, 0.3, vWPos.y));
-    col *= 1.0 - 0.18 * bare * uSnowCover;
-    cover *= 1.0 - bare;
-    // Sneeuw is grijzer in de wildernis, zodat je eigen land lichter blijft. De wildernis is grauw en donker
-    // getekend (weinig kleur en niet licht); op je eigen land is alleen de donkere bosgrond een tikje grijzer.
-    float wild = (1.0 - smoothstep(0.08, 0.13, spread)) * (1.0 - smoothstep(0.35, 0.5, paintLum));
-    vec3 snowCol = vec3(0.86, 0.9, 0.97) * mix(clamp(0.6 + paintLum * 1.2, 0.85, 1.0), 0.72, wild)
-      * (0.93 + (dA.g * 0.6 + dB.g * 0.4) * 0.07 + macro * 0.06);
-    // Op de oeverstrook vlak boven het ijs een tikje blauwgrijs, zodat de rand van het ijs als oever leest en niet
-    // als een harde witte trede
-    snowCol = mix(snowCol, vec3(0.7, 0.77, 0.86) * snowCol.b, (1.0 - smoothstep(-0.13, -0.04, vWPos.y)) * 0.45);
-    col = mix(col, snowCol, cover * 0.9);
-  }
-  // Regen: de grond wordt donker en nat (aarde en steen meer dan gras), alleen bovenop en niet op sneeuw
-  float rainWet = uRainWet * smoothstep(0.55, 0.8, vWNrm.y) * (1.0 - snowW);
-  col *= 1.0 - rainWet * (0.07 * grassW + 0.17 * (soilW + stoneW));
-  // Plassen in de kuiltjes van kale grond, wegen en paadjes (niet in het gras; niet op "laag")
-  float puddle = 0.0;
-  #ifdef FINE_DETAIL
-    if (rainWet > 0.001) {
-      // Kuiltjes: een zachte vlekkenruis van zo'n tegel groot (de grove laag van het detailplaatje, kleiner gezet)
-      float hollow = texture2D(uDetail, wp * 0.23 + vec2(0.13, 0.71)).a * 0.75 + macro * 0.25;
-      float puddleWhere = rainWet * (1.0 - grassW * (1.0 - trod));
-      // (1 - smoothstep(a, b) in plaats van een omgekeerde smoothstep: die laat GLSL officieel open)
-      puddle = puddleWhere * (1.0 - smoothstep(0.437, 0.447, hollow));
-      // Een donkere natte rand, en in de plas zelf de grijsblauwe lucht (er is geen echte spiegeling). Hoe
-      // schuiner je kijkt, hoe meer lucht een plas spiegelt: daarom lichter naar de horizon toe.
-      float rim = puddleWhere * (1.0 - smoothstep(0.447, 0.48, hollow)) - puddle;
-      float skyward = 1.0 - normalize(cameraPosition - vWPos).y;
-      col *= 1.0 - rim * 0.3;
-      vec3 skyCol = vec3(0.48, 0.53, 0.6) * (0.92 + dB.r * 0.16) * (0.9 + skyward * skyward * 0.5);
-      col = mix(col, skyCol, puddle * 0.85);
-    }
-  #endif
-  // Natte oever: vlak bij het water is de grond donkerder (en glanst een beetje). In de winter niet: dan ligt
-  // daar sneeuw tot aan het ijs.
-  float wet = smoothstep(0.0, -0.14, vWPos.y) * (1.0 - uSnowCover);
-  col *= 1.0 - wet * 0.3;
-  col *= 1.0 - shade * 0.55;
-  diffuseColor.rgb = col;
-`;

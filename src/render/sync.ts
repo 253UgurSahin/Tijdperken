@@ -42,7 +42,8 @@ import { markOrder } from './effects';
 import { clearBattleFx, collapseBuilding } from './battlefx';
 import { camDist, isFar, pxu } from './camera';
 import { CAM3, S3, SUN_DIR, cam, sun } from './scene';
-import { buildTerrain, flushTerrain, paintAll, repaintTile } from './terrain';
+import { flushTerrain, paintAll, repaintTile } from './landmap';
+import { buildTerrain } from './terrain';
 import { dirtyGround, node, road } from '../world/world';
 import { groundChanged, shadeAll, shadeChanged } from './terrainlook';
 import { miniChanged } from './minimap';
@@ -1367,7 +1368,7 @@ export function checkWorld() {
       if (before[c] === us[c]) continue;
       const cx = (c % CN) * CS,
         cy = Math.floor(c / CN) * CS;
-      // 3 tegels rand: zo ver loopt de zachte overgang naar de wildernis (zie wildFade in terrain.ts)
+      // 3 tegels rand: zo ver loopt de zachte overgang naar de wildernis (zie wildnessAt in landmap.ts)
       for (let y = cy - 3; y < cy + CS + 3; y++)
         for (let x = cx - 3; x < cx + CS + 3; x++) if (x >= 0 && y >= 0 && x < W && y < H) repaintTile(x, y);
     }
@@ -1386,9 +1387,9 @@ export function checkWorld() {
     terrSnap![i] = road[i];
     const x = i % W,
       y = (i / W) | 0;
-    // Ook de tegels eromheen: een weg kan schuin over hun hoeken lopen (zie roadPieces in terrain.ts)
-    for (let ty = Math.max(0, y - 1); ty <= Math.min(H - 1, y + 1); ty++)
-      for (let tx = Math.max(0, x - 1); tx <= Math.min(W - 1, x + 1); tx++) repaintTile(tx, ty);
+    // Ook de tegels eromheen: de weg op de tegel ernaast kan van vorm veranderen, en die ligt deels op de volgende
+    for (let ty = Math.max(0, y - 2); ty <= Math.min(H - 1, y + 2); ty++)
+      for (let tx = Math.max(0, x - 2); tx <= Math.min(W - 1, x + 2); tx++) repaintTile(tx, ty);
     changedAt(x, y);
   });
   flushTerrain();
