@@ -3,7 +3,6 @@
 import * as T3 from 'three';
 import { coverageMaterial } from './coverage';
 import { FIRE } from './flame';
-import { GATE_MAT } from './gatemodel';
 import { BEACONM, CYANM, GLASS, GLOWM, LAMPM, PINKM, VCMAT, VCMAT_B, VIOLETM, WIN, mat } from './kit';
 import { outlineMaterial } from './outline';
 import { rockMaterial } from './rocks';
@@ -11,6 +10,7 @@ import { TREE_MATERIALS, treeShadow } from './treelook';
 import { postMaterials } from './post';
 import { CAM3, R3, S3 } from './scene';
 import { askShaders, drawnIn, example, type Drawn } from './warmup';
+import { GATE_MAT } from './wonders/gatelight';
 
 /** Een licht dat door iets heen schijnt, zoals de stralen bij de legendarische gebouwen. */
 const beam = new T3.MeshStandardMaterial({ transparent: true, opacity: 0.2, depthWrite: false });

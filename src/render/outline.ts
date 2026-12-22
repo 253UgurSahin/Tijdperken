@@ -48,7 +48,8 @@ function attach(o: T3.Object3D, m: T3.ShaderMaterial): T3.Mesh[] {
   // Ook onzichtbare onderdelen krijgen een schil: een figuur wisselt tussen bewegende delen en een vast
   // beeldje, en een gebouw tussen zijn fijne en zijn grove model. Dan hoort de schil er al te hangen.
   const walk = (part: T3.Object3D) => {
-    if (part.userData.hull) return;
+    // (platte lagen licht, zoals in de Sterrenpoort, hebben geen rand: hun schil zou een vol groen vlak zijn)
+    if (part.userData.hull || part.userData.noOutline) return;
     if (isMesh(part) && !(part as T3.InstancedMesh).isInstancedMesh) {
       const hull = new T3.Mesh(hullGeometry(part.geometry), m);
       hull.userData.hull = 1;

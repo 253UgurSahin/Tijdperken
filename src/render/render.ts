@@ -93,7 +93,7 @@ export function prepareFrame() {
   updateScatter();
   stepBattleFx();
   drawFx();
-  drawFinaleFx(); // lichtzuil uit de sterrenpoort tijdens de finale
+  drawFinaleFx(dk); // het licht van de sterrenpoort, en de lichtzuil tijdens de finale
   drawRain();
   drawAmbient(dk);
   stepFireworks(); // vuurwerk als je gewonnen hebt

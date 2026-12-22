@@ -8,7 +8,6 @@ import { bmap } from '../world/world';
 import { ARMY_MODELS } from './armymodels';
 import { DECO_MODELS } from './decomodels';
 import { styleOf } from './furniture';
-import { GATE_MODELS } from './gatemodel';
 import { HOME_MODELS } from './homemodels';
 import { mergeStatic, paint, props, setDetail, teamBanner } from './kit';
 import { LEGEND_MODELS } from './legendmodels';
@@ -16,6 +15,7 @@ import type { ModelFn } from './modeltypes';
 import { TOWNHALL_MODELS } from './townhalls';
 import { makeWall } from './wallmodels';
 import { WONDER_MODELS } from './wondermodels';
+import { stargate } from './wonders/stargate';
 import { WORK_MODELS } from './workmodels';
 
 export { makeCamp } from './campmodels';
@@ -27,7 +27,7 @@ const MODELS: Record<string, ModelFn> = {
   ...WORK_MODELS,
   ...ARMY_MODELS,
   ...DECO_MODELS,
-  ...GATE_MODELS,
+  stargate,
   ...WONDER_MODELS,
   ...LEGEND_MODELS,
 };
