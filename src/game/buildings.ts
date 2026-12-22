@@ -9,12 +9,13 @@ import { adjustPowerSup, genPower, goal, powerDem, powerRatio, powerSup } from '
 import { gain, has, pay } from './economy';
 import { popCap, popNow, spawnUnit, spawnVillager, trainCost } from './entities';
 import { placeFor } from './formation';
+import { burn } from './fire';
 import { floater } from './fx';
-import { fire, nearestFoe } from './military';
 import { giveOrder } from './orders';
 import { G } from './state';
 import { mul } from './bonus';
-import { bRate, lvlOf, towerDamage, towerRange } from './upgrades';
+import { bRate, lvlOf, towerDamage } from './upgrades';
+import { towerUpdate } from './towers';
 import { roadRate } from './roads';
 import { out } from './signals';
 // Elders importeren ze towerDamage nog uit dit bestand
@@ -27,6 +28,7 @@ export const CONV_ACT = 1.2;
 export function bUpdate(b: Building, dt: number): void {
   if (b.flash) b.flash -= dt; // de treffer-flits loopt af (zie hit in military.ts)
   if (!b.done) return;
+  if (b.fire) burn(b, dt);
   const d = B[b.type],
     pr = d.power ? powerRatio : 1;
   b.act -= dt;
@@ -91,28 +93,7 @@ export function bUpdate(b: Building, dt: number): void {
       }
     }
   }
-  if (d.def) {
-    b.cd -= dt * pr;
-    if (b.cd <= 0) {
-      const s = d.size / 2,
-        x = b.x + s,
-        y = b.y + s,
-        f = nearestFoe(x, y, towerRange(b), d.def.air);
-      if (f) {
-        fire(b, x, y, f, {
-          dmg: towerDamage(b),
-          splash: d.def.splash,
-          laser: d.def.laser,
-          col: b.type === 'cannon' ? '#ffbd6b' : '#fff3c4',
-          big: b.type === 'cannon',
-          h0: d.h * 0.8,
-          snd: d.snd,
-        });
-        b.cd = d.def.rate;
-        b.aim = Math.atan2(f.y - y, f.x - x);
-      } else b.cd = 0.25;
-    }
-  }
+  if (d.def) towerUpdate(b, dt, pr);
   if (d.train && b.q.length) {
     const U = UNITS[b.q[0]];
     b.blocked = popNow() >= popCap();

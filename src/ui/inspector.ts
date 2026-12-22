@@ -44,7 +44,7 @@ import { lackText } from '../game/placement';
 import { roadRenewCost } from '../game/renew';
 import { roadTier } from '../game/upgrades';
 import { road } from '../world/world';
-import { unitRank, veteranMul } from '../game/army';
+import { armyOutside, unitRank, veteranMul } from '../game/army';
 import { chevronsHTML, formButtonsHTML, formationLineHTML, plansHTML, rankLineHTML } from './army';
 import { flowRoute } from '../game/carts';
 import { clearSel, selUnits, selVills } from '../input/selection';
@@ -81,6 +81,7 @@ import { gradeOf, homeState } from '../game/houses';
 import { charmText } from './buildmenu';
 import { SERVICE_BY_KEY, servicesUnlocked } from '../data/services';
 import { coverVersion, homesInDisc, isHome, servesOfType, sourceActive } from '../game/coverage';
+import { campHTML, towerButtons, towerClick, towerSig } from './defend';
 import { give } from './send';
 
 /**
@@ -378,11 +379,15 @@ export function renderInspector() {
       v.hidden
         ? v.state === 'sleep'
           ? 'Slaapt binnen'
-          : 'Schuilt binnen'
+          : v.post
+            ? 'Schiet mee vanuit de toren'
+            : 'Schuilt binnen'
         : v.state === 'gather'
           ? 'Verzamelt ' + RES[v.res!].n.toLowerCase()
           : v.state === 'build'
-            ? 'Bouwt'
+            ? v.tgt?.k === 'fix'
+              ? 'Repareert'
+              : 'Bouwt'
             : v.state === 'walk'
               ? v.on === 'drop'
                 ? 'Brengt spullen weg'
@@ -420,9 +425,9 @@ export function renderInspector() {
     return setHTML(
       p,
       'ins',
-      'c' + camp.id + Math.round(camp.hp) + guards + G.us.length,
+      'c' + camp.id + Math.round(camp.hp) + guards + G.us.length + '/' + camp.grown,
       () =>
-        `${head(im(portrait('f', Math.min(camp.tier, 5))), 'Vijandelijk kamp', `Niveau ${camp.tier + 1} · ${guards} bewakers`)}${hpl(camp.hp / camp.mhp, `${Math.ceil(camp.hp)}/${Math.ceil(camp.mhp)}`, 'bad')}<p class="small" style="margin-top:8px">Verover het voor buit. Het gebied wordt dan van jou.</p>`,
+        `${head(im(portrait('f', Math.min(camp.tier, 5))), 'Vijandelijk kamp', `Niveau ${camp.tier + 1} · ${guards} bewakers`)}${hpl(camp.hp / camp.mhp, `${Math.ceil(camp.hp)}/${Math.ceil(camp.mhp)}`, 'bad')}${campHTML(camp)}`,
     );
   }
   if (sel.road >= 0) {
@@ -562,6 +567,7 @@ export function renderInspector() {
         cost: costHTML(armsCost(), true),
         tip: '+15% schade en levenspunten voor het hele leger',
       });
+    cmd += towerButtons(b, CB); // een toren (ook het stamhuis) kun je bemannen (zie ui/defend.ts)
     // Het stamhuis, een wereldwonder en een sterrenpoort die oplaadt breek je niet af (zie canDemolish)
     if (canDemolish(b))
       cmd += CB('data-b="demolish"', '✕', store.demolishArm ? 'Zeker?' : 'Afbreken', {
@@ -593,6 +599,7 @@ export function renderInspector() {
     powerRatio.toFixed(2) +
     waitReason(b) +
     (d.wonder ? wonderStatus(b.type).text : '') +
+    towerSig(b) +
     coverSig(b);
   setHTML(p, 'ins', sig, () => {
     const mh = bMaxHp(b);
@@ -754,7 +761,9 @@ export function insHandler(e: MouseEvent) {
     store.uiDirty = true;
     return;
   }
-  if (t.dataset.form) {
+  if (b && towerClick(t, b, e.shiftKey)) {
+    // (gedaan)
+  } else if (t.dataset.form) {
     give({ c: 'formation', us: [...sel.us], form: t.dataset.form as Formation });
   } else if (t.dataset.x) {
     clearSel();
@@ -802,7 +811,7 @@ export function insHandler(e: MouseEvent) {
   } else if (t.dataset.u === 'stop') {
     give({ c: 'stop', us: [...sel.us] });
   } else if (t.dataset.u === 'attackcamp') {
-    give({ c: 'attack', us: G.us.map(u => u.id), kind: 'camp', id: sel.camp! });
+    give({ c: 'attack', us: armyOutside().map(u => u.id), kind: 'camp', id: sel.camp! });
     toast('Het leger rukt uit.', 'good');
   } else if (t.dataset.train && b) {
     give({ c: 'train', b: b.id, unit: t.dataset.train, n: e.shiftKey ? 5 : 1 });

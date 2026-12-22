@@ -6,10 +6,12 @@ import { CN, W } from '../config';
 import { B } from '../data/buildings';
 import { NODES } from '../data/nodes';
 import { RES } from '../data/resources';
-import { UNITS } from '../data/units';
+import { UNITS, onFoot } from '../data/units';
 import { fxRing } from '../game/fx';
+import { crewRoom } from '../game/crew';
 import { canBuyChunk } from '../game/placement';
 import { isOpponent, manyPlayers } from '../game/players';
+import { isDamaged } from '../game/repair';
 import { G, bById } from '../game/state';
 import { middle } from '../game/walking';
 import { sel } from '../core/sel';
@@ -29,12 +31,14 @@ import { canDemolish, noDemolishText } from '../game/wonders';
 import { bmap, inb, isUnl, node, nodeVis, road, walkable } from '../world/world';
 import { VH, VW } from '../render/scene';
 
+/** Alle soldaten die je kunt zien (wie in een toren zit, kun je niet aanwijzen). */
+const armyInSight = () => G.us.filter(u => !u.hidden);
 export const selVills = () => G.vs.filter(v => sel.vs.has(v.id));
 export const selUnits = () => G.us.filter(u => sel.us.has(u.id));
 const LIFT = (e: Mobile): number =>
   e.kind === 'u' ? (UNITS[e.k].fly ? 1 : 0.35) : e.kind === 'f' ? (e.air ? 1 : 0.35) : 0.35;
 export const villAt = (X: number, Y: number) => nearScreen(G.vs, X, Y, 16, LIFT);
-export const unitAt = (X: number, Y: number) => nearScreen(G.us, X, Y, 16, LIFT);
+export const unitAt = (X: number, Y: number) => nearScreen(armyInSight(), X, Y, 16, LIFT);
 export const foeAt = (X: number, Y: number) => nearScreen(G.foes, X, Y, 18, LIFT);
 export function campAt(X: number, Y: number): Camp | undefined {
   const id = pickGroup(X, Y, CG3, 'camp');
@@ -130,7 +134,7 @@ export function clearSel() {
 /** Wie of wat er niet meer is (gesneuveld, afgebroken, veroverd), gaat ook uit de selectie. */
 export function pruneSelection(): void {
   if (sel.vs.size) keepLiving(sel.vs, G.vs);
-  if (sel.us.size) keepLiving(sel.us, G.us);
+  if (sel.us.size) keepLiving(sel.us, armyInSight());
   if (sel.b !== null && !bById.has(sel.b)) sel.b = null;
   if (sel.other && !otherSelected()) sel.other = null;
   if (sel.camp !== null && !G.camps.some(c => c.id === sel.camp && c.alive)) sel.camp = null;
@@ -187,6 +191,12 @@ function commandSoldiers(
 ): 'done' | 'wait' {
   const enemy = enemyAt(X, Y);
   if (!enemy) {
+    const tower = bAtScreen(X, Y),
+      walkers = tower && crewRoom(tower) ? selUnits().filter(u => onFoot(UNITS[u.k])) : [];
+    if (tower && walkers.length) {
+      give({ c: 'enter', b: tower.id, us: walkers.map(u => u.id), vs: [], later });
+      return 'done';
+    }
     // Lopen; met meer soldaten in formatie (zie game/formation.ts)
     give({ c: 'move', us, x: tx, y: ty, mode: 'move', later });
     fxRing(tx, ty, '#ffffff');
@@ -224,6 +234,11 @@ function commandWorkers(vs: number[], X: number, Y: number, tx: number, ty: numb
   if (b && !b.done) {
     give({ c: 'buildAt', vs, b: b.id });
     toast(`${vs.length} × naar de bouwplaats.`);
+  } else if (b && isDamaged(b)) {
+    give({ c: 'fixAt', vs, b: b.id });
+    toast(`${vs.length} × aan het repareren.`);
+  } else if (b && crewRoom(b)) {
+    give({ c: 'enter', b: b.id, us: [], vs });
   } else if (b && b.type === 'farm') {
     give({ c: 'farmAt', vs, b: b.id });
     toast(`${vs.length} × naar de akker.`);
@@ -425,7 +440,7 @@ export function entitiesInBox(x0: number, y0: number, x1: number, y1: number) {
     const [sx, sy] = proj(e.rx ?? e.x, 0.3, e.ry ?? e.y);
     return sx >= a && sx <= c && sy >= b && sy <= d;
   };
-  const us = G.us.filter(inBox);
+  const us = G.us.filter(u => !u.hidden && inBox(u));
   return { us, vs: us.length ? [] : G.vs.filter(v => !v.hidden && inBox(v)) };
 }
 
@@ -447,7 +462,8 @@ export function selectSameType(e: Unit | Villager) {
     return sz < 1 && sx >= 0 && sy >= 0 && sx <= VW && sy <= VH;
   };
   clearSel();
-  if (e.kind === 'u') G.us.filter(o => o.k === e.k && onScreen(o)).forEach(o => sel.us.add(o.id));
+  if (e.kind === 'u')
+    G.us.filter(o => !o.hidden && o.k === e.k && onScreen(o)).forEach(o => sel.us.add(o.id));
   else G.vs.filter(o => !o.hidden && o.job === e.job && onScreen(o)).forEach(o => sel.vs.add(o.id));
   sfx('select');
   store.uiDirty = true;

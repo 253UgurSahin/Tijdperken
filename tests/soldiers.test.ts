@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Foe, Unit } from '../src/types';
 import { H, W } from '../src/config';
 import { BACK_BONUS, HILL_BONUS } from '../src/data/army';
+import { UNITS } from '../src/data/units';
 import { pickEnemy, placeBonus } from '../src/game/aim';
+import { reachOf, roundSize, shoulder } from '../src/game/bodies';
 import { runCommand } from '../src/game/commands';
 import { placeBuilding, spawnFoe, spawnUnit } from '../src/game/entities';
 import { G, newGame } from '../src/game/state';
@@ -173,6 +175,46 @@ describe('slim vechten', () => {
     fighter.x = f.x + 0.8;
     expect(placeBonus(fighter, f)).toBe(BACK_BONUS);
     expect(placeBonus(friend, f)).toBe(1);
+  });
+});
+
+describe('brede soldaten: paarden en machines', () => {
+  /** Zoveel ruimte hebben twee van deze soldaten samen nodig. */
+  const together = (a: Unit | Foe, b: Unit | Foe) => shoulder(a) + shoulder(b);
+
+  it('laat een ridder en een roofridder elkaar raken zonder in elkaar te staan', () => {
+    const u = spawnUnit('knight', x + 4, y + 5),
+      f = spawnFoe(3, x + 8, y + 5, 1);
+    f.pl = 0;
+    u.hp = u.mhp = f.hp = f.mhp = 5000;
+    runCommand({ c: 'attack', us: [u.id], kind: 'foe', id: f.id });
+    play(12);
+    expect(u.hp).toBeLessThan(4950);
+    expect(f.hp).toBeLessThan(4950);
+    expect(dist(u.x, u.y, f.x, f.y)).toBeGreaterThan(together(u, f) - 0.12);
+  });
+
+  it('zet vier mechs naast elkaar zonder dat ze in elkaar staan', () => {
+    const us = squad(4, 'mech', x + 4, y + 5);
+    play(3);
+    runCommand({ c: 'move', us: ids(us), x: x + 9, y: y + 5, mode: 'move' });
+    play(14);
+    expect(closest(us)).toBeGreaterThan(together(us[0], us[1]) - 0.12);
+    // Ook in een rij die je zelf trekt, al is die eigenlijk te kort
+    runCommand({ c: 'row', us: ids(us), x: x + 5, y: y + 7, x2: x + 7.5, y2: y + 7, mode: 'move' });
+    play(14);
+    expect(closest(us)).toBeGreaterThan(together(us[0], us[1]) - 0.12);
+  });
+
+  it('houdt het bereik van twee soldaten te voet zoals het was', () => {
+    const spear = spawnUnit('spear', x + 4, y + 5),
+      foe = spawnFoe(1, x + 8, y + 5, 1),
+      knight = spawnUnit('knight', x + 5, y + 6);
+    expect(reachOf(spear) + roundSize(foe)).toBeCloseTo(UNITS.spear.r + 0.25);
+    expect(reachOf(knight)).toBeGreaterThan(UNITS.knight.r);
+    // Een schutter schiet niet verder omdat hij breed is
+    const gun = Object.keys(UNITS).find(k => UNITS[k].splash && UNITS[k].r > 3)!;
+    expect(reachOf(spawnUnit(gun, x + 6, y + 6))).toBe(UNITS[gun].r);
   });
 });
 

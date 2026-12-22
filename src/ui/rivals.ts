@@ -9,6 +9,7 @@ import { canMake } from '../data/succession';
 import { UNITS } from '../data/units';
 import { rivalAttackDay, rivalPower, surpriseTarget, surpriseText, yourPower } from '../game/diplomacy';
 import { isDead } from '../game/military';
+import { armyOutside } from '../game/army';
 import { G } from '../game/state';
 import { sel } from '../core/sel';
 import {
@@ -371,31 +372,34 @@ function wonderNote(b: RivalBuilding, info: RivalDef) {
 
 // Het midden van je leger (voor "zoveel tegels lopen")
 function armyCentre() {
-  const n = G.us.length || 1;
-  const x = G.us.reduce((sum, u) => sum + u.x, 0) / n,
-    y = G.us.reduce((sum, u) => sum + u.y, 0) / n;
+  const army = armyOutside(),
+    n = army.length || 1;
+  const x = army.reduce((sum, u) => sum + u.x, 0) / n,
+    y = army.reduce((sum, u) => sum + u.y, 0) / n;
   return { x, y };
 }
 
 // Je hele leger op een gebouw van een rivaal af, met een melding hoe ver het moet lopen
 function sendArmy(r: Rival, target: RivalBuilding) {
-  if (!G.us.length) return;
+  const army = armyOutside();
+  if (!army.length) return;
   // Zonder oorlog: eerst een waarschuwing, pas de tweede klik valt aan
   if (surpriseTarget(target) && !confirmSurprise(r)) return;
-  give({ c: 'attack', us: G.us.map(u => u.id), kind: 'rival', id: target.id });
+  give({ c: 'attack', us: army.map(u => u.id), kind: 'rival', id: target.id });
   const s = B[target.type].size / 2,
     from = armyCentre();
   const tiles = Math.round(dist(from.x, from.y, target.x + s, target.y + s));
-  toast(`Je leger (${G.us.length}) loopt ${tiles} tegels naar ${RIVAL[r.k].n}.`, 'good');
+  toast(`Je leger (${army.length}) loopt ${tiles} tegels naar ${RIVAL[r.k].n}.`, 'good');
 }
 
 // Je hele leger op de soldaat waarop je klikte
 function attackSoldier(r: Rival) {
   const f = clickedSoldier(r),
-    n = G.us.length;
+    army = armyOutside(),
+    n = army.length;
   if (!f || f.helper || !n) return;
   if (surpriseTarget(f) && !confirmSurprise(r)) return;
-  give({ c: 'attack', us: G.us.map(u => u.id), kind: 'foe', id: f.id });
+  give({ c: 'attack', us: army.map(u => u.id), kind: 'foe', id: f.id });
   const who = n === 1 ? '1 soldaat valt' : `${n} soldaten vallen`;
   // (een soldaat van een rivaal heeft altijd een soort)
   toast(`${who} de ${UNITS[f.uk!].n.toLowerCase()} van ${RIVAL[r.k].n} aan.`, 'good');

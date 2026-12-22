@@ -1,43 +1,40 @@
-// Gevechten: schade, schoten, wie er in de buurt is, en de aanvallen die 's nachts komen.
+// Gevechten: schade, schoten, en wie er in de buurt is.
 import type {
   Building,
   Camp,
-  Cost,
   Foe,
   GameState,
   Mobile,
   Projectile,
   RivalBuilding,
   Target,
-  Tile,
   Unit,
   Villager,
 } from '../types';
 import { store } from '../core/store';
-import { CN, H, W } from '../config';
+import { CN, W } from '../config';
 import { B } from '../data/buildings';
-import { difficulty, raidMatch, type RaidMatch } from '../data/difficulty';
 import { RES } from '../data/resources';
-import { FOES, UNITS, bonusMul, foodUpkeep } from '../data/units';
+import { UNITS, bonusMul, foodUpkeep } from '../data/units';
 import { computeAvail } from './caches';
 import { gain } from './economy';
 import { beam, boom, burst, floater } from './fx';
 import { G, bById } from './state';
-import { mul } from './bonus';
-import { unhide } from './villagers';
 import { dist } from '../util/math';
 import { landOwner, rivalBuildingDestroyed, rivalHurt, startReturn, rbById } from './rivals';
-import { bmap, isUnl, setBlk, walkable } from '../world/world';
+import { bmap, isUnl, setBlk } from '../world/world';
 import { wonderDestroyed } from './wonders';
-import { bossDefeated, bossForRaid } from './bosses';
-import { gateDestroyed, gateHurt, raidBoost } from './finale';
-import { allyHelp, atWarWith, commonEnemyBeaten, fairTarget, yourPower } from './diplomacy';
-import { spreadOut } from '../data/finale';
+import { bossDefeated } from './bosses';
+import { gateDestroyed, gateHurt } from './finale';
+import { atWarWith, commonEnemyBeaten, fairTarget } from './diplomacy';
 import { creditKill } from './army';
+import { campLoot } from './camps';
+import { everyoneOut } from './crew';
+import { lootBack } from './roles';
 import { theWonder } from '../data/wonders';
 import { hallFell } from './fall';
 import { foesAbout, people } from './near';
-import { NOBODY, asPlayer, isOpponent, manyPlayers, opponents, playerAt, playerOnLand } from './players';
+import { NOBODY, asPlayer, isOpponent, manyPlayers, opponents, playerOnLand } from './players';
 import { middle } from './walking';
 import { note, out, sfx, sfxAt, toast, type ShotLook } from './signals';
 
@@ -91,10 +88,10 @@ function damage(t: Target, dmg: number, side: number, by: Unit | null): void {
     G.vs = G.vs.filter(x => x !== t);
     store.notePos = [t.x, t.y];
     toast(`${t.name} is omgekomen.`, 'bad');
-    burst(t.x, t.y, '#b0463a');
+    burst(t.x, t.y, '#a39378');
   } else if (t.kind === 'u') {
     G.us = G.us.filter(x => x !== t);
-    burst(t.x, t.y, '#b0463a');
+    burst(t.x, t.y, '#a39378');
     // Verslagen door een andere speler: die krijgt de overwinning
     if (side !== NOBODY)
       asPlayer(G.players[side], () => {
@@ -102,11 +99,12 @@ function damage(t: Target, dmg: number, side: number, by: Unit | null): void {
         creditKill(by);
       });
   } else if (t.kind === 'f' && t.helper) {
-    burst(t.x, t.y, '#7a3a30'); // een helper van een bondgenoot sneuvelt: geen vijand van jou
+    burst(t.x, t.y, '#a39378'); // een helper van een bondgenoot sneuvelt: geen vijand van jou
   } else if (t.kind === 'f') {
     G.stats.killed++;
     creditKill(by); // na genoeg overwinningen wordt hij veteraan (zie game/army.ts)
-    burst(t.x, t.y, '#7a3a30');
+    burst(t.x, t.y, '#a39378');
+    if (t.loot) lootBack(t); // hij had jouw spullen (zie game/roles.ts)
     if (t.boss) {
       bossDefeated(t); // een kampioen: extra zegening (zie game/bosses.ts)
       commonEnemyBeaten('boss'); // rivalen waarmee het vrede is, vinden dat goed (zie game/diplomacy.ts)
@@ -125,7 +123,7 @@ function destroyBuilding(b: Building, side: number) {
   for (let dy = 0; dy < d.size; dy++) for (let dx = 0; dx < d.size; dx++) bmap[(b.y + dy) * W + b.x + dx] = 0;
   G.bs = G.bs.filter(x => x !== b);
   // Eerst wie erin schuilde naar buiten (unhide zoekt het gebouw nog op), dan pas uit de lijst
-  for (const v of G.vs) if (v.hidden && v.shelter === b.id) unhide(v);
+  everyoneOut(b);
   bById.delete(b.id);
   if (!d.wall) G.stats.lost++; // muren tellen niet: die zijn er juist om stuk te gaan
   for (let k = 0; k < 6; k++) burst(b.x + Math.random() * d.size, b.y + Math.random() * d.size, '#8a7a62');
@@ -154,33 +152,7 @@ function campDestroyed(c: Camp) {
   G.stats.camps++;
   out.hitStop(0.25); // een korte "klap" (zie main.ts)
   out.shake(0.4);
-  // Het eerste kamp was meer waard dan je hele economie van dat moment: de buit begint lager en groeit per
-  // kamp-niveau harder, zodat verder weg veroveren echt loont
-  const L: Cost = { food: 160, wood: 130, stone: 100 },
-    tier = c.tier;
-  if (tier >= 1) {
-    L.copper = 80;
-    L.tin = 60;
-  }
-  if (tier >= 2) {
-    L.iron = 120;
-    L.gold = 60;
-    L.powder = 40;
-  }
-  if (tier >= 3) {
-    L.coal = 150;
-    L.steel = 60;
-  }
-  if (tier >= 4) {
-    L.oil = 150;
-    L.fuel = 60;
-  }
-  if (tier >= 5) {
-    L.chips = 40;
-    L.battery = 40;
-  }
-  for (const k in L) L[k] = Math.round(L[k] * (1 + tier * 0.8) * mul('loot'));
-  gain(L);
+  gain(campLoot(c));
   const ci = ((c.y + 1) >> 4) * CN + ((c.x + 1) >> 4);
   let extra = '';
   if (!landOwner(ci) && playerOnLand(ci) === NOBODY) {
@@ -256,7 +228,9 @@ export function updateProj(dt: number) {
 /** Een schot komt aan. */
 function land(p: Projectile): void {
   if (!p.splash) {
-    if (!isDead(p.t)) hit(p.t, p.dmg, p.owner, p.by);
+    // Pijlen en kogels blijven steken in een stormram: daar heb je vechters of geschut voor nodig
+    const blocked = p.t.kind === 'f' && p.t.role === 'ram' && !p.big;
+    if (!isDead(p.t)) hit(p.t, blocked ? p.dmg / 2 : p.dmg, p.owner, p.by);
     return;
   }
   // Wie in de ontploffing staat: bij een vijandelijk schot mensen van spelers, anders vijanden
@@ -311,7 +285,12 @@ function splashVictims(p: Projectile): Mobile[] {
  */
 export function nearestFoe(x: number, y: number, r: number, air?: boolean | 1): Foe | Unit | Villager | null {
   // (niet de soldaten van een rivaal waarmee het vrede is, zie fairTarget in game/diplomacy.ts)
-  const foe = foesAbout.nearest(x, y, r, f => !f.retreat && !f.dead && (!f.air || !!air) && fairTarget(f));
+  const foe = foesAbout.nearest(
+    x,
+    y,
+    r,
+    f => !f.retreat && !f.dead && !f.sly && (!f.air || !!air) && fairTarget(f),
+  );
   if (!manyPlayers()) return foe;
   const reach = foe ? dist(x, y, foe.x, foe.y) : r;
   return (
@@ -353,112 +332,6 @@ export function sendHome(players: number[]): void {
   }
 }
 
-// Tijdens de finale: zoveel seconden speltijd tussen de groepen uit verschillende richtingen
-const WAVE_GAP = 20;
-// "noorden", "noorden en westen", "noorden, oosten en zuiden"
-const joinWords = (list: string[]): string =>
-  list.length > 1 ? `${list.slice(0, -1).join(', ')} en ${list[list.length - 1]}` : list[0];
-
-/**
- * Is aanval nummer `raidNumber` (1 = de eerste) de oefennacht? De allereerste aanval in je allereerste spel
- * is klein en zwak, zodat je rustig leert hoe een nacht gaat (geen uitdaging: daar gelden de regels van de
- * uitdaging). Ook de voorspelling (komt de kampioen mee?) gebruikt deze regel.
- */
-export const isPracticeRaid = (raidNumber: number): boolean =>
-  raidNumber === 1 && !!G.practice && !G.scenario && !G.peaceful;
-
-/**
- * De rand van je land: tegels met wildernis ernaast. Daar komen aanvallers binnen. (Het land van een andere speler
- * telt niet als wildernis: ze komen niet door de tuin van de buren.)
- */
-export function landEdge(): Tile[] {
-  const edge: Tile[] = [];
-  const wild = (x: number, y: number) => !isUnl(x, y) && !(manyPlayers() && playerAt(x, y) !== NOBODY);
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
-      if (!G.unl[(y >> 4) * CN + (x >> 4)]) {
-        x |= 15; // dit gebied is niet van jou: sla deze 16 tegels in één keer over
-        continue;
-      }
-      if (!walkable(x, y)) continue;
-      if (wild(x - 1, y) || wild(x + 1, y) || wild(x, y - 1) || wild(x, y + 1)) edge.push([x, y]);
-    }
-  return edge;
-}
-
-export function spawnRaid(): void {
-  G.raids++;
-  const match = raidMatchNow();
-  const practice = isPracticeRaid(G.raids);
-  const a = G.age,
-    n = practice ? 2 : raidSize(match),
-    // Elke aanval iets taaier, maar niet eindeloos. Op Meedogenloos hebben aanvallers meer levens,
-    // en tegen een sterk leger ook (zie raidMatch in data/difficulty.ts).
-    scale = Math.min(2.5, 1 + G.raids * 0.05) * difficulty(G.diff).raidHp * match.hp * (practice ? 0.5 : 1),
-    edge = landEdge();
-  if (!edge.length) return;
-  G.stats.raidDay = G.day; // voor de prestaties "doorsta ... aanvallen" (zie game/time.ts)
-  // Meestal één groep; tijdens de finale drie groepen uit richtingen ver uit elkaar (zie game/finale.ts)
-  const anchors = spreadOut(edge, raidBoost().sides, (Math.random() * edge.length) | 0),
-    nearby = anchors.map(an => edge.filter(e => dist(e[0], e[1], an[0], an[1]) < 7));
-  for (let k = 0; k < n; k++) {
-    // Meestal vijanden van jouw tijdperk, met wat oudere ertussen; drones komen met pantserwagens
-    const type = a === 7 ? (k % 2 ? 7 : 6) : k % 3 === 0 && a > 0 ? a - 1 : a;
-    const near = nearby[k % anchors.length],
-      e = near[(Math.random() * near.length) | 0];
-    G.spawnQ.push({
-      type,
-      x: e[0] + 0.5,
-      y: e[1] + 0.5,
-      scale,
-      // Meerdere groepen komen na elkaar, met WAVE_GAP seconden ertussen: zo blijft het te verdedigen
-      at: G.t + Math.floor(k / anchors.length) * 0.7 + (k % anchors.length) * WAVE_GAP,
-      pl: G.nr,
-    });
-  }
-  // Na een nieuw tijdperk (en een rustige nacht) leidt een kampioen de aanval: hij komt mee met de eerste groep
-  const boss = bossForRaid(G.raids);
-  if (boss) {
-    const e = nearby[0][(Math.random() * nearby[0].length) | 0];
-    G.spawnQ.push({
-      type: boss.foe,
-      x: e[0] + 0.5,
-      y: e[1] + 0.5,
-      scale,
-      at: G.t + 2.5,
-      boss: boss.age,
-      pl: G.nr,
-    });
-  }
-  const anchor = anchors[0];
-  const from = [...new Set(anchors.map(an => compass(an[0], an[1])))];
-  store.notePos = [anchor[0], anchor[1]];
-  toast(
-    practice
-      ? `Oefennacht: ${n} zwakke ${FOES[a].n.toLowerCase()} uit het ${joinWords(from)}. Je stamhuis houdt ze wel tegen.`
-      : `Aanval! ${n} × ${FOES[a].n.toLowerCase()} uit het ${joinWords(from)}.`,
-    'bad',
-  );
-  sfx('alarm');
-  out.raidPing(anchor[0], anchor[1], anchors.slice(1));
-  allyHelp(); // bondgenoten sturen misschien soldaten (zie game/diplomacy.ts)
-}
-// Hoe groot de volgende aanval is: groeit met elke aanval en elk tijdperk, maar blijft te overzien.
-// (Latere vijanden zijn per stuk al veel sterker, dus het aantal groeit rustig.)
-// Daarna past hij zich aan bij je leger: groter tegen een sterk leger, kleiner tegen een zwak
-// (zie raidMatch).
-// Tijdens de finale komt daar nog eens keer twee bij, boven op het gewone maximum.
-export function raidSize(match: RaidMatch = raidMatchNow()): number {
-  const diff = difficulty(G.diff); // Zwaar en Meedogenloos sturen grotere groepen
-  const base = 2 + Math.floor((G.raids + 1) * 0.9) + G.age;
-  const usual = Math.min(diff.raidMax, Math.round(base * diff.raidSize * mul('raid.size')));
-  return Math.round(usual * match.size) * raidBoost().size;
-}
-
-/** Hoe zwaar de volgende aanval wordt, vergeleken met de sterkte van jouw leger en torens. */
-function raidMatchNow(): RaidMatch {
-  return raidMatch(yourPower(), G.age, G.raids);
-}
 /** In welke richting (x, y) ligt, gezien vanaf je dorp: "noorden", "zuidwesten". */
 export function compass(x: number, y: number): string {
   const a = (Math.atan2(y - G.home.y, x - G.home.x) * 180) / Math.PI;
@@ -476,7 +349,9 @@ export function compass(x: number, y: number): string {
 }
 
 // Een aanvaller: geen kampbewaker, en geen soldaat van een rivaal die thuis, onderweg of op de terugweg is
-const attacking = (f: Foe): boolean => !f.retreat && !f.dead && !f.camp && !(f.rival && f.mode !== 'raid');
+// (Wie op de vlucht is telt niet meer, behalve een dief met jouw spullen: die moet je nog pakken.)
+const attacking = (f: Foe): boolean =>
+  !f.retreat && !f.dead && !f.camp && !(f.rival && f.mode !== 'raid') && (f.plan !== 'flee' || !!f.loot);
 // Kwam hij voor jou? (Zonder nummer: oude opslag, dan altijd.)
 export const forMe = (f: Foe): boolean => (f.pl ?? G.nr) === G.nr;
 
@@ -495,7 +370,8 @@ export const isMarching = (f: Foe): boolean =>
  * gebouwen, volk of leger aanvalt. Soldaten op wacht gaan daar vanzelf op af.
  */
 export function isIntruder(f: Foe | Unit): boolean {
-  if (f.kind === 'f' ? !attacking(f) : f.dead) return false;
+  // (Een groep die zich nog verzamelt, laten ze staan: zo blijven je soldaten bij je torens tot het begint)
+  if (f.kind === 'f' ? !attacking(f) || f.sly || f.plan === 'gather' : f.dead || f.hidden) return false;
   if (isUnl(f.x | 0, f.y | 0)) return true;
   const t = f.tgt;
   return !!t && 'owner' in t && t.owner === G.nr && !isDead(t);

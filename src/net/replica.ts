@@ -249,12 +249,12 @@ function inward(way: Way, field: string, wire: unknown): unknown {
       return wire ?? (NULL_FIELDS.has(field) ? null : undefined);
   }
 }
-/** 'n80' is een bron op tegel 80, 'f12' is akker 12 en 's12' is bouwplaats 12. */
+/** 'n80' is een bron op tegel 80, 'f12' is akker 12, 's12' is bouwplaats 12 en 'r12' is repareren aan gebouw 12. */
 function readGoal(text: string): VTarget | null {
   const nr = Number(text.slice(1));
   if (text[0] === 'n') return { k: 'node', i: nr };
   const b = bById.get(nr);
-  return b ? { k: text[0] === 'f' ? 'farm' : 'site', b } : null;
+  return b ? { k: text[0] === 'f' ? 'farm' : text[0] === 'r' ? 'fix' : 'site', b } : null;
 }
 function readLoad(text: string): Villager['carry'] {
   const [res, amount] = text.split(' ');

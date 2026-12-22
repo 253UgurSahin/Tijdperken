@@ -1,5 +1,6 @@
 // Legerregels zonder spelstand: rangen van veteranen, de rol van elke soldaat en plekken in een formatie.
 import type { Formation, UnitDef } from '../types';
+import { bodySize } from './units';
 
 // Na zoveel verslagen vijanden stijgt een soldaat een rang (rang 1, 2 en 3)
 export const RANK_AT: number[] = [3, 8, 15];
@@ -66,6 +67,8 @@ export function unitRole(unit: UnitDef): Role {
 
 // Afstand tussen twee plekken in een formatie, in tegels
 export const FORMATION_GAP = 0.9;
+/** Zoveel ruimte heeft deze soldaat nodig naast een ander: een paard of een machine is breder dan een man. */
+export const roomFor = (unit: UnitDef): number => 2 * bodySize(unit) + 0.1;
 // In de losse opstelling staan ze zoveel keer verder uit elkaar
 const LOOSE = 2;
 
@@ -134,7 +137,11 @@ export interface FormationUnit {
   x: number;
   y: number;
   role: Role;
+  /** Zoveel ruimte heeft hij nodig (zie roomFor). De breedste bepaalt hoe ver iedereen uit elkaar staat. */
+  room?: number;
 }
+const widest = (units: FormationUnit[], atLeast: number): number =>
+  Math.max(atLeast, ...units.map(u => u.room ?? 0));
 interface Point {
   x: number;
   y: number;
@@ -169,7 +176,7 @@ export function formationGoals(
 ): Point[] {
   const slots = formationSlots(
     units.map(u => u.role),
-    gap,
+    widest(units, gap),
     form,
   );
   return shareSlots(units, slots, { x: tx, y: ty }, facing);
@@ -185,14 +192,15 @@ const TIGHTEST = 0.8,
 export function rowGoals(units: FormationUnit[], from: Point, to: Point): { goals: Point[]; facing: Point } {
   const length = Math.hypot(to.x - from.x, to.y - from.y) || 0.01,
     middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 },
-    width = Math.max(1, Math.min(units.length, Math.floor(length / TIGHTEST) + 1)),
-    gap = width > 1 ? Math.min(WIDEST, length / (width - 1)) : TIGHTEST,
+    tightest = widest(units, TIGHTEST),
+    width = Math.max(1, Math.min(units.length, Math.floor(length / tightest) + 1)),
+    gap = width > 1 ? Math.min(WIDEST, length / (width - 1)) : tightest,
     walk = facingTo(units, middle.x, middle.y);
   // Haaks op de lijn, aan de kant waar de groep níet vandaan komt
   let facing = { x: -(to.y - from.y) / length, y: (to.x - from.x) / length };
   if (facing.x * walk.x + facing.y * walk.y < 0) facing = { x: -facing.x, y: -facing.y };
   const roles = units.map(u => u.role),
-    slots = slotsInRows(roles, width, gap, Math.min(gap, 1.1));
+    slots = slotsInRows(roles, width, gap, Math.max(tightest, Math.min(gap, 1.1)));
   return { goals: shareSlots(units, slots, middle, facing), facing };
 }
 

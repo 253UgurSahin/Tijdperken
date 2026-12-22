@@ -122,6 +122,7 @@ export const UNITS: Record<string, UnitDef> = {
     spd: 3,
     cost: { food: 80, iron: 30, gold: 10 },
     t: 11,
+    ride: 1,
   },
   trebuchet: {
     n: 'Blijde',
@@ -180,6 +181,7 @@ export const UNITS: Record<string, UnitDef> = {
     spd: 3.1,
     cost: { food: 90, iron: 30, gold: 10, powder: 5 },
     t: 11,
+    ride: 1,
   },
   bombard: {
     n: 'Kartouw',
@@ -343,15 +345,47 @@ export const UNITS: Record<string, UnitDef> = {
 };
 // Vijanden per tijdperk (index = tijdperk). ride = ruiters, proj = schieten, big = pantser, air = vliegt.
 export const FOES: FoeDef[] = [
-  { n: 'Wolven', hp: 30, dmg: 4, spd: 2.3, r: 0.9, rate: 1 },
-  { n: 'Plunderaars', hp: 65, dmg: 7, spd: 1.7, r: 0.9, rate: 1.1 },
-  { n: 'Barbaren', hp: 100, dmg: 9, spd: 1.8, r: 0.9, rate: 1.1 },
-  { n: 'Roofridders', hp: 140, dmg: 12, spd: 2, r: 0.9, rate: 1.2, ride: 1 },
-  { n: 'Kapers', snd: 'musket', hp: 120, dmg: 12, spd: 1.7, r: 4, rate: 1.5, proj: 1 },
-  { n: 'Huurlingen', snd: 'musket', hp: 160, dmg: 12, spd: 1.6, r: 3.5, rate: 1.4, proj: 1 },
-  { n: 'Pantserwagens', snd: 'cannon', hp: 380, dmg: 22, spd: 1.3, r: 4.5, rate: 2.2, proj: 1, big: 1 },
-  { n: 'Vijandelijke drones', snd: 'gun', hp: 95, dmg: 9, spd: 3.1, r: 3, rate: 1, proj: 1, air: 1 },
-  { n: 'Ruimtepiraten', snd: 'laser', hp: 320, dmg: 15, spd: 2.2, r: 5, rate: 1, proj: 1 },
+  { n: 'Wolven', one: 'Wolf', hp: 30, dmg: 4, spd: 2.3, r: 0.9, rate: 1 },
+  { n: 'Plunderaars', one: 'Plunderaar', hp: 65, dmg: 7, spd: 1.7, r: 0.9, rate: 1.1 },
+  { n: 'Barbaren', one: 'Barbaar', hp: 100, dmg: 9, spd: 1.8, r: 0.9, rate: 1.1 },
+  { n: 'Roofridders', one: 'Roofridder', hp: 140, dmg: 12, spd: 2, r: 0.9, rate: 1.2, ride: 1 },
+  { n: 'Kapers', one: 'Kaper', snd: 'musket', hp: 120, dmg: 12, spd: 1.7, r: 4, rate: 1.5, proj: 1 },
+  { n: 'Huurlingen', one: 'Huurling', snd: 'musket', hp: 160, dmg: 12, spd: 1.6, r: 3.5, rate: 1.4, proj: 1 },
+  {
+    n: 'Pantserwagens',
+    one: 'Pantserwagen',
+    snd: 'cannon',
+    hp: 380,
+    dmg: 22,
+    spd: 1.3,
+    r: 4.5,
+    rate: 2.2,
+    proj: 1,
+    big: 1,
+  },
+  {
+    n: 'Vijandelijke drones',
+    one: 'Vijandelijke drone',
+    snd: 'gun',
+    hp: 95,
+    dmg: 9,
+    spd: 3.1,
+    r: 3,
+    rate: 1,
+    proj: 1,
+    air: 1,
+  },
+  {
+    n: 'Ruimtepiraten',
+    one: 'Ruimtepiraat',
+    snd: 'laser',
+    hp: 320,
+    dmg: 15,
+    spd: 2.2,
+    r: 5,
+    rate: 1,
+    proj: 1,
+  },
 ];
 
 /**
@@ -365,6 +399,17 @@ export function foodUpkeep(unit: UnitDef): number {
   const heavy = unit.big ? 1.5 : unit.ride ? 1.25 : 1;
   return perMinute * heavy;
 }
+
+/** Van het midden tot de schouder van iemand te voet, in tegels. */
+export const ON_FOOT = 0.31;
+/** Hoe breed een soldaat of vijand is: een machine of een paard is meer dan een tegel lang. */
+export function bodySize(kind: { big?: boolean | 1; ride?: boolean | 1; splash?: number }): number {
+  if (kind.big) return 0.55;
+  return kind.ride || kind.splash ? 0.5 : ON_FOOT;
+}
+
+/** Loopt hij gewoon te voet? (Geen paard, wagen, kanon of vlieger: alleen zo iemand past in een toren.) */
+export const onFoot = (unit: UnitDef): boolean => !unit.fly && !unit.big && !unit.ride && !unit.splash;
 
 /**
  * Wat bonusMul van een doel wil weten: de soort (`kind`), en of het een ruiter (ride), gepantserd (big),

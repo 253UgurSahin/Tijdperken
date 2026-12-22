@@ -10,11 +10,16 @@ import { spawnFoe, spawnVillager, trainCost } from './entities';
 import { makeOffer, th, updateEvents } from './events';
 import { expireRivalOffer } from './diplomacy';
 import { pruneGroups } from './army';
+import { isMarchingBand, updateBands } from './bands';
+import { updateBell } from './bell';
+import { updateCamps } from './camps';
+import { countCrews } from './crew';
 import { fUpdate } from './foes';
 import { armyUpkeep, isRaider, updateProj } from './military';
 import { uUpdate } from './soldiers';
 import { keepApart } from './spacing';
 import { updateRivals } from './rivals';
+import { giveRole } from './roles';
 import { G } from './state';
 import { advanceClock, isNight } from './time';
 import { add, applyBonusChange, mul } from './bonus';
@@ -67,6 +72,8 @@ export function update(dt: number) {
   asEach(living, () => {
     if (!G.over) updateTown(dt);
   });
+  updateBands(dt); // aanvallers verzamelen, lopen samen op, en vluchten als ze verliezen (zie game/bands.ts)
+  updateCamps(dt); // de patrouilles van de kampen lopen hun rondes
   updateFoes(dt);
   keepApart(); // soldaten en vijanden staan niet op elkaar (zie game/spacing.ts)
   updateRivals(dt); // rivaliserende beschavingen: bouwen, trainen, aanvallen (zie game/rivals.ts)
@@ -93,6 +100,7 @@ function updateTown(dt: number): void {
   for (const b of G.bs) bUpdate(b, dt);
   for (const v of G.vs) vUpdate(v, dt);
   for (const u of G.us) uUpdate(u, dt);
+  updateBell(dt); // de alarmbel stopt vanzelf als het weer veilig is
 }
 
 /** De reizende handelaar, en aanbiedingen die verlopen. */
@@ -142,6 +150,7 @@ function recount(dt: number): void {
     timers.caches = 0.5;
     computeCaches();
     updateGrades(0.5); // huizen groeien of vervallen langzaam (zie game/houses.ts)
+    countCrews(); // wie er in een toren zit en meeschiet (zie game/crew.ts)
     pruneGroups(); // is iedereen van een groep gesneuveld, dan is de groep ook weg
     checkVictory(); // een gekozen doel gehaald, zoals 30 nachten of de Gouden Eeuw?
   }
@@ -193,6 +202,15 @@ function updateFoes(dt: number): void {
 function arrive(s: Arrival): void {
   const f = spawnFoe(s.type, s.x, s.y, s.scale);
   f.pl = G.nr;
+  f.role = s.role;
+  giveRole(f);
+  // Eerst verzamelen met de rest van zijn groep; is die al onderweg, dan gaat hij er meteen achteraan
+  f.band = s.band;
+  if (s.band && s.meet && !isMarchingBand(s.band)) {
+    f.plan = 'gather';
+    f.hx = s.meet[0] + 0.5;
+    f.hy = s.meet[1] + 0.5;
+  }
   // Bonussen kunnen aanvallers sterker of zwakker maken
   f.hp *= mul('raid.hp');
   f.mhp *= mul('raid.hp');

@@ -1,5 +1,7 @@
 // Gedeelde types: hoe spelgegevens, de spelstand en eenheden eruitzien.
 // Typen van losse speldata (zegeningen, gebeurtenissen, volken, ...) staan bij hun lijst in src/data/.
+import type { FoeRole } from './data/foes';
+import type { TowerAim } from './data/towers';
 
 /** Hoeveelheid per grondstof, bijv. `{ wood: 30, stone: 10 }`. */
 export type Cost = Record<string, number>;
@@ -132,6 +134,8 @@ export interface UnitDef {
 }
 export interface FoeDef {
   n: string;
+  /** Eén van hen. */
+  one: string;
   hp: number;
   dmg: number;
   spd: number;
@@ -210,9 +214,20 @@ export interface Building extends Hittable {
   grade?: number;
   /** Klokje van de welvaart: omhoog als het huis groeit, omlaag (negatief) als het vervalt. */
   gradeT?: number;
+  /** Het brandt nog zoveel seconden (zie game/fire.ts). */
+  fire?: number;
+  /** Een toren: op wie hij het liefst schiet (ontbreekt: wie het dichtstbij is). */
+  pick?: TowerAim;
+  /** Een toren of het stamhuis: zoveel mensen schieten er van binnen mee (zie game/crew.ts). */
+  crew?: number;
 }
 
-export type VTarget = { k: 'node'; i: number } | { k: 'farm'; b: Building } | { k: 'site'; b: Building };
+/** Waar een dorpeling aan werkt: een bron, een akker, een bouwplaats, of een gebouw dat kapot is (fix). */
+export type VTarget =
+  | { k: 'node'; i: number }
+  | { k: 'farm'; b: Building }
+  | { k: 'site'; b: Building }
+  | { k: 'fix'; b: Building };
 export type VState = 'idle' | 'walk' | 'gather' | 'build' | 'hold' | 'sleep' | 'shelter';
 
 export interface Villager extends Hittable {
@@ -239,11 +254,16 @@ export interface Villager extends Hittable {
   hidden: boolean;
   /** Wat de dorpeling doet bij aankomst. */
   on?: string | null;
+  /** Het gebouw waar hij schuilt of slaapt (of naartoe loopt om dat te doen). */
   shelter?: number;
+  /** Jij zette hem in een toren: daar blijft hij, ook als het veilig is. */
+  post?: boolean;
+  /** De bouwplaats, of het kapotte gebouw, waar jij hem naartoe stuurde. */
   prefSite?: Building | null;
 }
 
-export type Order = 'guard' | 'move' | 'attack' | 'amove' | 'patrol';
+/** Wat een soldaat aan het doen is. enter: hij gaat een toren in om mee te schieten. */
+export type Order = 'guard' | 'move' | 'attack' | 'amove' | 'patrol' | 'enter';
 export type Stance = 'guard' | 'hold' | 'aggr';
 /** Hoe een groep soldaten staat en loopt: in een blok, een brede rij, een wig of ver uit elkaar (zie data/army.ts). */
 export type Formation = 'block' | 'line' | 'wedge' | 'loose';
@@ -259,8 +279,9 @@ export interface UnitOrder {
   pace?: number;
   /** Welke kant hij op kijkt als hij er is (zie `face` bij Unit). */
   face?: number;
-  /** Alleen bij een aanval: wat voor doel het is, en zijn nummer. */
+  /** Alleen bij een aanval: wat voor doel het is. */
   kind?: TargetKind;
+  /** Het nummer van het doel, of van de toren waar hij in moet. */
   id?: number;
 }
 
@@ -281,6 +302,8 @@ export interface Unit extends Hittable {
   anim: number;
   dir: number;
   pt: number;
+  /** De toren waar hij in zit (dan is hij hidden), of waar hij naartoe loopt (zie game/crew.ts). */
+  tower?: number;
   stance?: Stance;
   swing?: number;
   /** Verslagen vijanden: na 3, 8 en 15 wordt hij veteraan, elite en held (zie game/army.ts). */
@@ -351,8 +374,20 @@ export interface Foe extends Hittable {
   since?: number;
   /** Een kampioen die een aanval leidt: het tijdperk waar hij bij hoort (zie data/bosses.ts). */
   boss?: number;
+  /** Wat hij in zijn groep doet (zie data/foes.ts); ontbreekt bij een gewone vechter. */
+  role?: FoeRole;
   /** Een dief met jouw spullen: versla hem voordat hij weg is, dan krijg je ze terug. */
   loot?: { res: string; amt: number } | null;
+  /** De groep waar hij bij hoort (zie game/bands.ts). */
+  band?: number;
+  /** Nog aan het verzamelen, of op de vlucht. Ontbreekt: hij valt aan. */
+  plan?: 'gather' | 'flee';
+  /** Er loopt een aanvoerder in de buurt: dan slaat hij harder. */
+  led?: boolean;
+  /** Een sluiper die nog niemand gezien heeft. */
+  sly?: boolean;
+  /** Een klokje voor zijn rol: hoe lang een wolf al rondsluipt, of wanneer een brandstichter weer een fakkel heeft. */
+  work?: number;
 }
 /** Wat een soldaat van een rivaal doet: thuis op wacht, op mars, aanvallen, naar huis, of jou helpen. */
 export type RivalMode = 'home' | 'march' | 'raid' | 'return' | 'help';
@@ -362,6 +397,10 @@ export interface Camp extends Hittable {
   tier: number;
   mhp: number;
   alive: boolean;
+  /** Hoe vaak het al gegroeid is omdat niemand het aanviel (zie game/camps.ts). */
+  grown?: number;
+  /** De dag waarop het voor het laatst groeide of werd aangevallen. */
+  day?: number;
 }
 
 /** Een gebouw van een rivaal (zie addBuilding in game/rivals.ts). Jouw gebouwen zijn `Building`. */
@@ -798,6 +837,10 @@ export interface Arrival {
   boss?: number;
   /** Op welke speler hij afgaat (ontbreekt in oude opslag: dan speler 0). */
   pl?: number;
+  role?: FoeRole;
+  /** Zijn groep, en waar die zich verzamelt. */
+  band?: number;
+  meet?: Tile;
 }
 
 /** De wereld: wat voor alle spelers hetzelfde is. */
@@ -871,6 +914,10 @@ export interface PlayerState {
   blessings: string[];
   blessingQueue: BlessingSlot[];
   forceRaid: number;
+  /** Waar de aanval van vannacht vandaan komt: verkenners zien dat 's avonds al. Leeg = nog niets gezien. */
+  raidFrom: Tile[];
+  /** De alarmbel luidt: iedereen schuilt binnen tot het veilig is. */
+  bell: boolean;
   /** Gebeurtenissen: het kaartje dat nu openstaat, en de speltijd van de laatste. */
   event: GameEvent | null;
   lastEvent: number;

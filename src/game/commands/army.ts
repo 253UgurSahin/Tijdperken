@@ -9,7 +9,7 @@ import { middle } from '../walking';
 import type { CommandArgs } from './shapes';
 
 /** Jouw soldaten met deze nummers (wie intussen gesneuveld is, valt eruit). */
-function soldiers(ids: number[]): Unit[] {
+export function soldiers(ids: number[]): Unit[] {
   const wanted = new Set(ids);
   return G.us.filter(u => wanted.has(u.id));
 }
