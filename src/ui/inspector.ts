@@ -84,6 +84,7 @@ import { SERVICE_BY_KEY, servicesUnlocked } from '../data/services';
 import { coverVersion, homesInDisc, isHome, servesOfType, sourceActive } from '../game/coverage';
 import { campHTML, towerButtons, towerClick, towerSig } from './defend';
 import { give } from './send';
+import { hasNoWork } from '../game/villagers';
 
 /**
  * De welvaart van een huis (zie game/houses.ts): de trede met stippen, wat het huis heeft en mist (weg,
@@ -291,7 +292,7 @@ export function renderInspector() {
     document.body.classList.remove('insp');
     selCmds = null;
     selCtx = '';
-    const idle = G.vs.filter(v => !v.hidden && v.state === 'idle').length;
+    const idle = G.vs.filter(hasNoWork).length;
     const sig =
       'e' + G.people + G.age + popNow() + popCap() + G.us.length + G.unl.filter(Boolean).length + '/' + idle;
     // Niets geselecteerd: een overzicht van je stad met snelknoppen, zodat het paneel nooit leeg is.

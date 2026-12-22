@@ -26,6 +26,7 @@ import { ico } from './glyphs';
 import { shortToast } from './toasttext';
 import { esc } from './format';
 import { give } from './send';
+import { hasNoWork } from '../game/villagers';
 
 // Knoppen met data-ico (in index.html) krijgen hier hun pictogram vóór de tekst. Zo staat elk pictogram
 // maar op één plek getekend: in glyphs.ts.
@@ -241,7 +242,7 @@ $('#step').addEventListener('click', e => {
 // Snelknop naast het inwonertal: alleen als er dorpelingen zonder werk zijn. (Het hele leger kiezen kan
 // met Q, in het paneel Leger of in het overzicht onderin.)
 export function renderQuick() {
-  const idle = G.vs.filter(v => !v.hidden && v.state === 'idle').length,
+  const idle = G.vs.filter(hasNoWork).length,
     showIdle = idle >= 2 && G.t > 60;
   setHTML($('#quick'), 'quick', String(showIdle && idle), () =>
     showIdle
