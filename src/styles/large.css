@@ -12,8 +12,13 @@
   }
 }
 
-/* Hoge resolutie (1440p en 4K): de HUD een stuk groter, zodat tekst en knoppen leesbaar blijven.
+/* Full HD en hoger: de HUD wat groter, op 1440p en 4K een stuk groter, zodat tekst en knoppen leesbaar blijven.
    De tooltip bij de muis doet niet mee, want die wordt op muis-coördinaten geplaatst. */
+@media (min-width: 1800px) and (min-height: 880px) {
+  :root {
+    --hud-zoom: 1.1;
+  }
+}
 @media (min-width: 2300px) and (min-height: 1300px) {
   :root {
     --hud-zoom: 1.3;
@@ -36,16 +41,5 @@
   #title .tw,
   .sheet {
     zoom: var(--hud-zoom);
-  }
-}
-
-/* Groot scherm: het selectiepaneel niet eindeloos breed maken. De bouwknoppen en minikaart blijven
-   rechts staan, en daartussen zie je gewoon de wereld. */
-@media (min-width: 2300px) and (min-height: 1300px) {
-  #selPanel {
-    flex: 0 1 760px;
-  }
-  #cmdPanel {
-    margin-left: auto;
   }
 }

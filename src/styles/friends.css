@@ -100,7 +100,7 @@
 #talk {
   position: absolute;
   left: var(--edge);
-  bottom: calc(var(--barh) + 70px); /* (boven de knoppen Dorp, Leger, ...) */
+  bottom: calc(var(--barh) + 20px);
   z-index: 7;
   width: min(380px, 60vw);
   pointer-events: none;

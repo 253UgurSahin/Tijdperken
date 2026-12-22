@@ -754,14 +754,6 @@ body.v2 #bigMap #mapBig {
 .empty .selt {
   font-size: 16px;
 }
-/* Het hoofdstuk als een regel uit een kroniek */
-.empty .chron {
-  margin: 8px 0 0;
-  font-family: var(--f-display);
-  font-style: italic;
-  font-size: 14px;
-  color: var(--acc-ink);
-}
 /* Snelknoppen: kleine tegels die indrukken, net als de bouwtegels */
 .quicks {
   display: flex;
