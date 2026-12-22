@@ -116,6 +116,26 @@ function crowdAt(v: Villager, x: number, y: number): number {
   return crowd;
 }
 
+/** Zoveel tegels staan mensen in een kring van elkaar af, en zoveel kringen passen er om een vuur of plein. */
+const IN_CIRCLE = 0.7;
+const CIRCLES = 4;
+/** Een plek in de kring rond gebouw b (een vuur, de markt), met je gezicht ernaartoe. Null als het vol is. */
+export function placeAround(v: Villager, b: Building): Place | null {
+  const { x, y } = { x: b.x + B[b.type].size / 2, y: b.y + B[b.type].size / 2 },
+    from = Math.atan2(v.y - y, v.x - x);
+  for (let circle = 0; circle < CIRCLES; circle++) {
+    const r = B[b.type].size / 2 + IN_CIRCLE * (circle + 1),
+      count = Math.floor((2 * Math.PI * r) / IN_CIRCLE);
+    // Eerst aan zijn eigen kant, en dan steeds verder om het vuur heen
+    for (let k = 0; k < count; k++) {
+      const turn = from + (Math.ceil(k / 2) * (k % 2 ? 1 : -1) * 2 * Math.PI) / count,
+        px = x + Math.cos(turn) * r,
+        py = y + Math.sin(turn) * r;
+      if (isOpen(px, py) && isFree(v, px, py)) return { x: px, y: py, face: facing(px, py, x, y) };
+    }
+  }
+  return null;
+}
 /** Een vrije plek naast gebouw b, het liefst aan de voorkant. `nth`: zo komt niet iedereen op dezelfde plek uit. */
 export function besideDoor(b: Building, nth: number): [number, number] {
   const { size } = B[b.type],

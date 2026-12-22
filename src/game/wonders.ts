@@ -10,6 +10,7 @@ import type { WonderStatus } from '../data/wonders';
 import { applyBonusChange } from './bonus';
 import { gain } from './economy';
 import { floater, fxRing } from './fx';
+import { celebrate } from './joy';
 import { buildCost } from './placement';
 import { cancelRivalWonder, rivalWonderSaving } from './rivals';
 import { G, bById } from './state';
@@ -183,6 +184,7 @@ export function playerWonderDone(b: Building, silent?: boolean): void {
   sfx('age');
   const race = beaten.length ? ` Je was ${RIVAL[beaten[0].k].n} net voor!` : '';
   toast(`${TheWonder(k)} ${wonderVerb(k, 'is', 'zijn')} klaar!${race} ${B[k].perk}.`, 'good');
+  celebrate(true);
   checkVictory(); // misschien is dit je vierde wonder
 }
 

@@ -1,3 +1,4 @@
+// Test of alle speldata klopt: elk gebouw, elke eenheid en elke grondstof.
 import type { Cost } from '../src/types';
 import { describe, expect, it } from 'vitest';
 import { RES, RKEYS, GATHER } from '../src/data/resources';

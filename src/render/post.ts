@@ -67,9 +67,11 @@ const GradeShader = {
       if (uNight > 0.0) {
         float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b));
         float keep = max(smoothstep(0.5, 0.85, hi), smoothstep(0.08, 0.25, c.r - c.b));
-        keep = max(keep, smoothstep(0.09, 0.15, hi - lo));
+        // Blad is overdag het felste groen, maar in het maanlicht niet: dat telt niet als echt gekleurd
+        float leaf = smoothstep(0.02, 0.1, min(c.g - c.b, c.g - c.r));
+        keep = max(keep, smoothstep(0.09, 0.15, hi - lo) * (1.0 - 0.85 * leaf));
         vec3 moon = vec3(l) * vec3(0.78, 0.9, 1.2) + vec3(0.0, 0.006, 0.022);
-        c = mix(c, moon, uNight * 0.55 * (1.0 - keep));
+        c = mix(c, moon, uNight * (0.55 + 0.08 * leaf) * (1.0 - keep));
       }
       vec2 d = vUv - 0.5;
       c *= 1.0 - dot(d, d) * 0.26;                       // vignet

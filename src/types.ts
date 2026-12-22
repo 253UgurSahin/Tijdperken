@@ -265,6 +265,8 @@ export interface Villager extends Hittable {
   spot?: { x: number; y: number } | null;
   /** Welke kant hij op kijkt als hij bezig is, bijvoorbeeld naar zijn boom (hoek, net als bij een soldaat). */
   face?: number;
+  /** Tot dan (speltijd) neemt hij pauze bij het vuur, eens per avond (zie game/rest.ts). */
+  breakUntil?: number;
 }
 /** Een klus voor een dorpeling (zie game/errands.ts). */
 export interface Errand {
@@ -919,6 +921,8 @@ export interface PlayerState {
   autoTrain: boolean;
   /** Zoekt iemand zonder werk (of een bouwer zonder bouwwerk) zelf iets nuttigs? */
   selfWork: boolean;
+  /** Tot dan (speltijd) juicht het hele dorp: zie game/joy.ts. */
+  joy: number;
   /** Je koos een gebouw dat je nog niet kunt betalen: tot dan (speltijd) halen ze eerst wat je ervoor mist. */
   wish: { type: string; until: number } | null;
   trainQ: number;

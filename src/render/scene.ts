@@ -1,7 +1,6 @@
 // De 3D-scène (three.js): renderer, licht en camera-instellingen.
 import * as T3 from 'three';
 import { store } from '../core/store';
-import { screenRight } from '../core/view';
 import { $ } from '../util/dom';
 import { SUN_NOON } from '../util/sunpath';
 import { CX, CY } from '../config';
@@ -27,8 +26,6 @@ export interface CamState {
   anchor?: [number, number] | null;
 }
 export const cam: CamState = { x: CX, y: CY, z: 1, tx: null, ty: null };
-/** Hoe ver een punt naar rechts ligt op het scherm (voor vergelijken), bij de draaiing van nu. */
-export const scrX = (x: number, y: number): number => screenRight(x, y);
 const LOWQ = matchMedia('(pointer:coarse)').matches;
 const HAS_WEBGL2 = (() => {
   try {

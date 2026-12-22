@@ -144,9 +144,6 @@ export function stopCinematic(): void {
   shot = null;
 }
 
-/** Loopt het moment nog? */
-export const inCinematic = (): boolean => !!shot;
-
 // ---- Glijden van het titelshot naar het spel ("Verder spelen") ----
 
 /** Een stand met ook de draaiing (yaw) en hoe schuin de camera kijkt (pitch). */

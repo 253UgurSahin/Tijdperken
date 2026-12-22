@@ -1,3 +1,4 @@
+// Test voor de ranglijst en de gedeelde dorpen (die werken alleen in de Claude-artifact).
 import { describe, expect, it } from 'vitest';
 import { B } from '../src/data/buildings';
 import { DAILY_KEEP, betterMedal, cleanPlayer, leaderboard, mergeDaily } from '../src/data/together';

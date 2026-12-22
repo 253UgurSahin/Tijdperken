@@ -22,7 +22,3 @@ export const isArmed = (key: string): boolean => {
   const since = performance.now() - (armedAt.get(key) ?? -1e9);
   return since >= 0 && since < MAX;
 };
-/** De vraag intrekken (bijv. bij een andere selectie). */
-export const disarm = (key: string): void => {
-  armedAt.delete(key);
-};

@@ -5,7 +5,7 @@
 import type { Building, Errand, VTarget, Villager } from '../types';
 import { B } from '../data/buildings';
 import { NI } from '../data/nodes';
-import { GATHER, HARD, RES } from '../data/resources';
+import { HARD, RES } from '../data/resources';
 import { LOADED_SPEED, WALK_SPEED, ownPace } from '../data/work';
 import { wonderBuildRate } from '../data/wonders';
 import { clamp, dist } from '../util/math';
@@ -20,9 +20,9 @@ import { nextErrand, stopNow } from './errands';
 import { walkTo } from './footpath';
 import { chips, floater } from './fx';
 import { isDamaged, repairBit } from './repair';
-import { rest } from './rest';
+import { endTheDay, rest, takeABreak } from './rest';
 import { roadRate } from './roads';
-import { flee, flightFrom, goHome, goInto, hide, rememberWork, restIndoors } from './shelter';
+import { flee, flightFrom, goInto, hide, rememberWork, restIndoors } from './shelter';
 import { out, sfxAt } from './signals';
 import { nearestStorage } from './sources';
 import { G } from './state';
@@ -121,10 +121,11 @@ function decide(v: Villager): void {
     const site = pickSite(v, night);
     if (site) return helpAt(v, site, 'site');
   }
+  if (night && !v.carry.amt && takeABreak(v)) return;
   const work = pickWork(v, night);
   if (work) return goGather(v, work);
   if (v.carry.amt) return deliver(v);
-  if (night) goHome(v);
+  if (night) endTheDay(v);
   else rest(v);
 }
 
@@ -150,7 +151,7 @@ function workOn(v: Villager, errand: Errand, night: boolean): boolean {
       if (errand.begun && v.todo && !v.carry.amt) return false;
       const work = findWork(v, errand.res ?? 'food', night, areaAround(errand.x, errand.y));
       if (work) goGather(v, work);
-      else if (night) goHome(v); // morgen verder
+      else if (night) endTheDay(v); // morgen verder
       return !!work || night;
     }
     case 'walk':
@@ -168,7 +169,7 @@ function workOn(v: Villager, errand: Errand, night: boolean): boolean {
 /** Bouwen of repareren op een plek die jij aanwees. In het donker, zonder licht, begint hij pas 's ochtends. */
 function workAt(v: Villager, b: Building, what: 'site' | 'fix', night: boolean): boolean {
   if (!night || litAt(b.x + 0.5, b.y + 0.5)) return goBuild(v, b, what);
-  goHome(v);
+  endTheDay(v);
   return true;
 }
 /** Uit zichzelf helpen bouwen of repareren: eerst brengt hij weg wat hij draagt. */
@@ -258,10 +259,11 @@ function arrive(v: Villager): void {
       v.wait = v.todo ? 0.2 : STAYS_FOR;
       if (v.errand) v.errand.begun = true;
       break;
+    case 'evening':
     case 'rest':
       v.state = 'idle';
       v.wait = 1.5;
-      break;
+      return; // (`on` blijft staan: zo weet hij dat hij er al is)
     default:
       v.state = 'idle';
   }
@@ -301,7 +303,7 @@ function doGather(v: Villager, dt: number): void {
   const night = isNight();
   if (!canSeeWork(night, t)) {
     if (v.carry.amt) deliver(v);
-    else goHome(v);
+    else endTheDay(v);
     return;
   }
   if (t.k === 'farm') walkFurrow(v, t.b, dt);
@@ -378,7 +380,7 @@ function doBuild(v: Villager, dt: number): void {
   if (!t || (t.k !== 'site' && t.k !== 'fix') || isGone(t)) return buildingDone(v);
   const { b } = t;
   // (repareren gaat ook in het donker door: dan is er een aanval)
-  if (t.k === 'site' && isNight() && !litAt(b.x + 0.5, b.y + 0.5)) return goHome(v);
+  if (t.k === 'site' && isNight() && !litAt(b.x + 0.5, b.y + 0.5)) return endTheDay(v);
   const repairSpeed = (1 + G.age * 0.1) * mul('build.speed'),
     finished = t.k === 'site' ? buildBit(b, dt) : repairBit(b, dt, repairSpeed);
   if (finished) buildingDone(v);
@@ -401,5 +403,5 @@ function buildBit(b: Building, dt: number): boolean {
 }
 
 /** Heeft deze dorpeling niets te doen? Dan kun je hem met I kiezen. */
-export const hasNoWork = (v: Villager): boolean => !v.hidden && (v.state === 'idle' || v.on === 'rest');
-export const isResource = (job: string): boolean => GATHER.includes(job);
+export const hasNoWork = (v: Villager): boolean =>
+  !v.hidden && v.on !== 'evening' && (v.state === 'idle' || v.on === 'rest');

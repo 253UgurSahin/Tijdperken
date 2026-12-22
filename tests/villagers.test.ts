@@ -5,11 +5,12 @@ import { W } from '../src/config';
 import { B } from '../src/data/buildings';
 import { NODES } from '../src/data/nodes';
 import { ELBOW_ROOM, HUNGER_FIRST, MOST_AT_SOURCE, WISH_LASTS, workPull } from '../src/data/work';
-import { computeAvail, computeCaches } from '../src/game/caches';
+import { computeAvail, computeCaches, litAt } from '../src/game/caches';
 import { runCommand } from '../src/game/commands';
 import { checkCommand } from '../src/game/commands/shapes';
 import { demolish } from '../src/game/demolish';
 import { spawnFoe, spawnVillager } from '../src/game/entities';
+import { isCheering } from '../src/game/joy';
 import { loadGame, serialize } from '../src/game/save';
 import { G, newGame } from '../src/game/state';
 import { farmSlots } from '../src/game/upgrades';
@@ -416,6 +417,74 @@ describe('gevaar', () => {
     expect(v.errand?.id).toBe(site.id);
     G.clock = 7;
     expect(playUntil(() => site.done, 90)).toBe(true);
+  });
+});
+
+describe('de avond en het feest', () => {
+  it('staan ze op een rustige avond bij het vuur, en daarna gaan ze slapen', () => {
+    const vs = people(8),
+      fire = build('campfire', 5),
+      { x, y } = middle(fire);
+    G.day = 1; // (de eerste nacht komt er geen aanval)
+    G.clock = 19.2;
+    for (const v of vs) v.job = 'wood';
+    computeCaches();
+    // In het licht van het dorp is niets te halen
+    for (let i = 0; i < node.length; i++) if (litAt((i % W) + 0.5, ((i / W) | 0) + 0.5)) node[i] = 0;
+    computeAvail();
+    const atFire = () => vs.filter(v => v.on === 'evening' && v.state === 'idle' && dist(v.x, v.y, x, y) < 4);
+    expect(playUntil(() => atFire().length >= 5, 12)).toBe(true);
+    for (const a of atFire())
+      for (const b of atFire()) if (a.id < b.id) expect(dist(a.x, a.y, b.x, b.y)).toBeGreaterThan(0.5);
+    expect(atFire().some(hasNoWork)).toBe(false); // (vrij is iets anders dan zonder werk zitten)
+    G.clock = 22.2;
+    expect(playUntil(() => vs.every(v => v.hidden && v.state === 'sleep'), 25)).toBe(true);
+  });
+
+  it('neemt wie bij het licht werkt een korte pauze, en gaat daarna verder', () => {
+    const vs = people(8);
+    build('campfire', 3);
+    G.day = 1;
+    G.clock = 18.9;
+    for (const v of vs) v.job = 'wood';
+    computeCaches();
+    const resting = new Set<number>(),
+      after = new Set<number>();
+    for (let k = 0; k < 24; k++) {
+      play(1);
+      for (const v of vs) if (v.on === 'evening' && v.state === 'idle') resting.add(v.id);
+    }
+    expect(resting.size).toBeGreaterThanOrEqual(3);
+    expect(resting.size).toBeLessThanOrEqual(6); // (een kwart werkt door)
+    for (let k = 0; k < 12; k++) {
+      play(1);
+      for (const v of vs) if (v.state === 'gather') after.add(v.id);
+    }
+    expect([...resting].filter(id => after.has(id)).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('gaan ze meteen naar binnen als er vannacht een aanval komt', () => {
+    const vs = people(4);
+    build('campfire', 5);
+    for (const v of vs) v.job = 'build';
+    G.selfWork = false;
+    G.day = 2;
+    G.clock = 19.5;
+    play(12);
+    expect(vs.every(v => v.on === 'sleep' || v.hidden)).toBe(true);
+  });
+
+  it('juicht het dorp na een doorstane nacht, maar het werk gaat door', () => {
+    const [v] = people(1);
+    v.job = 'wood';
+    G.stats.raidDay = G.day;
+    G.clock = 5.9;
+    playUntil(() => G.day === 3 && G.clock > 6.31, 10);
+    expect(isCheering(0)).toBe(true);
+    const wood = G.res.wood;
+    play(30);
+    expect(isCheering(0)).toBe(false);
+    expect(G.res.wood).toBeGreaterThan(wood);
   });
 });
 

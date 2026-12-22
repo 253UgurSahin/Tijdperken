@@ -1,3 +1,4 @@
+// Test voor de baan van de zon door de dag.
 import { describe, expect, it } from 'vitest';
 import { SUN_MIN_EL, SUN_NOON, sunDirAt } from '../src/util/sunpath';
 

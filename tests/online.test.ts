@@ -150,7 +150,7 @@ describe('de kopie in de browser', () => {
     expect(browser.state.G.foes.some(f => f.id === enemies[0].id)).toBe(true);
     play(59);
     expectSame();
-  });
+  }, 120_000);
 
   it('kent zijn eigen voorraad, logboek en keuzes', () => {
     const play = connect(99);

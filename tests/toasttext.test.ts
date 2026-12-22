@@ -1,3 +1,4 @@
+// Test voor de korte meldingen en het logboek.
 import { describe, expect, it } from 'vitest';
 import { SHORT_TOAST, groupRepeats, shortToast } from '../src/ui/toasttext';
 

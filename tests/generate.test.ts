@@ -1,3 +1,4 @@
+// Test voor de wereldgenerator.
 import type { GeneratedWorld } from '../src/world/generate';
 import { describe, expect, it } from 'vitest';
 import {
