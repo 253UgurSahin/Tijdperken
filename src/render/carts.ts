@@ -294,6 +294,16 @@ export function syncCarts(): void {
 }
 
 // Een stapel van n kratten (de bovenste kan kleiner zijn: fill 0..1) op de plek x, y van de kaart
+// Waar elke volgende krat van een voorraad staat, in kratten vanaf het midden: [opzij, omhoog, naar voren].
+// Eerst drie op de grond, dan pas erbovenop: zo is het een stapel zoals mensen die maken, en geen wankele toren
+const PILE = [
+  [-0.53, 0, -0.5],
+  [0.53, 0, -0.46],
+  [-0.47, 0, 0.56],
+  [-0.04, 1, -0.44],
+  [0.57, 0, 0.6],
+  [-0.4, 1, 0.5],
+];
 function crateStack(n: number, x: number, y: number, res: string, size: number, topFill = 1): void {
   const s = stock!;
   resColour(res);
@@ -303,7 +313,8 @@ function crateStack(n: number, x: number, y: number, res: string, size: number, 
     mtx.makeRotationY(((k * 7 + Math.floor(x * 3 + y * 5)) % 5) * 0.12 - 0.24);
     local.makeScale(size, size * h, size);
     mtx.multiply(local);
-    mtx.setPosition(x, k * size, y);
+    const [side, up, front] = PILE[k % PILE.length];
+    mtx.setPosition(x + side * size, (up + 2 * Math.floor(k / PILE.length)) * size, y + front * size);
     s.setMatrixAt(s.count, mtx);
     stockGoods!.setColorAt(s.count++, tmpCol);
   }

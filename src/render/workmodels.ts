@@ -1,7 +1,16 @@
 // De 3D-modellen van opslag, akkers, werkplaatsen, mijnen en fabrieken.
 import * as T3 from 'three';
 import { TAU } from '../config';
-import { container, handCart, steps, styleOf, timberFrame } from './furniture';
+import {
+  container,
+  fieldCannon,
+  handCart,
+  stall,
+  steps,
+  styleOf,
+  timberFrame,
+  windowGrid,
+} from './furniture';
 import {
   around,
   barrel,
@@ -12,6 +21,7 @@ import {
   heap,
   ingots,
   logs,
+  planks,
   pot,
   railFence,
   rock,
@@ -21,6 +31,7 @@ import {
   turned,
 } from './goods';
 import { cropRows } from './greens';
+import { beam, beams, pipe, railing, sawtooth, smokestack, spokedWheel, type Spot, tank } from './ironworks';
 import { joined } from './joined';
 import {
   bx,
@@ -35,6 +46,7 @@ import {
   GB,
   gCyl,
   gDod,
+  gIco,
   GLOWM,
   gOct,
   gr,
@@ -46,7 +58,6 @@ import {
   sp,
   stack,
   VIOLETM,
-  WIN,
   windowAt,
   wins,
 } from './kit';
@@ -328,175 +339,414 @@ export const WORK_MODELS: Record<string, ModelFn> = {
     if (detail) handCart(g, -0.3, 0.52, 0.2);
   },
   market(g) {
-    bx(g, 1.92, 0.03, 1.92, '#b7a27c');
-    // Drie kraampjes: kleur van het dak en plek
-    const stalls: [string, number, number][] = [
-      ['#c0453a', -0.5, -0.45],
-      ['#2f6fd6', 0.45, -0.45],
-      ['#e0b240', -0.05, 0.45],
-    ];
-    stalls.forEach(([c, x, z]) => {
-      for (const [dx, dz] of [
-        [-0.3, -0.22],
-        [0.3, -0.22],
-        [-0.3, 0.22],
-        [0.3, 0.22],
-      ])
-        bx(g, 0.04, 0.5, 0.04, C.woodd, x + dx, 0, z + dz);
-      gr(g, 0.72, 0.18, 0.55, c, x, 0.5, z);
-      bx(g, 0.6, 0.2, 0.3, C.wood, x, 0, z + 0.05);
-      sp(g, 0.06, '#d98a3a', x - 0.12, 0.24, z + 0.05);
-      sp(g, 0.06, '#8bb24a', x + 0.1, 0.24, z + 0.05);
-    });
-    cy(g, 0.12, 0.26, '#7a5a36', 0.75, 0, 0.6, 8);
-    cy(g, 0.12, 0.26, '#7a5a36', 0.75, 0, 0.85, 8);
-    for (const [x, z, c] of [
-      [-0.8, 0.7, '#a07a4c'],
-      [-0.62, 0.78, '#8b6a40'],
-      [-0.72, 0.72, '#c9b48a'],
-    ] as [number, number, string][])
-      bx(g, 0.16, 0.14, 0.16, c, x, x === -0.72 ? 0.14 : 0, z);
-    bx(g, 0.03, 0.4, 0.03, C.woodd, 0.85, 0, -0.85); // uithangbord
-    bx(g, 0.2, 0.14, 0.02, '#e0b240', 0.85, 0.24, -0.84);
+    // Een marktplein van keien: kramen met gestreepte zeilen rond een stenen marktkruis
+    bx(g, 1.9, 0.02, 1.5, C.cobble);
+    bx(g, 1.5, 0.022, 1.9, C.cobble);
+    bx(g, 1.74, 0.024, 1.74, C.cobble);
+    const linen = '#c6baa0';
+    stall(g, -0.5, -0.6, 0, ['#84443a', linen], ['apples', 'cabbages', 'bread']);
+    stall(g, 0.4, -0.6, 0, ['#465668', linen], ['cheese', 'onions', 'bread']);
+    stall(g, -0.62, 0.3, Math.PI / 2, ['#5b664a', linen], ['fish', 'onions', 'cabbages']);
+    stall(g, 0.5, 0.5, 0, ['#8f764c', linen], ['bread', 'apples', 'cheese']);
+    // Het marktkruis: een zuil op een achthoekige trap
+    for (let i = 0; i < 3; i++) cy(g, 0.21 - i * 0.05, 0.045, C.ashlar, 0.02, 0.02 + i * 0.045, -0.02, 7);
+    cy(g, 0.034, 0.46, C.ashlar, 0.02, 0.15, -0.02, 8, 0.024);
+    bx(g, 0.1, 0.05, 0.1, C.ashlar, 0.02, 0.61, -0.02);
+    sp(g, 0.036, C.ashlar, 0.02, 0.69, -0.02, 1);
+    handCart(g, -0.12, 0.76, 0.25);
+    barrel(g, 0.85, 0.02, -0.28, 0.2);
+    barrel(g, 0.84, 0.02, -0.06, 0.2);
+    crate(g, 0.62, 0.02, -0.16, 0.16, 0.3);
+    sack(g, -0.86, 0.02, -0.18, 0.15);
+    sack(g, -0.74, 0.02, -0.12, 0.13);
+    basket(g, 0.06, 0.02, 0.46, 0.075, C.hay);
+    basket(g, -0.9, 0.02, 0.82, 0.08, '#8c3b2e');
+    pot(g, 0.12, 0.02, -0.76, 0.13);
   },
   windmill(g) {
-    // Hollandse stellingmolen: taps lijf, kap en vier wieken die draaien
-    cy(g, 0.42, 0.12, C.stoned, 0, 0, 0, 8);
-    cy(g, 0.36, 0.55, C.brick, 0, 0.12, 0, 8, 0.31);
-    cy(g, 0.31, 0.65, '#5a4a3e', 0, 0.67, 0, 8, 0.22);
-    cy(g, 0.44, 0.04, C.woodd, 0, 0.6, 0, 8);
-    for (let k = 0; k < 6; k++) {
-      const an = (k / 6) * TAU;
-      bx(g, 0.025, 0.5, 0.025, C.woodd, Math.cos(an) * 0.4, 0.12, Math.sin(an) * 0.4);
-    }
-    bx(g, 0.14, 0.24, 0.03, '#3b2a1a', 0, 0.12, 0.34);
-    bx(g, 0.1, 0.12, 0.02, WIN, 0, 0.85, 0.27);
-    bx(g, 0.02, 0.12, 0.1, WIN, 0.27, 0.95, 0);
-    gr(g, 0.5, 0.26, 0.48, '#4a3a2c', 0, 1.3, 0, Math.PI / 2);
-    bx(g, 0.04, 0.04, 0.32, C.woodd, 0, 1.36, -0.38); // staart om de kap te draaien
-    bx(g, 0.04, 0.04, 0.62, C.woodd, 0, 1.0, -0.62).rotation.x = -0.6;
+    // Hollandse stellingmolen: een voet van baksteen, een rieten lijf, een houten stelling en vier draaiende wieken
+    cy(g, 0.42, 0.09, C.stoned, 0, 0, 0, 12);
+    cy(g, 0.37, 0.52, C.brick, 0, 0.07, 0, 12, 0.32);
+    cy(g, 0.335, 0.035, C.ashlar, 0, 0.58, 0, 12);
+    cy(g, 0.315, 0.78, C.thatch, 0, 0.61, 0, 12, 0.2);
+    const deck = joined('stelling' + (detail ? 1 : 0), j => {
+      const SIDES = 12,
+        R = 0.475;
+      j.add(gCyl(1, 1, 12), 0, 0.535, 0, 0.49, 0.022, 0.49);
+      for (let k = 0; k < SIDES; k++) {
+        const a = (k / SIDES) * TAU,
+          b = ((k + 1) / SIDES) * TAU,
+          rim = (t: number, y: number, r = R): Spot => [Math.sin(t) * r, y, Math.cos(t) * r];
+        beam(j, rim(a, 0.28, 0.35), rim(a, 0.54), 0.016); // schoor onder de stelling
+        if (!detail) continue;
+        beam(j, rim(a, 0.55), rim(a, 0.64), 0.011);
+        beam(j, rim(a, 0.64), rim(b, 0.64), 0.011);
+      }
+    });
+    mk(deck, mat(C.woodd), g, 0, 0, 0, 1, 1, 1);
+    door(g, 0, 0.7, 0.15, 0.27, '#4d5f4c');
+    windowAt(g, 0.352, 0.3, 0.0, 0.09, 0.11, Math.PI / 2);
+    windowAt(g, 0, 0.72, 0.308, 0.08, 0.11);
+    windowAt(g, 0.262, 0.95, 0, 0.08, 0.1, Math.PI / 2);
+    // De kap: een rieten bootje op de romp, met een staart om hem naar de wind te draaien
+    cy(g, 0.225, 0.045, C.woodd, 0, 1.38, 0, 12);
+    const cap = joined('molenkap', j => {
+      j.add(gIco(2), 0, 0, 0, 0.225, 0.235, 0.29);
+    });
+    mk(cap, mat(C.thatch), g, 0, 1.41, 0, 1, 1, 1);
+    beams(
+      g,
+      'staart',
+      [
+        [
+          [0, 1.5, -0.2],
+          [0, 0.62, -0.47],
+        ],
+        [
+          [-0.2, 1.42, -0.12],
+          [0, 0.72, -0.44],
+        ],
+        [
+          [0.2, 1.42, -0.12],
+          [0, 0.72, -0.44],
+        ],
+      ],
+      0.026,
+      C.woodd,
+    );
     const s = new T3.Group();
-    s.position.set(0, 1.4, 0.3);
+    s.position.set(0, 1.46, 0.3);
     s.userData.spin = 0.9;
     s.userData.axis = 'z';
-    sp(s, 0.06, C.woodd, 0, 0, 0.02);
-    for (let k = 0; k < 4; k++) {
-      const th = (k / 4) * TAU;
-      // Zet een balkje in het draaiende vlak van de wiek met hoek th
-      const part = (w: number, h: number, d: number, c: string, lx: number, ly: number, z: number) => {
-        const o = bx(
-          s,
-          w,
-          h,
-          d,
-          c,
-          lx * Math.cos(th) - ly * Math.sin(th),
-          lx * Math.sin(th) + ly * Math.cos(th),
-          z,
+    const LONG = 0.83;
+    const wood = joined('wiekhout' + (detail ? 1 : 0), j => {
+      j.add(gCyl(1, 1, 8), 0, 0, -0.1, 0.045, 0.17, 0.045, 0, Math.PI / 2);
+      for (let k = 0; k < 4; k++) {
+        const t = (k / 4) * TAU + 0.35,
+          // Een plek op de wiek: `u` opzij en `v` naar buiten
+          at = (u: number, v: number, z: number): Spot => [
+            Math.cos(t) * u - Math.sin(t) * v,
+            Math.sin(t) * u + Math.cos(t) * v,
+            z,
+          ];
+        beam(j, at(0, 0, 0.05), at(0, LONG, 0.05), 0.032);
+        beam(j, at(0.17, 0.16, 0.062), at(0.17, LONG, 0.062), 0.011);
+        if (!detail) continue;
+        beam(j, at(0.085, 0.16, 0.062), at(0.085, LONG, 0.062), 0.009);
+        for (let i = 0; i < 9; i++)
+          beam(j, at(-0.045, 0.16 + i * 0.083, 0.058), at(0.18, 0.16 + i * 0.083, 0.058), 0.009);
+      }
+    });
+    mk(wood, mat(C.timber), s, 0, 0, 0, 1, 1, 1);
+    const sails = joined('wiekdoek', j => {
+      for (let k = 0; k < 4; k++) {
+        const t = (k / 4) * TAU + 0.35,
+          u = 0.088,
+          v = 0.19;
+        j.add(
+          GB,
+          Math.cos(t) * u - Math.sin(t) * v,
+          Math.sin(t) * u + Math.cos(t) * v,
+          0.074,
+          0.15,
+          0.6,
+          0.006,
+          0,
+          0,
+          t,
         );
-        o.rotation.z = th;
-      };
-      part(0.04, 0.95, 0.04, C.woodd, 0, 0, 0.03);
-      part(0.18, 0.72, 0.01, '#e8e0cc', 0.11, 0.2, 0.06);
-      for (const lx of [0.03, 0.2]) part(0.015, 0.74, 0.02, '#6b5038', lx, 0.2, 0.07);
-      for (let i = 0; i < 5; i++) part(0.19, 0.015, 0.02, '#6b5038', 0.11, 0.24 + i * 0.16, 0.07);
-    }
+      }
+    });
+    mk(sails, mat('#cfc3a4'), s, 0, 0, 0, 1, 1, 1);
     mergeStatic(s);
     g.add(s);
+    sack(g, 0.4, 0, 0.36, 0.13);
+    sack(g, 0.28, 0, 0.44, 0.12);
   },
   powdermill(g) {
-    // Stenen molenhuis met waterrad en een stapel donkere kruitvaten
-    bx(g, 1.92, 0.03, 0.34, '#3f6f8e', 0, 0, -0.85);
-    bx(g, 1.1, 0.68, 0.8, C.stone, -0.35, 0, -0.25);
-    gr(g, 1.2, 0.42, 0.95, C.tile, -0.35, 0.68, -0.25);
-    bx(g, 1.24, 0.04, 0.05, C.woodd, -0.35, 1.08, -0.25);
-    door(g, 1.1, 0.3, 0.2, 0.32, '#3b2a1a', -0.55);
-    bx(g, 0.12, 0.14, 0.02, WIN, -0.15, 0.32, 0.155);
-    bx(g, 0.02, 0.14, 0.12, WIN, 0.205, 0.32, -0.1);
-    chim(g, -0.7, 0.8, -0.45, 0.4, C.stoned);
-    // Waterrad aan de zijkant, draait als de molen werkt
-    bx(g, 0.04, 0.5, 0.04, C.woodd, 0.28, 0, -0.55);
-    const w = new T3.Group();
-    w.position.set(0.32, 0.36, -0.55);
-    w.userData.spin = 0.8;
-    w.userData.axis = 'x';
-    const rim = cy(w, 0.34, 0.06, C.woodd, 0.03, 0, 0, 12);
-    rim.rotation.z = Math.PI / 2;
-    for (let k = 0; k < 8; k++) {
-      const th = (k / 8) * TAU;
-      const p = bx(w, 0.12, 0.1, 0.03, C.wood, 0.0, Math.sin(th) * 0.34 - 0.05, Math.cos(th) * 0.34);
-      p.rotation.x = -th;
-    }
-    mergeStatic(w);
-    g.add(w);
-    // Kruitvaten: donker met ijzeren banden
-    for (const [x, y, z] of [
-      [0.35, 0, 0.35],
-      [0.58, 0, 0.35],
-      [0.81, 0, 0.35],
-      [0.46, 0.22, 0.35],
-      [0.7, 0.22, 0.35],
-      [0.4, 0, 0.62],
-      [0.65, 0, 0.62],
-    ]) {
-      cy(g, 0.1, 0.22, '#3a2e26', x, y, z, 8, 0.09);
-      cy(g, 0.105, 0.025, '#22201e', x, y + 0.05, z, 8);
-      cy(g, 0.105, 0.025, '#22201e', x, y + 0.16, z, 8);
-    }
-    sp(g, 0.12, '#2a2622', -0.2, 0.04, 0.55, 0, 0.6);
-    sp(g, 0.1, '#2a2622', -0.05, 0.03, 0.7, 0, 0.6);
-    bx(g, 0.25, 0.12, 0.02, '#c0453a', 0.85, 0.5, 0.75); // gevaarbord
-    bx(g, 0.03, 0.5, 0.03, C.woodd, 0.85, 0, 0.74);
+    // Een stenen molenhuis aan een gemetselde beek; het waterrad drijft de stampers aan
+    bx(g, 1.02, 0.66, 0.84, C.stone, -0.4, 0, -0.34);
+    gr(g, 1.14, 0.46, 1.0, C.tile, -0.4, 0.66, -0.34);
+    bx(g, 0.24, 0.38, 0.02, C.woodd, -0.6, 0, 0.085);
+    bx(g, 0.3, 0.04, 0.03, C.timber, -0.6, 0.38, 0.09);
+    windowAt(g, -0.18, 0.26, 0.081, 0.15, 0.18, 0, true, C.timber);
+    windowAt(g, 0.111, 0.28, -0.06, 0.12, 0.16, Math.PI / 2, false, C.timber);
+    windowAt(g, 0.111, 0.76, -0.34, 0.1, 0.13, Math.PI / 2, false, C.timber);
+    chim(g, -0.68, 0.86, -0.52, 0.4, C.stoned);
+    // De beek met zijn stenen kanten
+    for (const x of [0.2, 0.64]) bx(g, 0.08, 0.07, 1.9, C.stoned, x, 0, 0);
+    bx(g, 0.38, 0.03, 1.88, C.water, 0.42, 0, 0);
+    const wheel = new T3.Group();
+    wheel.position.set(0.36, 0.38, -0.36);
+    wheel.userData.spin = 0.8;
+    wheel.userData.axis = 'x';
+    const paddles = joined('waterrad' + (detail ? 1 : 0), j => {
+      const N = detail ? 16 : 8;
+      for (let k = 0; k < N; k++) {
+        const t = (k / N) * TAU,
+          y = Math.cos(t),
+          z = Math.sin(t);
+        for (const e of [-0.085, 0.085]) {
+          j.add(GB, e, y * 0.31, z * 0.31, 0.018, 0.04, (TAU * 0.33) / N, 0, t);
+          if (k % 2 === 0) j.add(GB, e, 0, 0, 0.016, 0.33, 0.022, 0, t);
+        }
+        j.add(GB, 0, y * 0.29, z * 0.29, 0.17, 0.085, 0.014, 0, t);
+      }
+      j.add(gCyl(1, 1, 8), -0.24, 0, 0, 0.026, 0.38, 0.026, 0, 0, -Math.PI / 2);
+    });
+    mk(paddles, mat(C.log), wheel, 0, 0, 0, 1, 1, 1);
+    g.add(wheel);
+    // De houten goot die het water boven op het rad brengt
+    beams(
+      g,
+      'molengoot',
+      [
+        [
+          [0.36, 0.79, -0.98],
+          [0.36, 0.76, -0.4],
+        ],
+        [
+          [0.28, 0.0, -0.92],
+          [0.28, 0.8, -0.92],
+        ],
+        [
+          [0.46, 0.0, -0.92],
+          [0.46, 0.8, -0.92],
+        ],
+      ],
+      0.045,
+      C.woodd,
+    );
+    planks(g, 0.42, 0.06, 0.56, 0.6, 1, 0); // een bruggetje
+    // Onder een afdak staan de kruitvaten droog
+    for (const x of [-0.86, -0.02]) bx(g, 0.045, 0.42, 0.045, C.timber, x, 0, 0.6);
+    const shed = bx(g, 0.98, 0.03, 0.6, C.shingle, -0.44, 0.47, 0.36);
+    shed.rotation.x = 0.24;
+    for (const [x, z] of [
+      [-0.74, 0.32],
+      [-0.52, 0.34],
+      [-0.3, 0.32],
+      [-0.63, 0.5],
+      [-0.41, 0.5],
+    ])
+      barrel(g, x, 0, z, 0.21);
+    heap(g, 0.84, 0.3, 0.13, 0.12, C.coal);
+    heap(g, 0.84, 0.66, 0.11, 0.09, '#a8975a');
+    sack(g, 0.04, 0, 0.72, 0.14);
   },
   blastfurnace(g) {
-    bx(g, 1.92, 0.08, 1.92, '#7d7568');
-    cy(g, 0.5, 1.7, C.brick, -0.25, 0, -0.25, 10, 0.32);
-    cy(g, 0.36, 0.15, C.dmetal, -0.25, 1.7, -0.25, 10);
-    bx(g, 0.7, 0.6, 0.6, C.brick, 0.45, 0, 0.4);
-    gr(g, 0.8, 0.3, 0.72, C.slate, 0.45, 0.6, 0.4);
-    bx(g, 0.3, 0.2, 0.04, GLOWM, -0.25, 0.12, 0.24);
-    bx(g, 0.08, 0.08, 0.9, C.metal, 0.1, 1.2, 0.05, 0.7);
-    cy(g, 0.1, 1.3, C.dmetal, 0.6, 0, -0.55, 8);
-    cy(g, 0.13, 0.04, '#2e3236', 0.6, 1.3, -0.55, 8);
-    // Rook uit de hoogoven zelf en uit de dunne schoorsteen ernaast
-    stack(g, -0.25, 1.85, -0.25, 'coal');
-    stack(g, 0.6, 1.34, -0.55, 'coal');
-    sp(g, 0.2, '#6e4a3a', -0.75, 0.04, 0.7, 0, 0.5); // ijzererts
-    sp(g, 0.16, '#2e2e30', -0.4, 0.04, 0.8, 0, 0.5); // kolen
-    bx(g, 0.3, 0.12, 0.2, C.dmetal, 0.75, 0, 0.85);
-    for (const y of [0.5, 1.0]) cy(g, 0.36, 0.05, C.dmetal, -0.25, y, -0.25, 10);
+    // Een hoogoven van baksteen met ijzeren banden, drie luchtverhitters, een gietloods en een schuine lift voor erts
+    const X = -0.36,
+      Z = -0.36;
+    cy(g, 0.42, 0.26, C.stoned, X, 0, Z, 16);
+    cy(g, 0.34, 0.5, C.brick, X, 0.26, Z, 16, 0.39);
+    cy(g, 0.39, 0.92, C.brick, X, 0.76, Z, 16, 0.25);
+    for (const [y, r] of [
+      [0.42, 0.36],
+      [0.74, 0.396],
+      [1.02, 0.354],
+      [1.3, 0.312],
+    ])
+      cy(g, r, 0.03, C.dmetal, X, y, Z, 16);
+    // Het bordes bovenop, met de vulmond
+    cy(g, 0.36, 0.03, C.dmetal, X, 1.66, Z, 12);
+    const rim = Array.from({ length: 13 }, (_, k): [number, number] => [
+      X + Math.sin((k / 12) * TAU) * 0.345,
+      Z + Math.cos((k / 12) * TAU) * 0.345,
+    ]);
+    railing(g, 'hoogoven', rim, 1.69, 0.11, C.dmetal);
+    cy(g, 0.2, 0.26, C.dmetal, X, 1.69, Z, 12, 0.13);
+    stack(g, X, 1.96, Z, 'coal');
+    // Luchtverhitters: hoge ijzeren cilinders, met buizen naar de oven
+    for (const [x, z] of [
+      [0.3, -0.72],
+      [0.6, -0.6],
+      [0.82, -0.36],
+    ])
+      tank(g, x, 0, z, 0.125, 1.08, '#75706a');
+    pipe(
+      g,
+      'ovengas',
+      [
+        [X + 0.12, 1.8, Z - 0.1],
+        [0.12, 1.62, -0.62],
+        [0.12, 0.9, -0.72],
+        [0.3, 0.9, -0.72],
+      ],
+      0.045,
+      '#6a6660',
+    );
+    pipe(
+      g,
+      'ovenwind',
+      [
+        [0.82, 0.3, -0.36],
+        [0.3, 0.3, -0.3],
+        [X + 0.34, 0.36, Z],
+      ],
+      0.04,
+      '#6a6660',
+    );
+    // De schuine lift
+    beams(
+      g,
+      'ertslift',
+      [
+        ...[-0.07, 0.07].map((e): [Spot, Spot] => [
+          [-0.84 + e, 0.05, 0.74],
+          [-0.5 + e, 1.74, -0.2],
+        ]),
+        ...[0.12, 0.3, 0.48, 0.66, 0.84].map((t): [Spot, Spot] => [
+          [-0.91 + 0.34 * t, 0.05 + 1.69 * t, 0.74 - 0.94 * t],
+          [-0.77 + 0.34 * t, 0.05 + 1.69 * t, 0.74 - 0.94 * t],
+        ]),
+        [
+          [-0.78, 0.86, 0.29],
+          [-0.8, 0, 0.12],
+        ],
+        [
+          [-0.64, 0.86, 0.29],
+          [-0.6, 0, 0.12],
+        ],
+      ],
+      0.028,
+      C.dmetal,
+    );
+    const skip = bx(g, 0.13, 0.1, 0.12, C.dmetal, -0.72, 0.68, 0.42);
+    skip.rotation.x = -1.05;
+    // De gietloods: hier loopt het gloeiende ijzer in de mallen
+    bx(g, 0.84, 0.42, 0.6, C.brick, 0.46, 0, 0.26);
+    gr(g, 0.96, 0.24, 0.74, C.corrugated, 0.46, 0.42, 0.26);
+    bx(g, 0.3, 0.3, 0.02, C.dark, 0.36, 0, 0.555);
+    windowAt(g, 0.7, 0.16, 0.561, 0.13, 0.16);
+    windowGrid(g, { x: 0.881, z: 0.26, ry: Math.PI / 2 }, [-0.15, 0.15], [0.16], 0.12, 0.16);
+    bx(g, 0.18, 0.2, 0.05, C.dark, X + 0.06, 0.02, 0.05);
+    bx(g, 0.07, 0.07, 0.03, GLOWM, X + 0.06, 0.03, 0.07);
+    bx(g, 0.09, 0.018, 0.62, C.coal, X + 0.06, 0, 0.36);
+    bx(g, 0.022, 0.022, 0.3, GLOWM, X + 0.06, 0, 0.22);
+    // De mallen waarin het ijzer afkoelt
+    for (const z of [0.4, 0.48, 0.56, 0.64]) bx(g, 0.26, 0.024, 0.036, '#5e4a42', X + 0.06, 0, z);
+    heap(g, -0.74, 0.86, 0.14, 0.13, '#7c5340');
+    heap(g, -0.2, 0.84, 0.14, 0.11, C.coal);
+    ingots(g, 0.2, 0.78, C.metal, 0.2);
+    ingots(g, 0.56, 0.82, C.metal, -0.15);
   },
   powerplant(g) {
-    bx(g, 1.3, 0.85, 1, C.brick, -0.2, 0, 0.2);
-    gr(g, 1.4, 0.35, 1.1, C.slate, -0.2, 0.85, 0.2);
-    wins(g, 1.3, 1, 0.45, 0.24, 4, -0.2, 0.2, 0.12);
-    for (const [x, z] of [
-      [0.5, -0.55],
-      [0.75, -0.2],
-    ]) {
-      cy(g, 0.13, 2.1, C.brick, x, 0, z, 10, 0.11);
-      bx(g, 0.24, 0.06, 0.24, '#f1ece0', x, 1.7, z);
-      stack(g, x, 2.1, z, 'coal');
+    // Een kolencentrale: een turbinehal met hoge boogramen, twee schoorstenen en een lopende band voor de kolen
+    bx(g, 1.24, 0.84, 0.92, C.brick, -0.3, 0, 0.1);
+    bx(g, 1.28, 0.05, 0.96, C.ashlar, -0.3, 0.84, 0.1);
+    gr(g, 1.32, 0.28, 1.02, C.corrugated, -0.3, 0.88, 0.1);
+    bx(g, 0.8, 0.09, 0.16, C.dmetal, -0.3, 1.12, 0.1); // luchtkap op de nok
+    for (const x of [-0.89, -0.59, -0.3, -0.01, 0.29]) bx(g, 0.06, 0.84, 0.03, C.ashlar, x, 0, 0.565);
+    windowGrid(g, { x: -0.3, z: 0.561 }, [-0.44, 0.15, 0.44], [0.24], 0.17, 0.46, false, '#cfc8b8');
+    windowGrid(
+      g,
+      { x: 0.321, z: 0.1, ry: Math.PI / 2 },
+      [-0.27, 0, 0.27],
+      [0.24],
+      0.15,
+      0.46,
+      false,
+      '#cfc8b8',
+    );
+    windowAt(g, -0.445, 0.56, 0.561, 0.17, 0.14, 0, false, '#cfc8b8');
+    bx(g, 0.2, 0.36, 0.02, '#46525a', -0.445, 0, 0.565);
+    // Het ketelhuis met de schoorstenen erachter
+    bx(g, 0.62, 0.6, 0.56, C.brick, 0.6, 0, -0.42);
+    bx(g, 0.66, 0.04, 0.6, C.ashlar, 0.6, 0.6, -0.42);
+    smokestack(g, 0.42, -0.5, 2.1, 0.13, C.brick, 'coal');
+    smokestack(g, 0.78, -0.5, 2.1, 0.13, C.brick, 'coal');
+    windowGrid(g, { x: 0.911, z: -0.42, ry: Math.PI / 2 }, [-0.13, 0.13], [0.2], 0.13, 0.24);
+    // De lopende band van de kolenberg naar het ketelhuis
+    beams(
+      g,
+      'kolenband',
+      [
+        [
+          [0.7, 0.1, 0.72],
+          [0.7, 0.72, -0.2],
+        ],
+        [
+          [0.62, 0, 0.24],
+          [0.68, 0.42, 0.24],
+        ],
+        [
+          [0.78, 0, 0.24],
+          [0.72, 0.42, 0.24],
+        ],
+      ],
+      0.05,
+      C.dmetal,
+    );
+    const belt = bx(g, 0.13, 0.03, 1.1, C.corrugated, 0.7, 0.42, 0.26);
+    belt.rotation.x = 0.594;
+    heap(g, 0.66, 0.78, 0.19, 0.17, C.coal, 12);
+    // Transformatoren met witte isolatoren
+    for (const x of [-0.78, -0.5]) {
+      bx(g, 0.18, 0.2, 0.13, '#5f6c66', x, 0.03, 0.8);
+      bx(g, 0.22, 0.03, 0.18, C.concrete, x, 0, 0.8);
+      for (const e of [-0.05, 0, 0.05]) cy(g, 0.012, 0.07, '#ddd8cc', x + e, 0.23, 0.8, 6);
+      if (detail)
+        for (let k = 0; k < 5; k++) bx(g, 0.012, 0.15, 0.17, '#55615c', x - 0.07 + k * 0.035, 0.05, 0.8);
     }
-    cy(g, 0.3, 0.4, C.metal, -0.6, 0, -0.6, 10);
-    bx(g, 1.42, 0.05, 1.12, '#d8cfbe', -0.2, 0.85, 0.2);
-    bx(g, 0.3, 0.4, 0.03, '#3d4247', -0.2, 0, 0.715);
-    sp(g, 0.25, '#2e2e30', 0.6, 0.02, 0.65, 0, 0.5); // kolen
+    tank(g, -0.72, 0, -0.68, 0.16, 0.5, '#7b776f');
   },
   workshop(g) {
-    bx(g, 1.7, 0.75, 1.2, C.brick, 0, 0, 0);
-    for (let k = 0; k < 3; k++) gr(g, 0.5, 0.3, 1.25, C.metal, -0.55 + k * 0.55, 0.75, 0, 0);
-    bx(g, 0.6, 0.5, 0.03, '#3d4247', 0, 0, 0.61);
-    wins(g, 1.7, 1.2, 0.4, 0.2, 4, 0, 0, 0.11);
-    for (let k = 0; k < 4; k++) bx(g, 0.6, 0.02, 0.01, '#5a6066', 0, 0.1 + k * 0.11, 0.625);
-    bx(g, 1.72, 0.05, 1.22, '#7d6a5a', 0, 0.75, 0);
-    for (const [x, z] of [
-      [-0.7, 0.75],
-      [-0.5, 0.8],
-    ])
-      bx(g, 0.18, 0.18, 0.18, C.wood, x, 0, z);
-    cy(g, 0.08, 0.2, '#3d6a3a', 0.6, 0, 0.8, 8); // olievat
-    flagpole(g, 0.75, 0.75, 0.5, 0.6);
+    // Een fabriekshal met zaagtanddak: hier staan kanonnen en later tanks in aanbouw
+    bx(g, 1.6, 0.58, 1.06, C.brick, -0.12, 0, -0.34);
+    bx(g, 1.64, 0.045, 1.1, C.ashlar, -0.12, 0.57, -0.34);
+    sawtooth(g, -0.12, 0.61, -0.34, 1.6, 1.06, 0.27, 4, C.corrugated);
+    for (const x of [-0.9, -0.5, -0.1, 0.3, 0.66]) bx(g, 0.05, 0.56, 0.03, C.ashlar, x, 0, 0.198);
+    bx(g, 0.34, 0.44, 0.02, C.dark, -0.3, 0, 0.192);
+    bx(g, 0.19, 0.44, 0.03, '#4f5d58', -0.09, 0, 0.21); // schuifdeur, half open
+    bx(g, 0.44, 0.03, 0.035, C.dmetal, -0.2, 0.45, 0.21);
+    windowGrid(g, { x: 0, z: 0.191 }, [-0.7, 0.1, 0.48], [0.18], 0.2, 0.24, false, '#b9b4a8');
+    windowGrid(
+      g,
+      { x: 0.681, z: -0.34, ry: Math.PI / 2 },
+      [-0.34, 0, 0.34],
+      [0.18],
+      0.2,
+      0.24,
+      false,
+      '#b9b4a8',
+    );
+    smokestack(g, 0.82, -0.72, 1.35, 0.085, C.brick, 'coal');
+    // Een rijdende kraan op de werkplaats
+    beams(
+      g,
+      'portaalkraan',
+      [
+        ...[0.34, 0.9].flatMap((z): [Spot, Spot][] => [
+          [
+            [0.12, 0, z],
+            [0.18, 0.62, z],
+          ],
+          [
+            [0.26, 0, z],
+            [0.2, 0.62, z],
+          ],
+        ]),
+        [
+          [0.19, 0.63, 0.28],
+          [0.19, 0.63, 0.96],
+        ],
+        [
+          [0.19, 0.62, 0.62],
+          [0.19, 0.4, 0.62],
+        ],
+      ],
+      0.036,
+      '#a88a3c',
+    );
+    fieldCannon(g, 0, 0.62, -0.32, 0.62);
+    for (const z of [0.42, 0.6]) spokedWheel(g, 0.44, 0.12, z, 0.12, C.woodd);
+    crate(g, 0.72, 0, 0.42, 0.2, 0.1);
+    crate(g, 0.74, 0, 0.7, 0.18, 0.35);
+    drum(g, 0.5, 0, 0.84, '#5d6b52', 0.2);
+    drum(g, 0.64, 0, 0.88, '#5d6b52', 0.2);
+    ingots(g, -0.78, 0.52, C.metal, 0.1);
+    flagpole(g, -0.86, 0, 0.8, 1.2);
   },
   oilpump(g) {
     bx(g, 0.82, 0.08, 0.82, C.concrete);

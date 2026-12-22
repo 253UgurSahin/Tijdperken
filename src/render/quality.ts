@@ -10,6 +10,7 @@ import { setMaterialsOn, stepMaterials } from './matload';
 import { setScatterDensity } from './scatter';
 import { setFineDetail } from './terrainlook';
 import { setNodeDetail } from './nodes';
+import { setBuildingDetail } from './sync';
 import { precompileNightShaders } from './lighting';
 import { G } from '../game/state';
 import { darkness } from '../game/time';
@@ -34,6 +35,8 @@ interface QualityLevel extends PostSettings {
   materials: boolean;
   /** Tot welke afstand van de camera (in tegels) bomen hun rijke vorm krijgen (0 = nooit), zie nodes.ts. */
   lushTrees: number;
+  /** Tot welke afstand van de camera (in tegels) gebouwen hun fijne model krijgen, zie sync.ts. */
+  fineBuildings: number;
   /** Hoeveel lampen 's nachts echt licht geven (de lichtvlekken op de grond zijn er altijd). */
   lamps: number;
   /** Hooguit zo veel karren en dragers tegelijk op de weg (zie game/carts.ts). */
@@ -54,6 +57,7 @@ export const LEVELS: Record<string, QualityLevel> = {
     fine: false, // eenvoudiger grond, water, bomen en bergen
     materials: false, // niets extra te laden
     lushTrees: 0,
+    fineBuildings: 10.5, // alleen als je flink inzoomt (zoom 2,6)
     lamps: 0, // een nacht kost dan net zoveel als een dag
     carts: CART_CAP.low,
   },
@@ -71,6 +75,7 @@ export const LEVELS: Record<string, QualityLevel> = {
     fine: true,
     materials: true,
     lushTrees: 16, // pas als je inzoomt (zoom 1,7 en dichter): dan staan er weinig bomen in beeld
+    fineBuildings: 19, // als je iets inzoomt (zoom 1,4)
     lamps: 3,
     carts: CART_CAP.mid,
   },
@@ -94,6 +99,7 @@ export const LEVELS: Record<string, QualityLevel> = {
     // Zodra je een klein beetje inzoomt (zoom 1,1 en dichter). In het gewone overzicht staan er zoveel bomen in
     // beeld dat de rijke vorm bijna twee keer zoveel tekenwerk kost, terwijl je het verschil daar amper ziet.
     lushTrees: 25,
+    fineBuildings: 40,
     lamps: 6,
     carts: CART_CAP.high,
   },
@@ -156,6 +162,7 @@ function customLevel(): QualityLevel {
     fine: (g.scale || 1) >= 0.8,
     materials: (g.scale || 1) >= 0.8,
     lushTrees: (g.scale || 1) >= 0.8 ? (g.shadows ? 25 : 16) : 0,
+    fineBuildings: g.shadows ? 40 : 19,
     lamps: g.shadows ? 6 : 3,
     carts: CART_CAP.mid,
   };
@@ -190,6 +197,7 @@ function apply(name: string, later?: boolean) {
   setMaterialsOn(L.materials, R3);
   setScatterDensity(L.scatter);
   setFineDetail(L.fine, !!L.richGround);
+  setBuildingDetail(L.fineBuildings);
   setNodeDetail(L.fine, L.lushTrees, L.materials && R3.capabilities.isWebGL2);
   // Lampen die uit staan doen niet mee in de shaders: op Laag kost een nacht zo net zoveel als een dag
   PL.forEach((p, i) => (p.visible = i < L.lamps));
