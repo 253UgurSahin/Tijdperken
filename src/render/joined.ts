@@ -54,6 +54,11 @@ export class Joined {
     return this;
   }
 
+  /** Hoeveel hoekpunten er tot nu toe in zitten. */
+  get points(): number {
+    return this.shades.length;
+  }
+
   shape(): T3.BufferGeometry {
     const g = new T3.BufferGeometry();
     g.userData.small = true; // (veel kleine stukjes: zie surfaceOfPart in kit.ts)
