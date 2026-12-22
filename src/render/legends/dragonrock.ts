@@ -21,5 +21,6 @@ export const dragonRock: ModelFn = (g, _age, b) => {
     rock(part, 27, [-3.0, 0.02, -0.95], [0.46, 0.34, 0.4], STONE[2]);
     rock(part, 28, [3.55, 0.02, -0.15], [0.28, 0.18, 0.25], STONE[0]);
   });
+  // (tijdens het bouwen staat er alleen een rots: de draak komt pas als alles af is)
   dweller(g, 'dragon', !!b && b.kind === 'b', 1.95, 1.3);
 };

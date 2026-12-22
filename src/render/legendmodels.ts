@@ -1,13 +1,13 @@
 // De 3D-modellen van de legendarische monumenten: zes bijzondere bouwwerken met bewegende en gloeiende delen.
 import * as T3 from 'three';
 import { TAU } from '../config';
-import { C, CYANM, GB, M_, bx, cn, cy, gCyl, gDod, gOct, gTorus, mat, mergeStatic, mk, sp } from './kit';
+import { C, CYANM, GB, M_, bx, cn, cy, gCyl, gDod, gOct, gTorus, mergeStatic, mk, sp } from './kit';
 import { dragonRock } from './legends/dragonrock';
+import { ghostPool } from './legends/ghostpool';
+import { treeGround } from './legends/treeground';
 import {
-  GHOST,
   GOLD,
   RUBY,
-  SPIRIT,
   STAR,
   STARCORE,
   STEEL,
@@ -17,7 +17,7 @@ import {
   lightShaft,
 } from './legends/shared';
 import type { ModelFn } from './modeltypes';
-import { beam, wobble } from './wondermodels';
+import { wobble } from './wondermodels';
 
 /*
  * Net als bij de wonderen staat elk model in het midden van zijn plek (één tegel = 1) en kijkt de camera vanaf
@@ -33,9 +33,7 @@ import { beam, wobble } from './wondermodels';
 // ---- Hulpjes ----
 
 const SUNBEAM = lightMaterial('#fff0b8', '#ffc94d', 0.2),
-  GHOSTBEAM = lightMaterial('#c9fff5', '#3fe0c8', 0.16),
-  STARBEAM = lightMaterial('#e6dcff', '#8a6bff', 0.22),
-  MIST = lightMaterial('#e6fbf6', '#3fe0c8', 0.22);
+  STARBEAM = lightMaterial('#e6dcff', '#8a6bff', 0.22);
 
 /** Een kei: een hoekige steen op (x, y, z), met zijn eigen maat en draaiing. */
 function boulder(
@@ -116,91 +114,8 @@ function gear(
 
 /** Per legendarisch monument een functie die zijn model bouwt in groep g. */
 export const LEGEND_MODELS: Record<string, ModelFn> = {
-  worldtree(g) {
-    // Wereldboom: een oeroude reuzenboom op een bemoste heuvel, met lantaarns, runenstenen en dwaallichtjes
-    const BARK = '#6b4a2e',
-      BARKD = '#523722',
-      LEAF = ['#3f7d3c', '#4c9145', '#5da551', '#6fb85c'];
-    mk(gCyl(0.82, 1, 14), M_('#6b8a45'), g, 0, 0, 0, 0.96, 0.12, 0.96);
-    mk(gCyl(0.7, 1, 12), M_('#7c9a4e'), g, 0, 0.12, 0, 0.6, 0.06, 0.6);
-    // Wortels die over de heuvel kruipen
-    for (let k = 0; k < 7; k++) {
-      const a = (k / 7) * TAU + 0.3,
-        len = 0.62 + wobble(k) * 0.25,
-        x = Math.cos(a),
-        z = Math.sin(a);
-      beam(g, x * 0.14, 0.44, z * 0.14, x * len, 0.09, z * len, 0.13, k % 2 ? BARK : BARKD);
-      const x2 = Math.cos(a + 0.25) * (len + 0.2),
-        z2 = Math.sin(a + 0.25) * (len + 0.2);
-      beam(g, x * len, 0.1, z * len, x2, 0.03, z2, 0.07, BARKD);
-    }
-    // De stam: drie stukken, naar boven steeds smaller
-    cy(g, 0.3, 0.62, BARK, 0, 0.12, 0, 9, 0.23);
-    cy(g, 0.23, 0.55, BARKD, 0.02, 0.72, -0.01, 9, 0.19);
-    cy(g, 0.19, 0.5, BARK, 0.03, 1.25, 0, 8, 0.15);
-    // Een holte in de stam waar gouden licht uit schijnt (naar de camera toe)
-    bx(g, 0.2, 0.34, 0.04, '#2e1f14', 0.185, 0.24, 0.185, Math.PI / 4);
-    bx(g, 0.13, 0.26, 0.05, SUNGLOW, 0.2, 0.27, 0.2, Math.PI / 4);
-    // Takken met elk een wolk van blad
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * TAU + 0.5,
-        r = 0.6 + wobble(k + 20) * 0.2,
-        y = 1.95 + wobble(k + 30) * 0.3,
-        x = Math.cos(a) * r,
-        z = Math.sin(a) * r;
-      beam(g, 0.03, 1.5, 0, x, y, z, 0.1, k % 2 ? BARK : BARKD);
-      sp(g, 0.46 + wobble(k + 40) * 0.12, LEAF[k % 4], x, y + 0.12, z, 1, 0.8);
-      sp(
-        g,
-        0.3,
-        LEAF[(k + 2) % 4],
-        Math.cos(a + 0.5) * (r + 0.26),
-        y - 0.14,
-        Math.sin(a + 0.5) * (r + 0.26),
-        1,
-        0.75,
-      );
-    }
-    sp(g, 0.7, LEAF[1], 0, 2.4, 0, 1, 0.8);
-    sp(g, 0.5, LEAF[2], 0.1, 2.88, -0.05, 1, 0.8);
-    sp(g, 0.32, LEAF[3], 0, 3.24, 0.05, 1, 0.8);
-    // Lantaarns aan de takken
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * TAU + 1.1,
-        x = Math.cos(a) * 0.74,
-        z = Math.sin(a) * 0.74,
-        y = 1.42 - wobble(k + 50) * 0.25;
-      cy(g, 0.008, 0.32, '#3a2e22', x, y, z, 3);
-      sp(g, 0.055, SUNGLOW, x, y - 0.03, z, 1);
-    }
-    // Een kring van runenstenen, elk met een gloeiend teken aan de buitenkant
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * TAU + 0.2,
-        x = Math.cos(a) * 0.86,
-        z = Math.sin(a) * 0.86;
-      boulder(g, x, 0.2, z, 0.09, 0.2, 0.07, -a, k % 2 ? '#8e8a83' : '#9d978b');
-      bx(g, 0.03, 0.13, 0.02, SPIRIT, x * 1.085, 0.15, z * 1.085, -a + Math.PI / 2);
-    }
-    // Dwaallichtjes die om de boom zweven
-    const spirits = new T3.Group();
-    spirits.position.y = 1.2;
-    spirits.userData.spin = 0.22;
-    spirits.userData.float = 0.12;
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * TAU,
-        r = 0.78 + wobble(k + 60) * 0.42;
-      sp(
-        spirits,
-        0.035 + wobble(k + 70) * 0.03,
-        SPIRIT,
-        Math.cos(a) * r,
-        wobble(k + 80) * 1.7 - 0.5,
-        Math.sin(a) * r,
-        1,
-      );
-    }
-    g.add(mergeStatic(spirits));
-  },
+  // Wereldboom: een oeroude reuzenboom met lantaarns, runenstenen en dwaallichtjes
+  worldtree: treeGround,
 
   swordstone(g) {
     // Zwaard in de steen: een glanzend zwaard in een rotsblok, in een bundel gouden licht
@@ -245,70 +160,8 @@ export const LEGEND_MODELS: Record<string, ModelFn> = {
   // Drakenrots: een levende draak op een rots vol goud
   dragon: dragonRock,
 
-  dutchman(g) {
-    // Vliegende Hollander: een spookschip dat boven een mistige poel zweeft, met zeegroene lichten
-    const HULL = '#2f3a3b',
-      DECK = '#4a5856',
-      SAIL = mat('#b7d6cf', { e: '#3fe0c8', ei: 0.25 });
-    // De poel, met keien en riet langs de rand en slierten mist erboven
-    cy(g, 0.96, 0.03, '#24424c', 0, 0, 0, 18);
-    cy(g, 0.6, 0.035, '#2f5a66', 0.08, 0, 0.05, 14);
-    for (let k = 0; k < 11; k++) {
-      const a = (k / 11) * TAU,
-        s = 0.07 + wobble(k) * 0.07;
-      boulder(g, Math.cos(a) * 0.93, 0.03, Math.sin(a) * 0.93, s, s * 0.7, s, wobble(k + 3) * 6, '#6f7572');
-      if (k % 3 === 0)
-        cy(g, 0.012, 0.3, '#6f8546', Math.cos(a + 0.2) * 0.86, 0.02, Math.sin(a + 0.2) * 0.86, 3);
-    }
-    for (let k = 0; k < 3; k++) {
-      const a = (k / 3) * TAU + 0.6,
-        puff = sp(g, 0.26 + wobble(k + 20) * 0.1, MIST, Math.cos(a) * 0.5, 0.1, Math.sin(a) * 0.5, 1, 0.22);
-      puff.castShadow = puff.receiveShadow = false;
-    }
-    lightShaft(g, 0, 0.04, 0, 0.5, 0.2, 0.75, GHOSTBEAM);
-    // Het schip zweeft en deint zachtjes; het is in zijn geheel een kwartslag naar de camera gedraaid
-    const ship = new T3.Group();
-    ship.position.set(0, 0.86, 0);
-    ship.rotation.y = -Math.PI / 4 + 0.5;
-    ship.userData.float = 0.07;
-    ship.userData.floatSpeed = 0.9;
-    // Romp: drie lagen die naar onderen smaller worden, een spitse boeg en een hoog achterkasteel
-    bx(ship, 1.2, 0.1, 0.22, HULL, 0, -0.1, 0);
-    bx(ship, 1.34, 0.14, 0.34, HULL, 0.02, 0, 0);
-    bx(ship, 1.38, 0.03, 0.37, '#56675f', 0.02, 0.14, 0);
-    bx(ship, 0.26, 0.17, 0.26, HULL, 0.72, 0, 0, Math.PI / 4);
-    bx(ship, 0.34, 0.2, 0.38, HULL, -0.52, 0.14, 0);
-    bx(ship, 0.36, 0.03, 0.4, '#56675f', -0.52, 0.34, 0);
-    bx(ship, 1.22, 0.02, 0.3, DECK, 0.02, 0.15, 0);
-    beam(ship, 0.78, 0.14, 0, 1.2, 0.36, 0, 0.022, HULL);
-    // Verlichte patrijspoorten en hekramen, en drie lantaarns
-    for (let i = 0; i < 6; i++)
-      for (const side of [-1, 1]) bx(ship, 0.05, 0.045, 0.012, GHOST, -0.35 + i * 0.19, 0.045, side * 0.171);
-    for (const z of [-0.1, 0, 0.1]) bx(ship, 0.012, 0.07, 0.06, GHOST, -0.692, 0.2, z);
-    for (const [x, y] of [
-      [-0.66, 0.45],
-      [1.2, 0.33],
-      [0.1, 0.24],
-    ])
-      sp(ship, 0.04, GHOST, x, y, 0, 1);
-    // Drie masten met gescheurde zeilen die vaag oplichten, en een wimpel bovenaan
-    for (const [x, h] of [
-      [-0.3, 0.92],
-      [0.12, 1.08],
-      [0.5, 0.86],
-    ]) {
-      cy(ship, 0.018, h, '#1f2726', x, 0.15, 0, 5);
-      bx(ship, 0.02, 0.02, 0.44, '#1f2726', x, 0.15 + h * 0.36, 0);
-      bx(ship, 0.02, 0.02, 0.34, '#1f2726', x, 0.15 + h * 0.74, 0);
-      bx(ship, 0.022, h * 0.3, 0.38, SAIL, x + 0.03, 0.15 + h * 0.07, 0);
-      bx(ship, 0.022, h * 0.24, 0.16, SAIL, x + 0.03, 0.15 + h * 0.45, -0.1);
-      bx(ship, 0.022, h * 0.17, 0.12, SAIL, x + 0.03, 0.15 + h * 0.52, 0.12);
-      bx(ship, 0.1, 0.045, 0.01, GHOST, x - 0.05, 0.15 + h - 0.06, 0);
-    }
-    // De ankerketting hangt tot in de poel
-    for (let i = 0; i < 6; i++) bx(ship, 0.02, 0.07, 0.02, GHOST, 0.6, -0.16 - i * 0.11, 0.12);
-    g.add(mergeStatic(ship));
-  },
+  // Vliegende Hollander: een spookschip dat boven een mistige poel zweeft
+  dutchman: ghostPool,
 
   clockwork(g) {
     // Groot Uurwerk: een open klokkentoren waarin je de tandwielen ziet draaien, met een slinger en twee wijzerplaten

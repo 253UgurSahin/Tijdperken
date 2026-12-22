@@ -32,6 +32,13 @@ export const KIND = {
   /** Een hoop munten, en een geslepen edelsteen. */
   coins: 22,
   gem: 23,
+  /** Een spookschip: oude planken, en doek vol gaten (zie `worn`). */
+  spook: 24,
+  shroud: 25,
+  /** Een oude boom: schors van de stam, schors van een wortel, en een kruin van ver. */
+  bark: 26,
+  root: 27,
+  leaves: 28,
 } as const;
 /** Welke kleur van het figuur zelf dit deel krijgt (de rest heeft een vaste kleur). */
 export const TINT = { none: 0, clothA: 1, clothB: 2, hair: 3, skin: 4, team: 5 } as const;
@@ -140,7 +147,7 @@ export class ShapeBuilder {
     return Math.max(3, Math.round(near * (this.lod === 1 ? 0.6 : 0.4)));
   }
 
-  private vertex(p: V3, colour: RGB, shade: number, w: Weights, look: TubeLook): number {
+  private vertex(p: V3, colour: RGB, shade: number, w: Weights, look: TubeLook, worn = 0): number {
     this.pos.push(p[0], p[1], p[2]);
     this.col.push(colour[0] * shade, colour[1] * shade, colour[2] * shade);
     this.bone.push(w[0], w[1], Math.round(w[2] * 255), look.part ?? 0);
@@ -149,7 +156,7 @@ export class ShapeBuilder {
       look.kind ?? KIND.cloth,
       look.tint ?? TINT.none,
       turret === undefined ? 0 : 1,
-      turret === undefined ? 0 : Math.round(turret * 20) + 128,
+      turret === undefined ? Math.round(worn * 255) : Math.round(turret * 20) + 128,
     );
     return this.pos.length / 3 - 1;
   }
@@ -217,7 +224,15 @@ export class ShapeBuilder {
    * Een schil door eigen punten: rijen van onder naar boven, elke rij loopt rond (hoek 0 = links, 90 = voor).
    * Voor dingen waarvan de rand niet recht loopt, zoals haar en mutsen.
    */
-  grid(points: V3[][], look: TubeLook & { angles?: number[]; closed?: boolean }): this {
+  grid(
+    points: V3[][],
+    look: TubeLook & {
+      angles?: number[];
+      closed?: boolean;
+      /** Hoe versleten het doek is op elk punt (0 = heel, 1 = aan flarden). */
+      worn?: (angle: number, row: number) => number;
+    },
+  ): this {
     if (look.upTo !== undefined && this.lod > look.upTo) return this;
     const base = rgb(look.colour ?? '#ffffff'),
       bone = look.bone ?? 0,
@@ -232,6 +247,7 @@ export class ShapeBuilder {
           typeof dye === 'number' ? dye : 1,
           look.weights ? look.weights(angle, i) : [bone, bone, 1],
           look,
+          look.worn?.(angle, i),
         );
       }),
     );
@@ -242,7 +258,18 @@ export class ShapeBuilder {
       for (let k = 0; k < seg; k++) {
         const k2 = (k + 1) % a.length;
         this.quad(a[k], b[k], b[k2], a[k2]);
-        if (look.twoSided) this.backQuad(a[k], b[k], b[k2], a[k2]);
+      }
+    }
+    if (!look.twoSided) return this;
+    // De achterkant: dezelfde vorm nog eens, met zijn eigen lichtrichting
+    const behind = rows.map(row => row.map(i => this.copy(i)));
+    for (let i = 0; i + 1 < behind.length; i++) {
+      const a = behind[i],
+        b = behind[i + 1],
+        seg = closed ? a.length : a.length - 1;
+      for (let k = 0; k < seg; k++) {
+        const k2 = (k + 1) % a.length;
+        this.quad(a[k], a[k2], b[k2], b[k]);
       }
     }
     return this;

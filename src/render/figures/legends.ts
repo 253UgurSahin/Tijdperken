@@ -1,22 +1,30 @@
 // De levende bewoners van legendarische bouwwerken: de draak op zijn rots. Alleen beeld, buiten de spelregels om.
+import type * as T3 from 'three';
 import { B } from '../../data/buildings';
 import { allBuildings } from '../../game/players';
 import { darkness } from '../../game/time';
 import { store } from '../../core/store';
 import { sel } from '../../core/sel';
 import type { Building } from '../../types';
+import { crownDetail, makeCrown, realLeaves } from '../legends/treecrown';
 import { LAYER, emit, puff } from '../particles';
+import { S3 } from '../scene';
 import { clip, pointOn } from './bake';
 import { DRAGON, DRAGON_TIME, MOUTH, NOSE } from './dragonrig';
 import { extraVillager } from './extra';
 import type { Look } from './dress';
 import type { Outline } from './draw';
+import { SAILING } from './shiprig';
 import { METRE, depthInView, drawRole, frame, newRole, play, type Role } from './stage';
 import { LEGEND_BEINGS } from './statue';
+import { LAMPS, TREE, TREE_TIME } from './treerig';
+import { CROWN } from './worldtree';
 import type { V3 } from './vec';
 
 interface Being {
   role: Role;
+  /** Het echte blad van de wereldboom. */
+  crown?: T3.InstancedMesh;
   /** Wanneer hij verscheen (voor het langzaam opdoemen), en of zijn gebouw er dit beeldje nog staat. */
   since: number;
   seen: number;
@@ -43,7 +51,7 @@ function newBeing(b: Building): Being {
     half = B[b.type].size / 2;
   role.x = b.x + half;
   role.z = b.y + half;
-  role.angle = Math.PI / 4; // (met zijn gezicht naar de camera)
+  role.angle = Math.PI / 4 + LEGEND_BEINGS[b.type].turn; // (de camera kijkt vanaf de hoek van een tegel)
   return { role, since: frame.time, seen: 0 };
 }
 
@@ -130,6 +138,86 @@ function liveDragon(r: Role, id: number): void {
   }
 }
 
+/** De wereldboom: echt blad als dat kan, anders de eenvoudige kruin; en vuurvliegjes die opstijgen. */
+function liveTree(being: Being, id: number, depth: number): void {
+  const r = being.role,
+    real = realLeaves() && r.shown > 0.99;
+  play(r, 'treeStand', frame.time / TREE_TIME + id * 0.31, 0);
+  for (const a of r.actors) a.parts = real ? 0 : 1 << (CROWN - 1);
+  if (real) {
+    if (!being.crown) {
+      being.crown = makeCrown();
+      being.crown.position.set(r.x, 0, r.z);
+      being.crown.rotation.y = r.angle;
+      S3.add(being.crown);
+    }
+    crownDetail(being.crown, depth < 16 ? 0 : 1);
+  }
+  if (being.crown) being.crown.visible = real;
+  if (Math.random() < frame.dt * 2.5) {
+    const a = Math.random() * Math.PI * 2,
+      far = 0.35 + 0.65 * Math.random();
+    const from: V3 = [r.x + Math.cos(a) * far, 0.1 + 0.9 * Math.random(), r.z + Math.sin(a) * far];
+    emit(LAYER.glow, ...from, 0.03, 0.09, -0.03, 3.5, 0.035, 0.01, 0xb6ffb0, 0.55 + 0.4 * darkness());
+  }
+  // Warm licht dat uit de holte valt, en 's avonds een gloed om de lantaarns
+  if (Math.random() < frame.dt * 5) {
+    inWorld(r, 0, [0, 1.5, 1.4], spot);
+    emit(LAYER.glow, spot[0], spot[1], spot[2], 0, 0, 0, 0.9, 0.3, 0.42, 0xffb84a, 0.05 + 0.09 * darkness());
+  }
+  if (Math.random() < frame.dt * 9 * darkness()) {
+    const k = Math.floor(Math.random() * LAMPS.length),
+      { at, rope } = LAMPS[k];
+    inWorld(r, TREE.lamps + k, [at[0], at[1] - rope, at[2]], spot);
+    emit(LAYER.glow, spot[0], spot[1], spot[2], 0, 0, 0, 1.1, 0.3, 0.36, 0xffb04a, 0.1);
+  }
+}
+
+/** Het spookschip: het deint boven zijn poel, met slierten mist die langzaam wegdrijven. */
+function liveShip(r: Role, id: number): void {
+  play(r, 'ghostSail', frame.time / SAILING + id * 0.31, 0);
+  const often = (perSecond: number) => Math.random() < frame.dt * perSecond;
+  if (often(7)) {
+    // Mist over het water, tot buiten de rand
+    const a = Math.random() * Math.PI * 2,
+      far = 0.95 * Math.sqrt(Math.random()),
+      drift = 0.03 + 0.05 * Math.random();
+    emit(
+      LAYER.soft,
+      r.x + Math.cos(a) * far,
+      0.06 + 0.1 * Math.random(),
+      r.z + Math.sin(a) * far,
+      Math.cos(a + 1) * drift,
+      0.012,
+      Math.sin(a + 1) * drift,
+      4 + 2.5 * Math.random(),
+      0.24,
+      0.62,
+      0xbfe4da,
+      0.045 + 0.085 * darkness(),
+    );
+  }
+  if (often(5)) {
+    // Flarden die van de kiel omlaag zakken
+    const far = (Math.random() - 0.5) * 1.7;
+    emit(
+      LAYER.soft,
+      r.x + Math.sin(r.angle) * far,
+      0.5 + 0.08 * Math.random(),
+      r.z + Math.cos(r.angle) * far,
+      0.02,
+      -0.12,
+      0.02,
+      2.6,
+      0.12,
+      0.4,
+      0x9fe8d8,
+      0.05 + 0.1 * darkness(),
+    );
+  }
+  if (often(4)) emit(LAYER.glow, r.x, 0.3, r.z, 0, 0, 0, 1.2, 1.2, 1.5, 0x2fd8be, 0.035 + 0.07 * darkness());
+}
+
 /** Staat dit gebouw geselecteerd, of wijst de muis ernaar? */
 function outlineOf(b: Building): Outline {
   if (sel.b === b.id) return 1;
@@ -145,20 +233,35 @@ export function showLegends(): void {
     being.seen = frame.n;
     show(being, b, 1);
   }
-  for (const [id, being] of beings) if (being.seen !== frame.n) beings.delete(id);
+  for (const [id, being] of beings)
+    if (being.seen !== frame.n) {
+      dropCrown(being);
+      beings.delete(id);
+    }
 }
 
 function show(being: Being, b: Building, shown: number): void {
   const r = being.role,
-    depth = depthInView(r.x, 0.9, r.z, 2.4);
+    depth = depthInView(r.x, 1.1, r.z, 2.6);
   r.onScreen = depth > 0;
+  if (being.crown && !depth) being.crown.visible = false;
   if (!depth) return;
-  liveDragon(r, b.id);
-  r.shown = shown * Math.min(1, (frame.time - being.since) / APPEAR);
+  // (alleen de draak komt aanvliegen: het schip en de boom stonden er tijdens het bouwen al)
+  r.shown = b.type === 'dragon' ? shown * Math.min(1, (frame.time - being.since) / APPEAR) : shown;
+  if (b.type === 'dragon') liveDragon(r, b.id);
+  else if (b.type === 'dutchman') liveShip(r, b.id);
+  else liveTree(being, b.id, depth);
   drawRole(r, depth, outlineOf(b), TALL);
+}
+
+function dropCrown(being: Being): void {
+  if (!being.crown) return;
+  S3.remove(being.crown);
+  being.crown.dispose(); // (de vorm en het materiaal zijn gedeeld: die blijven)
 }
 
 /** Nieuw spel: iedereen weg. */
 export function forgetLegends(): void {
+  for (const being of beings.values()) dropCrown(being);
   beings.clear();
 }
