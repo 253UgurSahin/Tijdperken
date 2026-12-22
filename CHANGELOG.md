@@ -19,6 +19,9 @@ mensen en dieren. Alleen spelen blijft zoals het was, zonder server en zonder in
   jullie kunnen een andere dag verder.
 - **Verslagen?** Dan kijk je mee met de anderen, of je verlaat het spel.
 - **Eigen server:** één opdracht met Docker en hij draait (zie de README). De server rekent, je eigen computer tekent.
+- **Tegen een stootje kunnen:** loopt een spel vast, dan start de server het zelf weer op vanaf het laatst bewaarde
+  moment. Wie rare berichten stuurt, krijgt de server niet meer stuk: dat is geprobeerd met honderdduizenden willekeurige
+  opdrachten. Eén daarvan liet een wereld eeuwig rekenen, een andere hield de deur dicht voor nieuwe spelers.
 
 **Beeld**
 
@@ -67,6 +70,7 @@ mensen en dieren. Alleen spelen blijft zoals het was, zonder server en zonder in
 
 - Rustigere onderbalk met vaste knoppen, panelen zo groot als nodig, en portretten van de echte figuren.
 - Nieuwe uitleg met korte kaartjes per onderwerp en één blad met alle toetsen.
+- Ctrl+A kiest je hele leger, net als Q. Slepen of dubbelklikken maakt geen tekst meer blauw.
 
 **Sneller**
 
@@ -75,9 +79,10 @@ mensen en dieren. Alleen spelen blijft zoals het was, zonder server en zonder in
 - Alle mensen, soldaten en vijanden samen kosten nog maar een paar tekenopdrachten.
 - Laag, Middel en Hoog bestaan nog. Op Automatisch kiest het spel zelf wat je computer aankan.
 
-Gecontroleerd met ongeveer 700 automatische testen, in de browser, met een opgeslagen spel uit versie 1.2.0, en op een
-echte Docker-server: met drie browsers tegelijk spelen, https, opnieuw starten en daarna verder spelen. Niet gemeten: de
-snelheid op een echte videokaart.
+Gecontroleerd met ruim 700 automatische testen, met een automatische speler die hele spellen uitspeelt, en in de browser
+met iemand die minutenlang willekeurig klikt. Verder met opgeslagen spellen uit versie 1.2.0, en op een echte
+Docker-server: met drie browsers tegelijk spelen, https, opnieuw starten en daarna verder spelen. Niet gemeten: de
+snelheid op een echte videokaart, en andere browsers dan Chrome.
 
 ## Versie 1.2.0 (december 2026)
 

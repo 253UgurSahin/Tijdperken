@@ -32,6 +32,10 @@ gewoon in de browser.
   elkaar.
 - Meedoen gaat met een **link**: geen account nodig.
 - De server is één programma dat ook de website zelf geeft. Met Docker start je hem met één opdracht.
+- De server **vertrouwt geen enkel bericht**: hij kijkt eerst na of een opdracht kan. Elk getal heeft een grens
+  (`src/game/commands/shapes.ts`), want een muur van een miljard tegels zou de server nooit afkrijgen.
+- Elk spel rekent in een **eigen draad**. Loopt er een vast, dan merken de andere spellen daar niets van. De server
+  start hem zelf opnieuw, vanaf het laatste moment dat hij bewaard is (hooguit een minuut terug).
 
 ## Meerdere spelers in de regels
 
