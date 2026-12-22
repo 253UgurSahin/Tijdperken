@@ -185,6 +185,7 @@ const PLAYER: Shape = [
   ['over', 'as'],
   ['rebuild', 'json'],
   ['finale', 'slow'],
+  ['joy', 'tenth'],
 ];
 
 /** Alle soorten dingen. De plek in deze lijst is het nummer van de soort in een bericht. */

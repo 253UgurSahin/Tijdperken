@@ -21,7 +21,7 @@ import { avail, broken, farmCnt, litAt, siteCnt, usePerMin, wanted, wished, wr }
 import { isRaider } from './military';
 import { isDamaged } from './repair';
 import { dangerFrom } from './shelter';
-import { bestSource, hasSource } from './sources';
+import { bestSource } from './sources';
 import { G, bById } from './state';
 import { carryMax, farmSlots } from './upgrades';
 
@@ -83,7 +83,7 @@ export function pickBroken(v: Villager, night: boolean): Building | null {
   }
   return best;
 }
-/** Het dichtstbijzijnde bouwwerk rond (x, y) dat nog niet af is, of dat kapot is. `skip`: wat niet meetelt. */
+/** Het bouwwerk dat het dichtst bij (x, y) staat en `needs` nodig heeft (bouwen of repareren). */
 export function siteAround(
   x: number,
   y: number,
@@ -174,9 +174,11 @@ function needFor(v: Villager, res: string): number {
     pull = gatherPull(expected, wanted[res] || 0, BASEW[res]) / (1 + others * 0.5);
   return pull * goesFirst(res);
 }
+/** Is er minder eten dan het dorp in een minuut opeet? */
+export const isHungry = (): boolean => G.res.food < (usePerMin.food || 0);
 /** Eten gaat voor als er bijna niets meer is, en daarna wat je mist voor het gebouw dat je koos. */
 function goesFirst(res: string): number {
-  if (res === 'food' && G.res.food < (usePerMin.food || 0)) return HUNGER_FIRST;
+  if (res === 'food' && isHungry()) return HUNGER_FIRST;
   return (wished[res] || 0) > G.res[res] ? WISH_FIRST : 1;
 }
 
@@ -207,10 +209,6 @@ export function pickWork(v: Villager, night: boolean): Work | null {
   }
   return best;
 }
-/** Kan hij zijn vaste taak nu doen? (Zo weet het paneel of iemand intussen iets anders doet.) */
-export const canDoJob = (job: string): boolean =>
-  job === 'auto' || job === 'build' || hasSource(job) || (job === 'food' && !!avail.food);
-
 /** Het gebied rond de plek waar jij hem naartoe stuurde. */
 export const areaAround = (x: number, y: number): Area => ({ x, y, r: WORK_AREA });
 export const buildingOf = (id: number | undefined): Building | undefined =>

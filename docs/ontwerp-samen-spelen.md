@@ -12,7 +12,7 @@ regels twee keer te schrijven.
 
 Er zijn twee vaste wegen tussen die lagen:
 
-- **Opdrachten** (`src/game/commands.ts`): alles wat een speler kan doen gaat als een klein bericht naar de
+- **Opdrachten** (`src/game/commands/`): alles wat een speler kan doen gaat als een klein bericht naar de
   regels, zoals "deze soldaten naar die plek" of "bouw hier een huis". Alleen spelen: meteen uitgevoerd.
   Samen spelen: eerst naar de server.
 - **Seinen** (`src/game/signals.ts`): de regels melden wat een speler hoort te zien of te horen, zoals een
@@ -39,3 +39,14 @@ gewoon in de browser.
   samen met de anderen dezelfde wereld (tijd, vijanden, kampen, buurvolken).
 - De regels werken steeds voor één speler tegelijk; `asPlayer(speler, ...)` wisselt van speler.
 - Alleen spelen is hetzelfde, maar dan met één speler.
+
+## Tekenen zonder haperen
+
+Een **shader** is een klein programma voor de videokaart. Er een maken duurt soms een halve seconde, en zo lang
+staat het beeld stil. Daarom:
+
+- Vraagt het spel bij het laden alle shaders tegelijk aan (`src/render/warmup.ts`), ook die pas later nodig zijn.
+  Die staan in `src/render/later.ts`. Komt er een nieuw soort materiaal bij, zet daar dan een voorbeeld van in.
+- Zitten alle lampen in elke shader (`src/render/lamps.ts`). Een lamp erbij geeft dus geen nieuwe shader.
+- Tekenen we iedereen die loopt of vecht samen, in een paar grote stapels (`src/render/figures/`).
+- Komen de plaatjes in de menu's één voor één (`src/render/icons.ts`), en verschijnen ze zodra ze klaar zijn.

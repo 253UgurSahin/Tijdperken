@@ -7,6 +7,7 @@ import { burst, floater, fxRing } from './fx';
 import { hasRule } from './mods';
 import { forMe } from './military';
 import { isPracticeRaid } from './raids';
+import { celebrate } from './joy';
 import { asPlayer, isOpponent } from './players';
 import { G } from './state';
 import { note, out, sfx, toast } from './signals';
@@ -91,6 +92,7 @@ function rewardFor(f: Foe, boss: BossDef): void {
   floater(f.x, f.y, 'KAMPIOEN VERSLAGEN', '#e2b92c');
   store.notePos = [f.x, f.y];
   toast(`${bossName(boss)} is verslagen! Je mag een extra zegening kiezen.`, 'good');
+  celebrate(true);
   sfx('bossdown');
   store.uiDirty = true;
 }

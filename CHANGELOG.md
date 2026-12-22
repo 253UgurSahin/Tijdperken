@@ -3,6 +3,73 @@
 Alle wijzigingen uit de "wereldwijde hit"-ronde (analyse → bugfixes → techniek → gameplay → polish), in gewone
 taal. Per bug: wat er misging, hoe het is opgelost en hoe dat is gecontroleerd. Nieuwste bovenaan.
 
+## Versie 2.0.0 (december 2026)
+
+Je kunt nu samen spelen met vrienden, en het hele spel is opnieuw getekend: realistisch, met echte materialen,
+mensen en dieren. Alleen spelen blijft zoals het was, zonder server en zonder internet. Oude spellen laden gewoon.
+
+**Samen spelen**
+
+- **Met een link:** kies Samen spelen, maak een spel en stuur de link naar je vrienden. Geen account nodig. Met 1 tot
+  8 spelers op dezelfde kaart, ieder met een eigen dorp, eigen kleur en eigen volk.
+- **Drie manieren:** samen tegen de computer, in teams, of ieder voor zich. Het laatste team met een stamhuis wint, of
+  wie als eerste het gekozen doel haalt. Met meer spelers wordt de kaart groter.
+- **Samenwerken:** praten (met iedereen of alleen je team), een plek aanwijzen op de kaart en grondstoffen sturen.
+- **Even weg?** Je komt vanzelf terug in je dorp. Een vriend kan je dorp ook overnemen. De server bewaart het spel, dus
+  jullie kunnen een andere dag verder.
+- **Eigen server:** één opdracht met Docker en hij draait (zie de README). De server rekent, je eigen computer tekent.
+
+**Beeld**
+
+- **Echte materialen:** steen, hout, riet, dakpannen, gras en zand komen van foto's, met diepte in de voegen en de nerf.
+- **Alle gebouwen opnieuw gemaakt:** van rieten hut met houtstapel tot flat met balkons en een raffinaderij vol buizen.
+- **Echte mensen:** dorpelingen, soldaten en vijanden hebben een echt lichaam, kleren die bij het tijdperk passen, en
+  bewegen vloeiend. Ruiters, paarden, vee, wolven, kanonnen, tanks en drones zijn ook nieuw.
+- **Natuur:** bomen met echt blad, rotsen, riet langs het water, golven op zee, en gras dat langs een pad ophoudt.
+- **Licht:** zon, schaduw en lucht werken samen zoals buiten. 's Nachts zie je lampen, vuur en verlichte ramen.
+- **Rook en stof** zijn echte pluimen die met de wind meedrijven.
+
+**Dorp**
+
+- **Slimmer werk:** dorpelingen kiezen wat het dorp het hardst nodig heeft en dichtbij is, en blijven daar ook bij. Kies
+  je een gebouw dat je nog niet kunt betalen, dan halen ze eerst wat je daarvoor mist.
+- **Een rij klussen:** met Shift en rechtsklik geef je klussen achter elkaar. Een groep verdeelt zich vanzelf.
+- **Een dorp dat leeft:** boeren, houthakkers en bouwers bewegen echt bij hun werk. Karren rijden met lading, op het erf
+  liggen voorraden, en 's avonds zitten je mensen bij het vuur. Na een overwinning juicht iedereen.
+
+**Leger**
+
+- **Opstellingen:** blok, rij, wig en los. Sleep met de rechtermuisknop en ze gaan precies op die lijn staan.
+- **Opdrachten achter elkaar** met Shift, terug naar huis met T, volgende soort in je selectie met Tab.
+- **Niemand staat meer op elkaar:** soldaten hebben ruimte nodig, omsingelen een doel en lopen niet door muren.
+- **Slimmer vechten:** ze pakken eerst wie ze het best aankunnen. Vanaf een heuvel en in de rug raak je harder.
+
+**Vijanden en verdediging**
+
+- **Vijanden met een rol:** dieven stelen, brandstichters gooien fakkels, stormrammen pakken muren en torens, schutters
+  houden afstand, sluipers zie je pas laat, en een aanvoerder maakt zijn groep sterker. Je herkent ze aan hoe ze eruitzien.
+- **Ze denken na:** ze verzamelen zich eerst, komen soms van twee kanten en vluchten als het misgaat. 's Avonds melden je
+  verkenners van welke kant ze komen.
+- **Kampen leven:** ze lopen patrouille, helpen elkaar en groeien als je ze laat liggen, met meer buit.
+- **Torens:** kies op wie ze schieten, en zet er soldaten of dorpelingen in voor snellere schoten.
+- **Alarmbel** (toets K): iedereen rent naar binnen. Nog een keer, en ze gaan verder waar ze waren.
+- **Blussen en repareren** doen dorpelingen zelf, ook tijdens een aanval.
+
+**Menu en uitleg**
+
+- Rustigere onderbalk met vaste knoppen, panelen zo groot als nodig, en portretten van de echte figuren.
+- Nieuwe uitleg met korte kaartjes per onderwerp en één blad met alle toetsen.
+
+**Sneller**
+
+- Het spel hapert niet meer als er iets nieuws in beeld komt, zoals de eerste nacht of een nieuw menu. Alles wat de
+  videokaart nodig heeft, wordt bij het laden in één keer klaargezet, achter een kort laadscherm.
+- Alle mensen, soldaten en vijanden samen kosten nog maar een paar tekenopdrachten.
+- Laag, Middel en Hoog bestaan nog. Op Automatisch kiest het spel zelf wat je computer aankan.
+
+Gecontroleerd met ongeveer 700 automatische testen, in de browser (alleen, en met drie spelers tegelijk op een eigen
+server) en met een opgeslagen spel uit versie 1.2.0. Niet gemeten: de snelheid op een echte videokaart.
+
 ## Versie 1.2.0 (december 2026)
 
 Alle 3D-voorwerpen zijn realistischer en scherper: gebouwen, bomen, rotsen, poppetjes en monumenten.

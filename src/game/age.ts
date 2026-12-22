@@ -11,6 +11,7 @@ import { computeAvail } from './caches';
 import { built } from './chapters';
 import { has, pay } from './economy';
 import { popNow } from './entities';
+import { celebrate } from './joy';
 import { out, toast } from './signals';
 import { G } from './state';
 import { canUpg } from './upgrades';
@@ -48,6 +49,7 @@ export function enterNextAge(): void {
     'age',
   );
   computeAvail();
+  celebrate(true);
   earnBlessing(); // het kiesvenster komt pas als de banner weg is (zie ui/blessings.ts)
   bossAfterAgeUp(); // de volgende aanval wordt geleid door een kampioen (zie game/bosses.ts)
   checkVictory(); // was dit tijdperk je doel (kort spel)? Dan meteen winnen

@@ -73,6 +73,8 @@ export interface KnownGame {
   token: string;
   names: string[];
   at: number;
+  /** Telt dit spel al mee bij "gespeeld" in je profiel? */
+  counted?: boolean;
 }
 function read<T>(key: string, empty: T): T {
   try {
@@ -99,8 +101,22 @@ export const knownGames = (): KnownGame[] => {
 };
 function rememberGame(room: RoomView, token: string): void {
   const names = room.seats.map(seat => seat.name),
-    others = knownGames().filter(game => game.code !== room.code);
-  write(GAMES_KEY, [{ code: room.code, token, names, at: Date.now() }, ...others].slice(0, MOST_GAMES));
+    games = knownGames(),
+    counted = games.find(game => game.code === room.code)?.counted,
+    others = games.filter(game => game.code !== room.code);
+  write(
+    GAMES_KEY,
+    [{ code: room.code, token, names, at: Date.now(), counted }, ...others].slice(0, MOST_GAMES),
+  );
+}
+/** Doe je voor het eerst mee aan dit spel? Zo telt het na het verversen van de pagina niet nog een keer mee. */
+export function firstTimeInGame(): boolean {
+  const games = knownGames(),
+    game = games.find(g => g.code === session.room?.code);
+  if (!game || game.counted) return !game;
+  game.counted = true;
+  write(GAMES_KEY, games);
+  return true;
 }
 export function forgetGame(code: string): void {
   write(
