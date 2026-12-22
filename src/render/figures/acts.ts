@@ -1,0 +1,22 @@
+// Zoekt bij elke soldaat en vijand uit hoe hij op het toneel hoort: te voet, te paard, als dier of als machine.
+import { fighterKey, onFoot, type Act, type Fighter } from './fighters';
+import { riderOf } from './mounts';
+import { onHorse, wolfAct } from './riding';
+import { uniformOf } from './uniforms';
+
+const acts = new Map<string, Act | null>();
+
+function makeAct(key: string): Act | null {
+  if (key === 'wolf') return wolfAct;
+  const uniform = uniformOf(key),
+    rider = riderOf(key);
+  return uniform ? onFoot(uniform) : rider ? onHorse(rider) : null;
+}
+
+/** Hoe deze soldaat of vijand zich gedraagt, of null als sync.ts hem nog tekent. */
+export function actOf(e: Fighter): Act | null {
+  const key = fighterKey(e);
+  let act = acts.get(key);
+  if (act === undefined) acts.set(key, (act = makeAct(key)));
+  return act;
+}

@@ -12,7 +12,18 @@ import { villagerLook } from './dress';
 import { GEAR, gearKind, type Gear } from './gear';
 import { packColour } from './look';
 import { PART } from './people';
-import { frame, moveRole, newRole, place, play, readPlace, turnTo, walkAlong, type Role } from './stage';
+import {
+  frame,
+  moveRole,
+  newRole,
+  place,
+  play,
+  readPlace,
+  turnTo,
+  walkAlong,
+  type Pace,
+  type Role,
+} from './stage';
 import { teamColour } from './team';
 import { clamp01, pick01, smooth } from './vec';
 
@@ -249,6 +260,17 @@ function idle(r: Role, v: Villager): void {
   else play(r, 'idle', t / 11, 0.3);
 }
 
+/** Lopen met lege handen, met gereedschap, met vracht (op de schouder, voor de buik, ...) of in paniek. */
+const EMPTY: Pace = { slow: 'walk', middle: 'jog', fast: 'run' },
+  TOOL: Pace = { slow: 'walkTool', middle: 'jogTool', fast: 'runTool' },
+  PANIC: Pace = { slow: 'panic', middle: 'panic', fast: 'panic' },
+  LOADED = new Map<string, Pace>();
+function loadedPace(how: string): Pace {
+  let pace = LOADED.get(how);
+  if (!pace) LOADED.set(how, (pace = { slow: 'walk' + how, middle: 'jog' + how, fast: 'jog' + how }));
+  return pace;
+}
+
 /** Eén dorpeling bijwerken: plek, beweging, gereedschap en vracht. */
 export function actVillager(r: Role, v: Villager): void {
   dressUp(r, v);
@@ -263,14 +285,13 @@ export function actVillager(r: Role, v: Villager): void {
     r.idleSince = 0;
     if (v.carry.amt > 0 && v.on !== 'gather') {
       const [what, how] = LOADS[v.carry.res!] ?? ['ore', 'Front'];
-      walkAlong(r, moved, 'walk' + how, 'jog' + how, 'jog' + how);
+      walkAlong(r, moved, loadedPace(how));
       shows = what;
       gear.clothA = loadColour(v.carry.res!);
-    } else if (v.on === 'shelter') walkAlong(r, moved, 'panic', 'panic', 'panic');
+    } else if (v.on === 'shelter') walkAlong(r, moved, PANIC);
     else {
       shows = toolFor(v);
-      if (shows === 'hammer' || !shows) walkAlong(r, moved, 'walk', 'jog', 'run');
-      else walkAlong(r, moved, 'walkTool', 'jogTool', 'runTool');
+      walkAlong(r, moved, shows === 'hammer' || !shows ? EMPTY : TOOL);
       if (shows === 'hammer') shows = null;
     }
   } else if (v.state === 'gather') shows = gather(r, v);

@@ -5,13 +5,13 @@ import { store } from '../../core/store';
 import { G } from '../../game/state';
 import { camDist } from '../camera';
 import { CAM3, DPR, VH, sun } from '../scene';
-import { bakedOk, clip, rowAt, type Clip } from './bake';
+import { ROW_SIZE, bakedOk, clip, poseRows, rowAt, type Clip } from './bake';
 import { drawActor, newActor, type Actor, type Outline } from './draw';
 import type { Look } from './dress';
 import { FIGURE_UNIFORMS } from './look';
 import { MARK, mark } from './marks';
 import type { Lod } from './shape';
-import { pick01 } from './vec';
+import { lerp, pick01, type V3 } from './vec';
 
 /** Een figuur uit de spelstand (alleen vijanden hebben een soort, een rivaal of een terugtocht). */
 export type Figure = Mobile & Partial<Pick<Foe, 'rival' | 'uk' | 'retreat' | 'type' | 'boss' | 'alpha'>>;
@@ -19,14 +19,36 @@ export type Figure = Mobile & Partial<Pick<Foe, 'rival' | 'uk' | 'retreat' | 'ty
 /** Zo groot is één meter in de spelwereld: een mens van 1,75 m is ongeveer 0,55 tegel hoog. */
 export const METRE = 0.3125;
 
+/** Welke beweging er speelt, en de laatste houding van de vorige (voor een zachte overgang). */
+export interface Motion {
+  clip: Clip | null;
+  row: number;
+  oldRow: number;
+  changedAt: number;
+  fade: number;
+}
+/** Iemand die bij een figuur hoort maar zelf beweegt: een ruiter, een menner of een kanonnier. */
+export interface Mate extends Motion {
+  actor: Actor;
+  /** Zijn plek vanaf het figuur (meters: links, omhoog, vooruit) en hoeveel hij gedraaid staat. */
+  left: number;
+  up: number;
+  ahead: number;
+  turn: number;
+  /** Zit hij ergens op (een zadel)? Dan gaat hij mee met dat punt aan dat bot. */
+  seat: { bone: number; at: V3 } | null;
+}
+
 /** Wat we per figuur onthouden tussen twee beeldjes. */
-export interface Role {
+export interface Role extends Motion {
   e: Figure;
   look: Look;
   /** Verandert dit (tijdperk, taak), dan krijgt het figuur een ander uiterlijk. */
   lookKey: string;
-  /** De getekende delen: eerst het lijf, daarna gereedschap, paard, ... */
+  /** De getekende delen: eerst het lijf (of het paard, de wagen), daarna gereedschap. Ze bewegen samen. */
   actors: Actor[];
+  /** Wie er verder bij hoort en zelf beweegt. */
+  mates: Mate[];
   /** Plek volgens de spelregels bij het vorige beeldje (tussen twee speltikken in). */
   ruleX: number;
   ruleZ: number;
@@ -35,16 +57,12 @@ export interface Role {
   z: number;
   offX: number;
   offZ: number;
+  /** Hoogte boven de grond (meters): voor wat vliegt. */
+  lift: number;
   /** Kijkrichting, tempo (tegels per seconde, uitgemiddeld) en hoe ver hij in zijn pas is. */
   angle: number;
   speed: number;
   step: number;
-  /** De beweging van nu, en de laatste houding van de vorige (voor een zachte overgang). */
-  clip: Clip | null;
-  row: number;
-  oldRow: number;
-  changedAt: number;
-  fade: number;
   /** Laatst gebruikte detail, zodat het niet heen en weer springt. */
   lod: Lod;
   flashBefore: number;
@@ -61,6 +79,8 @@ export interface Role {
   hits: number;
   perSwing: number;
   timerBefore: number;
+  /** Hoe ver hij kwam sinds het laatste stofwolkje (tegels). */
+  dusty: number;
   /** Aan welke kant hij van een boom of gebouw staat (hoek, of nummer van de zijde). */
   side: number;
   sideGoal: number;
@@ -82,12 +102,14 @@ export function newRole(e: Figure, look: Look, lookKey: string): Role {
     look,
     lookKey,
     actors: [newActor(look.kind)],
+    mates: [],
     ruleX: x,
     ruleZ: z,
     x,
     z,
     offX: 0,
     offZ: 0,
+    lift: 0,
     angle: 0,
     speed: 0,
     step: pick01(e.id),
@@ -108,6 +130,7 @@ export function newRole(e: Figure, look: Look, lookKey: string): Role {
     hits: 0,
     perSwing: 1,
     timerBefore: 0,
+    dusty: 0,
     side: 0,
     sideGoal: 0,
     settled: false,
@@ -116,6 +139,23 @@ export function newRole(e: Figure, look: Look, lookKey: string): Role {
     orderZ: NaN,
     idleSince: 0,
     partner: null,
+  };
+}
+
+/** Een ruiter of bemanningslid; `at` = zijn plek vanaf het figuur (meters: links, omhoog, vooruit). */
+export function newMate(kind: string, at: V3, turn = 0, seat: Mate['seat'] = null): Mate {
+  return {
+    actor: newActor(kind),
+    left: at[0],
+    up: at[1],
+    ahead: at[2],
+    turn,
+    seat,
+    clip: null,
+    row: 0,
+    oldRow: 0,
+    changedAt: -9,
+    fade: 0.16,
   };
 }
 
@@ -238,23 +278,42 @@ export function turnTo(r: Role, goal: number, quick = 0.84): void {
 }
 
 /** Speel een beweging: `t` is het moment (0..1). Bij een andere beweging dan net loopt hij er zacht in over. */
-export function play(r: Role, name: string, t: number, fade = 0.16): void {
+function playOn(m: Motion, live: boolean, name: string, t: number, fade: number): void {
   const next = clip(name);
-  if (r.clip !== next) {
-    r.oldRow = r.clip ? Math.round(r.row) : rowAt(next, t);
-    r.changedAt = r.clip && r.onScreen ? frame.time : -9;
-    r.fade = fade;
-    r.clip = next;
+  if (m.clip !== next) {
+    m.oldRow = m.clip ? Math.round(m.row) : rowAt(next, t);
+    m.changedAt = m.clip && live ? frame.time : -9;
+    m.fade = fade;
+    m.clip = next;
   }
-  r.row = rowAt(next, t);
+  m.row = rowAt(next, t);
 }
+export const play = (r: Role, name: string, t: number, fade = 0.16): void =>
+  playOn(r, r.onScreen, name, t, fade);
+/** Hetzelfde voor een ruiter of bemanningslid van figuur r. */
+export const playMate = (r: Role, m: Mate, name: string, t: number, fade = 0.16): void =>
+  playOn(m, r.onScreen, name, t, fade);
 
+/** Drie manieren van vooruitkomen, en vanaf welk tempo (meters per seconde) de tweede en de derde beginnen. */
+export interface Pace {
+  slow: string;
+  middle: string;
+  fast: string;
+  middleFrom?: number;
+  fastFrom?: number;
+}
 /** Lopen, draven of rennen: de pas volgt precies de afgelegde weg, zodat voeten niet schuiven. */
-export function walkAlong(r: Role, moved: number, slow: string, middle: string, fast: string): void {
-  const v = r.speed / (METRE * r.look.size);
-  // (in meters per seconde; met wat speling, zodat hij op de grens niet heen en weer springt)
+export function walkAlong(r: Role, moved: number, pace: Pace): void {
+  const v = r.speed / (METRE * r.look.size),
+    { slow, middle, fast, middleFrom = 3.4, fastFrom = 7.7 } = pace;
+  // (met wat speling, zodat hij op de grens niet heen en weer springt)
   const now = r.clip === clip(slow) ? 0 : r.clip === clip(middle) ? 1 : r.clip === clip(fast) ? 2 : -1;
-  const name = v < (now === 0 ? 3.6 : 3.2) ? slow : v < (now === 2 ? 7.4 : 8) ? middle : fast,
+  const name =
+      v < middleFrom * (now === 0 ? 1.06 : 0.94)
+        ? slow
+        : v < fastFrom * (now === 2 ? 0.96 : 1.04)
+          ? middle
+          : fast,
     stride = clip(name).stride * METRE * r.look.size;
   r.step += Math.min(moved / stride, 2.8 * frame.dt);
   r.step -= Math.floor(r.step);
@@ -279,26 +338,72 @@ export function sawHit(r: Role, flash: number): boolean {
   return hit;
 }
 
+/** Hoeveel de vorige houding nog meetelt: van 1 naar 0, met een zacht begin en eind. */
+export function blendOf(m: Motion): number {
+  const since = frame.time - m.changedAt,
+    k = since < m.fade ? 1 - since / m.fade : 0;
+  return k * k * (3 - 2 * k);
+}
+
+const ride = { x: 0, y: 0, z: 0 };
+/** Eén rij van een bot (draaiing en verschuiving) maal een punt. */
+const along = (rows: Float32Array, i: number, p: V3): number =>
+  rows[i] * p[0] + rows[i + 1] * p[1] + rows[i + 2] * p[2] + rows[i + 3];
+/** Hoe ver een punt van het figuur (het zadel) nu van zijn rustplek af is (meters). */
+function readSeat(row: number, bone: number, at: V3): void {
+  const rows = poseRows().rows,
+    first = Math.floor(row),
+    // (tussen twee stappen van de beweging in)
+    part = row - first,
+    a = first * ROW_SIZE + bone * 12,
+    b = a + ROW_SIZE;
+  ride.x = lerp(along(rows, a, at), along(rows, b, at), part) - at[0];
+  ride.y = lerp(along(rows, a + 4, at), along(rows, b + 4, at), part) - at[1];
+  ride.z = lerp(along(rows, a + 8, at), along(rows, b + 8, at), part) - at[2];
+}
+
 /** Zet alle delen van het figuur klaar en teken ze. `depth` = afstand tot de camera (zie depthInView). */
 export function drawRole(r: Role, depth: number, outline: Outline, tall = 1.76): void {
   if (!bakedOk()) return;
-  const lod = chooseLod(r, (tall * METRE * r.look.size * pixelScale) / depth),
-    since = frame.time - r.changedAt,
-    k = since < r.fade ? 1 - since / r.fade : 0,
-    blend = k * k * (3 - 2 * k),
-    flash = Math.max(0, 1 - (frame.time - r.hitAt) / 0.12);
+  const m = METRE * r.look.size,
+    lod = chooseLod(r, (tall * m * pixelScale) / depth),
+    blend = blendOf(r),
+    flash = Math.max(0, 1 - (frame.time - r.hitAt) / 0.12),
+    line = frame.outlines ? outline : 0;
   for (const a of r.actors) {
     if (a.optional && !a.parts) continue; // (lege handen)
     a.x = r.x;
+    a.y = r.lift * m;
     a.z = r.z;
     a.angle = r.angle;
     a.row = r.row;
     a.oldRow = r.oldRow;
     a.blend = blend;
-    a.size = METRE * r.look.size;
+    a.size = m;
     a.flash = flash;
     a.shown = r.shown;
-    drawActor(a, lod, frame.shadows, frame.outlines ? outline : 0);
+    drawActor(a, lod, frame.shadows, line);
+  }
+  if (!r.mates.length) return;
+  const sin = Math.sin(r.angle),
+    cos = Math.cos(r.angle);
+  for (const mate of r.mates) {
+    ride.x = ride.y = ride.z = 0;
+    if (mate.seat) readSeat(r.row, mate.seat.bone, mate.seat.at);
+    const a = mate.actor,
+      left = (mate.left + ride.x) * m,
+      ahead = (mate.ahead + ride.z) * m;
+    a.x = r.x + left * cos + ahead * sin;
+    a.y = (r.lift + mate.up + ride.y) * m;
+    a.z = r.z + ahead * cos - left * sin;
+    a.angle = r.angle + mate.turn;
+    a.row = mate.row;
+    a.oldRow = mate.oldRow;
+    a.blend = blendOf(mate);
+    a.size = m;
+    a.flash = flash;
+    a.shown = r.shown;
+    drawActor(a, lod, frame.shadows, line);
   }
 }
 

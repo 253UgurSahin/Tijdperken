@@ -95,6 +95,41 @@ export function spear(
     );
 }
 
+/** Een ruiterlans: lang, met een stalen kom voor de hand en een wimpel in teamkleur. */
+export function lance(b: ShapeBuilder, look: TubeLook = {}): void {
+  pole(b, -0.62, 0, 0.026, { colour: '#7d5a38', r2: 0.024, ...look });
+  pole(b, 0, 2.02, 0.022, { colour: '#8a6741', r2: 0.013, ...look });
+  point(b, 2.02, 0.2, 0.026, 'steel', look);
+  b.tube(
+    [
+      { at: [0, 0.05, 0], w: 0.085, f: 0.085 },
+      { at: [0, 0.2, 0], w: 0.022, f: 0.022 },
+    ],
+    { seg: 9, along: UP, ...METALS.steel, bone: RIGHT, twoSided: true, ...look },
+  );
+  b.grid(
+    [
+      [
+        [0, 1.66, -0.014],
+        [0, 1.72, -0.28],
+      ],
+      [
+        [0, 1.92, -0.014],
+        [0, 1.84, -0.44],
+      ],
+    ],
+    {
+      closed: false,
+      angles: [0, 180],
+      twoSided: true,
+      tint: TINT.team,
+      kind: KIND.cloth,
+      bone: RIGHT,
+      ...look,
+    },
+  );
+}
+
 /** Een werpspeer: het nulpunt zit in het midden. */
 export function javelin(b: ShapeBuilder, look: TubeLook = {}): void {
   pole(b, -0.72, 0.6, 0.0105, { colour: '#947048', ...look });

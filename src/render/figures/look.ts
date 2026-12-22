@@ -70,8 +70,8 @@ void figureVertex(out vec3 at, out vec3 facing) {
   vec3 n = vec3(dot(rx.xyz, normal), dot(ry.xyz, normal), dot(rz.xyz, normal));
   // De koepel van een voertuig draait om het midden naar zijn doel
   if (fLook.z > 0.5) {
-    float ca = cos(iMore.w), sa = sin(iMore.w);
-    p = vec3(p.x * ca + p.z * sa, p.y, p.z * ca - p.x * sa);
+    float ca = cos(iMore.w), sa = sin(iMore.w), pivot = (fLook.w - 128.0) * 0.05, pz = p.z - pivot;
+    p = vec3(p.x * ca + pz * sa, p.y, pz * ca - p.x * sa + pivot);
     n = vec3(n.x * ca + n.z * sa, n.y, n.z * ca - n.x * sa);
   }
   // Een treffer: het bovenlijf schokt even naar achteren
@@ -254,7 +254,8 @@ const COLOUR = `
     figRough = 0.88;
   } else if (figKind == ${K.track}.0) {
     // Rupsband: schakels die meelopen met de afgelegde weg
-    float link = abs(fract(vRest.z * 7.0 + vScroll) - 0.5) * 2.0;
+    // (onderaan liggen ze stil op de grond, dus bovenaan gaan ze juist naar voren)
+    float link = abs(fract(vRest.z * 7.0 + (vRest.y > 0.42 ? -vScroll : vScroll)) - 0.5) * 2.0;
     diffuseColor.rgb *= mix(0.85, 0.6 + 0.55 * smoothstep(0.25, 0.45, link), figSee(0.07));
     figRough = 0.7;
     figMetal = 0.35;
@@ -275,6 +276,16 @@ const COLOUR = `
     cloth = mix(cloth, diffuseColor.rgb * vec3(1.45, 1.3, 1.02), smoothstep(0.6, 0.66, pale) * see);
     diffuseColor.rgb = cloth;
     figRough = 0.95;
+  } else if (figKind == ${K.coat}.0 || figKind == ${K.pied}.0) {
+    // Korte vacht: glanzend, met flauwe vlekken waar de spieren zitten
+    float muscle = figNoise(vRest * 7.0), hairs = figNoise(vec3(vRest.x * 60.0, vRest.y * 60.0, vRest.z * 18.0));
+    diffuseColor.rgb *= mix(1.0, 0.86 + 0.26 * muscle, figSee(0.12)) * mix(1.0, 0.92 + 0.16 * hairs, figSee(0.02));
+    if (figKind == ${K.pied}.0) {
+      float patch_ = figNoise(vRest * 3.1 + 11.0) * 0.7 + figNoise(vRest * 7.0) * 0.3;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.77, 0.7), smoothstep(0.5, 0.54, patch_));
+    }
+    figBump = muscle * 0.02 * figSee(0.12);
+    figRough = 0.6;
   } else if (figKind == ${K.straw}.0) {
     float straw = figNoise(vec3(vRest.x * 40.0, vRest.y * 120.0, vRest.z * 40.0)), see = figSee(0.016);
     diffuseColor.rgb *= mix(1.0, 0.78 + 0.4 * straw, see);

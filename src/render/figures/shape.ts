@@ -23,6 +23,9 @@ export const KIND = {
   /** Gestreepte stof (een matrozenhemd) en camouflagestof. */
   stripes: 16,
   camo: 17,
+  /** Korte vacht (paard, os) en een bonte vacht met witte vlekken. */
+  coat: 18,
+  pied: 19,
 } as const;
 /** Welke kleur van het figuur zelf dit deel krijgt (de rest heeft een vaste kleur). */
 export const TINT = { none: 0, clothA: 1, clothB: 2, hair: 3, skin: 4, team: 5 } as const;
@@ -82,6 +85,8 @@ export interface TubeLook {
   twoSided?: boolean;
   /** Maar een deel van de cirkel: van en tot hoek in graden (een open jas of mantel). */
   arc?: [number, number];
+  /** Hoort bij de koepel van een voertuig: draait mee naar het doel, om dit punt (meters voor het midden). */
+  turret?: number;
 }
 
 type RGB = [number, number, number];
@@ -104,7 +109,7 @@ export interface FigureShape {
   colours: Float32Array;
   /** Per hoekpunt: bot 1, bot 2, aandeel van bot 1 (0..255), nummer van het losse deel. */
   bones: Uint8Array;
-  /** Per hoekpunt: soort materiaal, welke eigen kleur, en twee vrije plekken. */
+  /** Per hoekpunt: soort materiaal, welke eigen kleur, hoort bij de koepel, en om welk punt die draait. */
   looks: Uint8Array;
   index: Uint32Array;
 }
@@ -129,7 +134,13 @@ export class ShapeBuilder {
     this.pos.push(p[0], p[1], p[2]);
     this.col.push(colour[0] * shade, colour[1] * shade, colour[2] * shade);
     this.bone.push(w[0], w[1], Math.round(w[2] * 255), look.part ?? 0);
-    this.look.push(look.kind ?? KIND.cloth, look.tint ?? TINT.none, 0, 0);
+    const turret = look.turret;
+    this.look.push(
+      look.kind ?? KIND.cloth,
+      look.tint ?? TINT.none,
+      turret === undefined ? 0 : 1,
+      turret === undefined ? 0 : Math.round(turret * 20) + 128,
+    );
     return this.pos.length / 3 - 1;
   }
 
