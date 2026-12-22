@@ -86,6 +86,9 @@ const UNIT: Shape = [
   ['py', 'tenth'],
   ['tgt', 'link'],
   ['swing', 'kick'],
+  ['form', 'as'],
+  ['face', 'cent'],
+  ['todo', 'json'],
 ];
 
 /** Vijanden, en soldaten van rivalen. */

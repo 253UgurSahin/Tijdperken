@@ -2,6 +2,7 @@
 // Een bevel is een klein berichtje, zoals { c: 'stop', us: [12, 15] }. Alleen spelen? Dan gaat het meteen naar de
 // regels. Samen spelen? Dan gaat het naar de server, die eerst nakijkt of het berichtje klopt (checkCommand).
 
+import type { Formation, Stance, TargetKind } from '../../types';
 import { GROUP_KEYS } from '../../data/army';
 
 /** Kijkt of een waarde klopt. Zo weten ook de types wat er in een bevel zit. */
@@ -28,14 +29,20 @@ function maybe<T>(check: Check<T>): Check<T | undefined> {
  * Waar je op mikt: een vijand of soldaat van een rivaal (foe), een kamp, een gebouw van een rivaal (rival), of iets
  * van een andere speler: een soldaat (unit), een dorpeling (villager) of een gebouw (building).
  */
-const targetKind = oneOf('foe', 'camp', 'rival', 'unit', 'villager', 'building');
-const stance = oneOf('guard', 'hold', 'aggr');
+const targetKind = oneOf<TargetKind>('foe', 'camp', 'rival', 'unit', 'villager', 'building');
+const stance = oneOf<Stance>('guard', 'hold', 'aggr');
+const walkMode = oneOf('move', 'amove', 'patrol');
 
 export const COMMANDS = {
   // ---- soldaten (us: hun nummers) ----
+  // later (met Shift): pas na wat ze al moeten doen
   /** Loop naar een plek. amove: vecht onderweg. patrol: loop heen en weer. together: samen aankomen. */
-  move: { us: ids, x: number, y: number, mode: oneOf('move', 'amove', 'patrol'), together: maybe(yesNo) },
-  attack: { us: ids, kind: targetKind, id },
+  move: { us: ids, x: number, y: number, mode: walkMode, together: maybe(yesNo), later: maybe(yesNo) },
+  /** Ga op een rij staan, van (x, y) tot (x2, y2). */
+  row: { us: ids, x: number, y: number, x2: number, y2: number, mode: walkMode, later: maybe(yesNo) },
+  /** De opstelling waarin ze lopen en staan: een blok, een rij, een wig of los van elkaar. */
+  formation: { us: ids, form: oneOf<Formation>('block', 'line', 'wedge', 'loose') },
+  attack: { us: ids, kind: targetKind, id, later: maybe(yesNo) },
   stop: { us: ids },
   stance: { us: ids, stance },
   /** Wat nieuwe soldaten uit zichzelf doen. */

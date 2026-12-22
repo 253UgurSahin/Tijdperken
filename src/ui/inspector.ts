@@ -1,5 +1,5 @@
 // Selectiepaneel: info en knoppen voor wat je hebt aangeklikt.
-import type { Building, Stance, Unit, Villager } from '../types';
+import type { Building, Formation, Stance, Unit, Villager } from '../types';
 import { confirmTwice, isArmed } from './confirm';
 import { store } from '../core/store';
 import { sfx } from '../audio/sound';
@@ -45,7 +45,7 @@ import { roadRenewCost } from '../game/renew';
 import { roadTier } from '../game/upgrades';
 import { road } from '../world/world';
 import { unitRank, veteranMul } from '../game/army';
-import { chevronsHTML, formationLineHTML, rankLineHTML } from './army';
+import { chevronsHTML, formButtonsHTML, formationLineHTML, plansHTML, rankLineHTML } from './army';
 import { flowRoute } from '../game/carts';
 import { clearSel, selUnits, selVills } from '../input/selection';
 import { sendHome } from '../input/orders';
@@ -60,6 +60,7 @@ import { sigs } from '../core/redraw';
 import { setHTML } from './header';
 import { setExpand, toast } from './hud';
 import { bannerHTML, showPeopleInfo } from './peoples';
+import { otherSelection } from './others';
 import { rivalCommand, rivalSelection } from './rivals';
 import { $ } from '../util/dom';
 import { clamp } from '../util/math';
@@ -275,7 +276,10 @@ export function renderInspector() {
     return `<div class="hpline"><div class="bar ${tone}"><i style="width:${clamp(f, 0, 1) * 100}%"></i></div><span>${txt}</span></div>`;
   };
   // Iets van een rivaal aangeklikt: een gebouw of de rivaal zelf (zie ui/rivals.ts)
-  const rival = !vs.length && !us.length && !b && !camp ? rivalSelection({ head, hpl, CB, im }) : null;
+  // Ook van een andere speler kun je iets bekijken (zie ui/others.ts)
+  const parts = { head, hpl, CB, im };
+  const rival =
+    !vs.length && !us.length && !b && !camp ? otherSelection(parts) || rivalSelection(parts) : null;
   if (rival) {
     document.body.classList.add('insp');
     selCtx = rival.ctx;
@@ -327,7 +331,9 @@ export function renderInspector() {
         on: store.cmdMode === 'patrol',
         tip: 'Loop heen en weer tussen hier en een punt (R)',
       }) +
-      CB('data-u="home"', '⌂', 'Naar huis', { tip: 'Terug naar het stamhuis' }) +
+      CB('data-u="home"', '⌂', 'Naar huis', {
+        tip: 'Terugtrekken: zonder vechten terug naar het stamhuis (T)',
+      }) +
       CB('data-st="guard"', '⛨', 'Verdedig', {
         on: cur === 'guard',
         tip: 'Vecht terug en keert daarna terug naar zijn plek',
@@ -342,7 +348,8 @@ export function renderInspector() {
       });
     // Eén soldaat: zijn rang erbij (veteranen, zie game/army.ts). Meer soldaten: hoe ze in formatie lopen.
     const solo = us.length === 1 ? us[0] : null;
-    const armyLine = solo ? rankLineHTML(solo) : formationLineHTML(us);
+    const armyLine =
+      (solo ? rankLineHTML(solo) : formationLineHTML(us) + formButtonsHTML(us)) + plansHTML(us);
     return setHTML(
       p,
       'ins',
@@ -748,7 +755,9 @@ export function insHandler(e: MouseEvent) {
     store.uiDirty = true;
     return;
   }
-  if (t.dataset.x) {
+  if (t.dataset.form) {
+    give({ c: 'formation', us: [...sel.us], form: t.dataset.form as Formation });
+  } else if (t.dataset.x) {
     clearSel();
     sigs.grid = null;
   } else if (t.dataset.st === 'cycle') {

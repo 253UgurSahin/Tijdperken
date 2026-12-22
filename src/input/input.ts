@@ -1,5 +1,5 @@
-import type { Tile } from '../types';
 // Muis, touch en toetsenbord.
+import type { Tile } from '../types';
 import { store } from '../core/store';
 import { setSound, sfx, sndOn } from '../audio/sound';
 import { CS, TAU } from '../config';
@@ -9,7 +9,18 @@ import { G, bById } from '../game/state';
 import { sel } from '../core/sel';
 import { canDemolish, noDemolishText } from '../game/wonders';
 import { CUR } from './cursors';
-import { boxSelect, clearSel, leftClick, rightClick, selectSameType, unitAt, villAt } from './selection';
+import { sendHome } from './orders';
+import {
+  boxSelect,
+  clearSel,
+  leftClick,
+  rightClick,
+  rowOrder,
+  selectNextKind,
+  selectSameType,
+  unitAt,
+  villAt,
+} from './selection';
 import {
   TURN_STEP,
   centerOn,
@@ -36,7 +47,7 @@ import { give } from '../ui/send';
 
 export const mouse = { sx: 0, sy: 0, X: 0, Y: 0, tx: 0, ty: 0, in: false, moved: true, touch: false };
 /** Wat je met de muis of vinger aan het doen bent op de kaart. */
-export type Drag = PinchDrag | PressDrag | LineDrag;
+export type Drag = PinchDrag | PressDrag | LineDrag | RowDrag;
 /** Knijpen met twee vingers om te zoomen: afstand tussen de vingers (d0) en zoom (z0) bij het begin. */
 interface PinchDrag {
   mode: 'pinch';
@@ -79,6 +90,14 @@ interface LineDrag extends Press {
   t0: Tile;
   t1: Tile;
 }
+/** Met de rechtermuisknop een rij soldaten trekken, van punt `from` naar punt `to` op de kaart. */
+interface RowDrag extends Press {
+  mode: 'row';
+  from: Tile;
+  to: Tile;
+}
+/** Een rij korter dan dit (in tegels) is geen rij, maar gewoon een klik. */
+const SHORTEST_ROW = 1;
 export let drag: Drag | null = null,
   hoverChunk: [number, number] | null = null;
 export const ptrs = new Map<number, { x: number; y: number }>(),
@@ -211,6 +230,10 @@ cv.addEventListener('pointermove', e => {
     drag.t1 = [Math.floor(mouse.tx), Math.floor(mouse.ty)];
     return;
   }
+  if (drag.mode === 'row') {
+    drag.to = [mouse.tx, mouse.ty];
+    return;
+  }
   // Vanaf hier: slepen met één knop of vinger. (Een knijpgebaar waarvan al een vinger los is,
   // komt hier ook langs; daarmee gebeurt verder niets.)
   const press = drag as PressDrag;
@@ -218,8 +241,13 @@ cv.addEventListener('pointermove', e => {
     dy = sy - press.ly;
   press.moved += Math.abs(dx) + Math.abs(dy);
   // Slepen begint: wordt het een selectiekader of verschuiven we de kaart?
-  // Muis: linkerknop = kader (tenzij uitgezet in de instellingen), rechter/middelste knop = schuiven.
+  // Muis: linkerknop = kader (tenzij uitgezet in de instellingen), rechterknop = schuiven (of een rij trekken).
   // Touch: gewoon slepen = schuiven, eerst even vasthouden en dan slepen = kader.
+  if (press.mode === 'pending' && press.moved > 7 && press.btn === 2 && canDrawRow()) {
+    // Rechterknop met soldaten geselecteerd: trek de rij waar ze moeten gaan staan
+    drag = { ...press, mode: 'row', from: s2t(press.sx, press.sy), to: [mouse.tx, mouse.ty] };
+    return;
+  }
   if (press.mode === 'pending' && press.moved > 7) {
     const held = performance.now() - press.t0 > 450;
     const box = mouse.touch ? held : press.btn === 0 && SET.dragSelect !== false;
@@ -243,6 +271,8 @@ cv.addEventListener('pointermove', e => {
   press.lx = sx;
   press.ly = sy;
 });
+/** Kun je nu een rij soldaten trekken? */
+const canDrawRow = (): boolean => sel.us.size > 0 && !store.placing && !store.expandMode && !store.demoMode;
 cv.addEventListener('pointerup', e => {
   ptrs.delete(e.pointerId);
   if (!drag) return;
@@ -269,7 +299,13 @@ cv.addEventListener('pointerup', e => {
   trackPointer(sx, sy);
   if (drag.mode === 'pending') {
     if (drag.btn === 0) leftClick(sx, sy, drag.shift, drag.ctrl);
-    else if (drag.btn === 2) rightClick(sx, sy);
+    else if (drag.btn === 2) rightClick(sx, sy, drag.shift);
+  } else if (drag.mode === 'row') {
+    const { from, to } = drag;
+    if (dist(...from, ...to) < SHORTEST_ROW) rightClick(sx, sy, drag.shift);
+    else rowOrder(from, to, drag.shift);
+  } else if (drag.mode === 'box' && drag.moved <= 7) {
+    leftClick(sx, sy, drag.shift, drag.ctrl); // Shift ingedrukt en niet gesleept: gewoon een klik
   } else if (drag.mode === 'box') boxSelect(drag.sx, drag.sy, sx, sy, drag.shift);
   else if (drag.mode === 'line' && store.demoMode) {
     // Eén tegel: gewoon een klik (gebouw, muur of weg); een strook: alle paden en muren erlangs weg
@@ -389,6 +425,7 @@ addEventListener('keydown', e => {
       sel.camp ||
       sel.rb ||
       sel.rival ||
+      sel.other ||
       sel.node >= 0;
     store.placing = null;
     store.cmdMode = null;
@@ -422,6 +459,12 @@ addEventListener('keydown', e => {
   } else if (k === 's' && !e.ctrlKey && sel.us.size) {
     give({ c: 'stop', us: [...sel.us] });
     sfx('tick');
+  } else if (k === 't' && sel.us.size) {
+    sendHome([...sel.us]);
+    sfx('tick');
+  } else if (k === 'tab' && sel.us.size) {
+    e.preventDefault();
+    selectNextKind();
   } else if (k === 'h' || k === '?') showHelp();
   else if (k === 'e') setExpand(!store.expandMode);
   else if (k === 'v') setView(!store.V2);

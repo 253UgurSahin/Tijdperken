@@ -8,8 +8,10 @@ import { UNITS } from '../data/units';
 import { adjustPowerSup, genPower, goal, powerDem, powerRatio, powerSup } from './caches';
 import { gain, has, pay } from './economy';
 import { popCap, popNow, spawnUnit, spawnVillager, trainCost } from './entities';
+import { placeFor } from './formation';
 import { floater } from './fx';
 import { fire, nearestFoe } from './military';
+import { giveOrder } from './orders';
 import { G } from './state';
 import { mul } from './bonus';
 import { bRate, lvlOf, towerDamage, towerRange } from './upgrades';
@@ -125,10 +127,8 @@ export function bUpdate(b: Building, dt: number): void {
           x: b.x + s / 2 + (Math.random() - 0.5) * 2,
           y: b.y + s + 1.5 + Math.random(),
         };
-        u.gx = rp.x + (Math.random() - 0.5) * 1.4;
-        u.gy = rp.y + (Math.random() - 0.5) * 1.4;
-        u.order = 'move';
         u.stance = G.stance;
+        giveOrder(u, { order: 'move', ...placeFor(u, rp.x, rp.y) });
         G.stats.trained++;
         // Per soort tellen, voor de doelen (de eerste keer staat er nog niets: dan 0)
         const count = G.stats[k];

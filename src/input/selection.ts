@@ -1,5 +1,5 @@
-import type { Building, Camp, Foe, Mobile, RivalBuilding, Unit, Villager } from '../types';
 // Selecteren en opdrachten geven (lopen, aanvallen, verzamelen).
+import type { Building, Camp, Foe, Mobile, RivalBuilding, TargetKind, Tile, Unit, Villager } from '../types';
 import { store } from '../core/store';
 import { sfx } from '../audio/sound';
 import { CN, W } from '../config';
@@ -9,7 +9,9 @@ import { RES } from '../data/resources';
 import { UNITS } from '../data/units';
 import { fxRing } from '../game/fx';
 import { canBuyChunk } from '../game/placement';
+import { isOpponent, manyPlayers } from '../game/players';
 import { G, bById } from '../game/state';
+import { middle } from '../game/walking';
 import { sel } from '../core/sel';
 import { mouse } from './input';
 import { placeHere } from './placing';
@@ -42,7 +44,8 @@ export function campAt(X: number, Y: number): Camp | undefined {
     c => c.alive && tx >= c.x - 0.6 && tx <= c.x + 2.6 && ty >= c.y - 0.6 && ty <= c.y + 2.6,
   );
 }
-export function bAtScreen(X: number, Y: number): Building | null {
+/** Het gebouw op deze plek van het scherm, van welke speler ook, of null. */
+function buildingAt(X: number, Y: number): Building | null {
   const id = pickGroup(X, Y, BG3, 'bid');
   if (id != null) {
     const b = bById.get(id);
@@ -53,6 +56,53 @@ export function bAtScreen(X: number, Y: number): Building | null {
     iy = Math.floor(ty);
   if (!inb(ix, iy)) return null;
   return bById.get(bmap[iy * W + ix]) || null;
+}
+/** Jouw gebouw op deze plek van het scherm, of null. */
+export function bAtScreen(X: number, Y: number): Building | null {
+  const b = buildingAt(X, Y);
+  return b && b.owner === G.nr ? b : null;
+}
+/** Iets van een andere speler op deze plek van het scherm (alleen als je samen speelt), of null. */
+export function otherAt(
+  X: number,
+  Y: number,
+): { kind: 'unit' | 'villager' | 'building'; t: Unit | Villager | Building } | null {
+  if (!manyPlayers()) return null;
+  const others = G.players.filter(p => p.nr !== G.nr && !p.over),
+    u = nearScreen(
+      others.flatMap(p => p.us),
+      X,
+      Y,
+      16,
+      LIFT,
+    );
+  if (u) return { kind: 'unit', t: u };
+  const v = nearScreen(
+    others.flatMap(p => p.vs),
+    X,
+    Y,
+    16,
+    LIFT,
+  );
+  if (v) return { kind: 'villager', t: v };
+  const b = buildingAt(X, Y);
+  return b && b.owner !== G.nr ? { kind: 'building', t: b } : null;
+}
+/** Iets wat je soldaten kunnen aanvallen, met de naam die in het bevel hoort. */
+interface Enemy {
+  kind: TargetKind;
+  t: Foe | Camp | RivalBuilding | Unit | Villager | Building;
+}
+/** Wat je op deze plek van het scherm kunt aanvallen: een vijand, een kamp, een rivaal of een tegenspeler. */
+export function enemyAt(X: number, Y: number): Enemy | null {
+  const f = foeAt(X, Y);
+  if (f) return { kind: 'foe', t: f };
+  const c = campAt(X, Y);
+  if (c) return { kind: 'camp', t: c };
+  const rb = rbAt(X, Y);
+  if (rb) return { kind: 'rival', t: rb };
+  const other = otherAt(X, Y);
+  return other && isOpponent(other.t.owner) ? other : null;
 }
 /** Het gebouw van een rivaal op deze plek van het scherm, of null. */
 export function rbAt(X: number, Y: number) {
@@ -74,6 +124,7 @@ export function clearSel() {
   sel.rb = null;
   sel.rival = null;
   sel.rivalUnit = null;
+  sel.other = null;
   store.demolishArm = 0;
 }
 /** Wie of wat er niet meer is (gesneuveld, afgebroken, veroverd), gaat ook uit de selectie. */
@@ -81,6 +132,7 @@ export function pruneSelection(): void {
   if (sel.vs.size) keepLiving(sel.vs, G.vs);
   if (sel.us.size) keepLiving(sel.us, G.us);
   if (sel.b !== null && !bById.has(sel.b)) sel.b = null;
+  if (sel.other && !otherSelected()) sel.other = null;
   if (sel.camp !== null && !G.camps.some(c => c.id === sel.camp && c.alive)) sel.camp = null;
   if (sel.rb !== null && !rbById.has(sel.rb)) sel.rb = null;
   if (sel.rival !== null && !G.rivals.some(r => r.id === sel.rival && !r.dead)) {
@@ -88,17 +140,31 @@ export function pruneSelection(): void {
     sel.rivalUnit = null;
   }
 }
+/** Wat je van een andere speler hebt aangeklikt, als het er nog is. */
+export function otherSelected(): Unit | Villager | Building | undefined {
+  if (!sel.other) return undefined;
+  const { kind, id } = sel.other;
+  if (kind === 'building') return bById.get(id);
+  for (const p of G.players) {
+    const found = kind === 'unit' ? p.us.find(u => u.id === id) : p.vs.find(v => v.id === id);
+    if (found) return found;
+  }
+  return undefined;
+}
 function keepLiving(ids: Set<number>, living: { id: number }[]): void {
   const alive = new Set(living.map(e => e.id));
   for (const id of ids) if (!alive.has(id)) ids.delete(id);
 }
-/** Rechtsklik (of tik) met een selectie: soldaten en dorpelingen doen wat bij die plek past. */
-function command(X: number, Y: number, tx: number, ty: number) {
+/**
+ * Rechtsklik (of tik) met een selectie: soldaten en dorpelingen doen wat bij die plek past. Met `later` (Shift) pas
+ * na wat ze al moeten doen.
+ */
+function command(X: number, Y: number, tx: number, ty: number, later: boolean) {
   const us = [...sel.us],
     vs = [...sel.vs];
   let did = false;
   if (us.length) {
-    const answer = commandSoldiers(us, X, Y, tx, ty);
+    const answer = commandSoldiers(us, X, Y, tx, ty, later);
     if (answer === 'wait') return true; // eerst een waarschuwing: nog niets doen
     did = true;
   }
@@ -111,30 +177,43 @@ function command(X: number, Y: number, tx: number, ty: number) {
   return did;
 }
 /** Soldaten: aanvallen wat er staat, of anders erheen lopen. 'wait' als er eerst een tweede klik nodig is. */
-function commandSoldiers(us: number[], X: number, Y: number, tx: number, ty: number): 'done' | 'wait' {
-  const f = foeAt(X, Y),
-    c = !f && campAt(X, Y),
-    rb = !f && !c && rbAt(X, Y),
-    target: Foe | Camp | RivalBuilding | null | undefined | false = f || c || rb;
-  if (!target) {
-    // Lopen; met meer soldaten in formatie (zie game/army.ts)
-    give({ c: 'move', us, x: tx, y: ty, mode: 'move' });
+function commandSoldiers(
+  us: number[],
+  X: number,
+  Y: number,
+  tx: number,
+  ty: number,
+  later: boolean,
+): 'done' | 'wait' {
+  const enemy = enemyAt(X, Y);
+  if (!enemy) {
+    // Lopen; met meer soldaten in formatie (zie game/formation.ts)
+    give({ c: 'move', us, x: tx, y: ty, mode: 'move', later });
     fxRing(tx, ty, '#ffffff');
     return 'done';
   }
+  const { kind, t } = enemy;
   // Soldaten van een bondgenoot die jou helpen, val je niet aan
-  if (f && f.helper) {
-    toast(`Deze soldaten van ${RIVAL[rivalById(f.rival)?.k as string]?.n || 'je bondgenoot'} helpen jou.`);
+  if (t.kind === 'f' && t.helper) {
+    toast(`Deze soldaten van ${RIVAL[rivalById(t.rival)?.k as string]?.n || 'je bondgenoot'} helpen jou.`);
     return 'wait';
   }
   // Zonder oorlog is dit een verrassingsaanval: eerst een waarschuwing, pas de tweede klik valt aan
-  const rival = surpriseTarget(target);
+  const rival = t.kind === 'f' || t.kind === 'c' || t.kind === 'rb' ? surpriseTarget(t) : null;
   if (rival && !confirmSurprise(rival)) return 'wait';
-  give({ c: 'attack', us, kind: f ? 'foe' : c ? 'camp' : 'rival', id: target.id });
-  const s = f ? 0 : rb ? B[rb.type].size / 2 : 1;
-  fxRing(target.x + s, target.y + s, '#c0473b');
+  give({ c: 'attack', us, kind, id: t.id, later });
+  const at = middle(t);
+  fxRing(at.x, at.y, '#c0473b');
   toast(`${us.length} ${us.length === 1 ? 'eenheid valt' : 'eenheden vallen'} aan.`);
   return 'done';
+}
+/** Je trok een rij met de rechtermuisknop: je soldaten gaan precies op die lijn staan. */
+export function rowOrder(from: Tile, to: Tile, later: boolean): void {
+  const mode = store.cmdMode ?? 'move';
+  give({ c: 'row', us: [...sel.us], x: from[0], y: from[1], x2: to[0], y2: to[1], mode, later });
+  if (!later) store.cmdMode = null;
+  sfx('tick');
+  store.uiDirty = true;
 }
 /** Dorpelingen: bouwen, op de akker werken, verzamelen of erheen lopen. Geeft false als er niets te doen valt. */
 function commandWorkers(vs: number[], X: number, Y: number, tx: number, ty: number): boolean {
@@ -183,7 +262,7 @@ export function leftClick(sx: number, sy: number, shift: boolean, ctrl?: boolean
     return;
   }
   if (store.cmdMode && sel.us.size) {
-    issueOrder(store.cmdMode, tx, ty);
+    issueOrder(store.cmdMode, tx, ty, shift);
     return;
   }
   const u = unitAt(X, Y);
@@ -210,15 +289,15 @@ export function leftClick(sx: number, sy: number, shift: boolean, ctrl?: boolean
     store.uiDirty = true;
     return;
   }
-  if (sel.us.size && (foeAt(X, Y) || campAt(X, Y) || rbAt(X, Y))) {
-    command(X, Y, tx, ty);
+  if (sel.us.size && enemyAt(X, Y)) {
+    command(X, Y, tx, ty, shift);
     return;
   }
   if (sel.vs.size && inb(ix, iy)) {
     const b = bAtScreen(X, Y),
       i = iy * W + ix;
     if ((b && (!b.done || b.type === 'farm')) || (nodeVis(i) && !NODES[node[i]].pump && isUnl(ix, iy))) {
-      command(X, Y, tx, ty);
+      command(X, Y, tx, ty, shift);
       return;
     }
   }
@@ -234,6 +313,15 @@ export function leftClick(sx: number, sy: number, shift: boolean, ctrl?: boolean
   if (c) {
     clearSel();
     sel.camp = c.id;
+    store.uiDirty = true;
+    return;
+  }
+  // Iets van een andere speler: bekijken
+  const other = otherAt(X, Y);
+  if (other) {
+    sfx('select');
+    clearSel();
+    sel.other = { kind: other.kind, id: other.t.id };
     store.uiDirty = true;
     return;
   }
@@ -256,7 +344,7 @@ export function leftClick(sx: number, sy: number, shift: boolean, ctrl?: boolean
     return;
   }
   if (mouse.touch && (sel.us.size || sel.vs.size) && inb(ix, iy) && !nodeVis(iy * W + ix)) {
-    command(X, Y, tx, ty);
+    command(X, Y, tx, ty, shift);
     return;
   }
   if (inb(ix, iy) && nodeVis(iy * W + ix)) {
@@ -276,7 +364,7 @@ export function leftClick(sx: number, sy: number, shift: boolean, ctrl?: boolean
   if (!shift) clearSel();
   store.uiDirty = true;
 }
-export function rightClick(sx: number, sy: number) {
+export function rightClick(sx: number, sy: number, shift: boolean) {
   const [X, Y] = s2iso(sx, sy),
     [tx, ty] = s2t(sx, sy);
   if (store.cmdMode) {
@@ -299,7 +387,7 @@ export function rightClick(sx: number, sy: number) {
     return;
   }
   if (sel.vs.size || sel.us.size) {
-    command(X, Y, tx, ty);
+    command(X, Y, tx, ty, shift);
     return;
   }
   const b = sel.b && bById.get(sel.b);
@@ -312,10 +400,10 @@ export function rightClick(sx: number, sy: number) {
   clearSel();
   store.uiDirty = true;
 }
-function issueOrder(mode: 'amove' | 'patrol', tx: number, ty: number) {
+function issueOrder(mode: 'amove' | 'patrol', tx: number, ty: number, later: boolean) {
   const us = [...sel.us],
     n = us.length;
-  give({ c: 'move', us, x: tx, y: ty, mode });
+  give({ c: 'move', us, x: tx, y: ty, mode, later });
   fxRing(tx, ty, mode === 'amove' ? '#e3584a' : '#e2b92c');
   toast(
     mode === 'amove'
@@ -323,7 +411,8 @@ function issueOrder(mode: 'amove' | 'patrol', tx: number, ty: number) {
       : `Patrouille: ${n} ${n === 1 ? 'eenheid loopt' : 'eenheden lopen'} heen en weer.`,
   );
   sfx('tick');
-  store.cmdMode = null;
+  // Houd je Shift vast, dan klik je zo nog een punt aan
+  if (!later) store.cmdMode = null;
   store.uiDirty = true;
 }
 /** Eenheden en dorpelingen binnen een kader op het scherm (soldaten gaan voor als die erin staan). */
@@ -360,6 +449,26 @@ export function selectSameType(e: Unit | Villager) {
   clearSel();
   if (e.kind === 'u') G.us.filter(o => o.k === e.k && onScreen(o)).forEach(o => sel.us.add(o.id));
   else G.vs.filter(o => !o.hidden && o.job === e.job && onScreen(o)).forEach(o => sel.vs.add(o.id));
+  sfx('select');
+  store.uiDirty = true;
+}
+
+/** De selectie van vóór Tab, en welke soort je daar nu van hebt gekozen. */
+let tabbed: { all: number[]; kind: string } | null = null;
+/** Tab: kies van je selectie één soort soldaat, bij elke druk de volgende, en daarna weer iedereen. */
+export function selectNextKind(): void {
+  const now = selUnits();
+  const same = (kind: string) => G.us.filter(u => tabbed!.all.includes(u.id) && u.k === kind).map(u => u.id);
+  // Koos je intussen zelf iets anders? Dan beginnen we opnieuw
+  if (tabbed && same(tabbed.kind).join() !== now.map(u => u.id).join()) tabbed = null;
+  tabbed ??= { all: now.map(u => u.id), kind: '' };
+  const all = G.us.filter(u => tabbed!.all.includes(u.id)),
+    kinds = Object.keys(UNITS).filter(k => all.some(u => u.k === k)),
+    next = kinds[kinds.indexOf(tabbed.kind) + 1];
+  sel.us.clear();
+  for (const u of all) if (!next || u.k === next) sel.us.add(u.id);
+  if (next) tabbed.kind = next;
+  else tabbed = null;
   sfx('select');
   store.uiDirty = true;
 }

@@ -12,12 +12,14 @@ import { ghostPos } from '../input/placing';
 import { sel } from '../core/sel';
 import { CUR } from '../input/cursors';
 import { drag, mouse } from '../input/input';
-import { bAtScreen, campAt, foeAt, rbAt, unitAt, villAt } from '../input/selection';
+import { bAtScreen, campAt, foeAt, otherAt, rbAt, unitAt, villAt } from '../input/selection';
+import { isOpponent } from '../game/players';
 import { ownerAt } from '../game/rivals';
 import { rivalBuildingTip, rivalLandTip, rivalUnitTip } from './rivals';
 import { VH, VW, cv } from '../render/scene';
 import { bShort } from './buildmenu';
 import { chevronsHTML, rankTip } from './army';
+import { otherTip } from './others';
 import { unitRank } from '../game/army';
 import { esc, fmt } from './format';
 import { $ } from '../util/dom';
@@ -98,10 +100,12 @@ export function updateHover() {
     c = campAt(X, Y),
     b = bAtScreen(X, Y),
     rb = !b && rbAt(X, Y); // gebouw van een rivaal
-  const enemy = f || c || rb;
-  cv.style.cursor = sel.us.size && enemy ? CUR.atk : u || v || b || c || rb ? CUR.hand : CUR.def;
+  // Iets van een andere speler (alleen als je samen speelt)
+  const other = u || v || b || c || rb || f ? null : otherAt(X, Y)?.t;
+  const enemy = f || c || rb || (other && isOpponent(other.owner));
+  cv.style.cursor = sel.us.size && enemy ? CUR.atk : u || v || b || c || rb || other ? CUR.hand : CUR.def;
   // Wat onder de muis staat krijgt een omlijning (zie render.ts)
-  const hit = f || u || v || c || b || rb;
+  const hit = f || u || v || c || b || rb || other;
   store.hover = hit ? { kind: hit.kind, id: hit.id } : null;
   if (f && f.rival) h = rivalUnitTip(f);
   else if (f && f.boss) {
@@ -115,6 +119,7 @@ export function updateHover() {
     h = `<b>${esc(v.name)}</b><span>${v.job === 'auto' ? 'Automatisch' : v.job === 'build' ? 'Bouwer' : RES[v.job].n}${v.carry.amt ? ` · draagt ${v.carry.amt}` : ''}</span>`;
   else if (c) h = `<b>Vijandelijk kamp</b><span>Niveau ${c.tier + 1} · klik om te bekijken</span>`;
   else if (rb) h = rivalBuildingTip(rb);
+  else if (other) h = otherTip(other);
   else if (b) {
     const d = B[b.type];
     h = `<b>${d.n}</b><span>${b.done ? bShort(b.type) : 'In aanbouw · ' + Math.floor((b.prog / b.bt) * 100) + '%'}</span>`;

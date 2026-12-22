@@ -1,20 +1,28 @@
 // Legerbesturing in beeld: de groepenbalk boven de onderbalk, rangstreepjes en een tip voor nieuwe spelers.
-import type { Unit } from '../types';
+import type { Formation, Unit } from '../types';
 import { store } from '../core/store';
 import { markTip, tipSeen } from '../core/tips';
 import { sfx } from '../audio/sound';
 import {
+  BACK_BONUS,
+  FORMATIONS,
+  FORMATION_KEYS,
   GROUP_KEYS,
+  HILL_BONUS,
   ROLE_ORDER,
   type GroupKey,
+  type Role,
   closeTogether,
+  formationSlots,
   killsToNextRank,
   rankName,
   roleWord,
   unitRole,
 } from '../data/army';
-import { UNITS } from '../data/units';
+import { UNITS, beatenBy } from '../data/units';
+import { onHill } from '../game/aim';
 import { groupMembers, unitRank } from '../game/army';
+import { formOf } from '../game/formation';
 import { G } from '../game/state';
 import { sel } from '../core/sel';
 import { clearSel } from '../input/selection';
@@ -313,7 +321,7 @@ export function rankTip(u: Unit): string {
 const speedText = (spd: number): string => String(spd).replace('.', ',');
 
 // Lopen ze niet allemaal even snel? Zeg dan hoe snel de groep gaat en wie dat bepaalt, in cijfers.
-// Staan ze ver uit elkaar, dan loopt ieder op eigen tempo (zie formationMove in game/army.ts).
+// Staan ze ver uit elkaar, dan loopt ieder op eigen tempo (zie game/formation.ts).
 function paceText(us: Unit[]): string {
   const speeds = us.map(u => UNITS[u.k].spd);
   const slow = Math.min(...speeds),
@@ -336,3 +344,51 @@ export function formationLineHTML(us: Unit[]): string {
   const vetText = vets ? ` · ${vets} ${vets === 1 ? 'veteraan' : 'veteranen'}` : '';
   return `<div class="formline"><span class="fl">Formatie</span>${parts.join(' · ')}${paceText(us)}${vetText}</div>`;
 }
+
+/** Een klein plaatje van een opstelling: elke stip is een soldaat, van bovenaf gezien (ze kijken naar boven). */
+function formationIcon(form: Formation): string {
+  const roles: Role[] = [...Array<Role>(6).fill('front'), ...Array<Role>(4).fill('ranged')],
+    slots = formationSlots(roles, 1, form),
+    all = ROLE_ORDER.flatMap(role => slots[role].map(slot => ({ ...slot, role }))),
+    wide = Math.max(...all.map(s => Math.max(Math.abs(s.side), Math.abs(s.back)))) * 1.15,
+    dots = all.map(
+      s =>
+        `<circle cx="${s.side.toFixed(2)}" cy="${s.back.toFixed(2)}" r="${wide * 0.13}" ${s.role === 'ranged' ? 'opacity=".5"' : ''}/>`,
+    );
+  return `<svg viewBox="${-wide} ${-wide} ${wide * 2} ${wide * 2}" aria-hidden="true" fill="currentColor">${dots.join('')}</svg>`;
+}
+const FORM_ICONS = Object.fromEntries(FORMATION_KEYS.map(form => [form, formationIcon(form)]));
+
+/** Vier knopjes om te kiezen hoe een groep loopt en staat. */
+export function formButtonsHTML(us: Unit[]): string {
+  if (us.length < 2) return '';
+  const now = formOf(us);
+  const buttons = FORMATION_KEYS.map(form => {
+    const { n, t } = FORMATIONS[form],
+      on = form === now;
+    return `<button class="formbtn${on ? ' on' : ''}" data-form="${form}" aria-pressed="${on}" title="${t}">${FORM_ICONS[form]}${n}</button>`;
+  });
+  return `<div class="forms" role="group" aria-label="Opstelling">${buttons.join('')}</div>`;
+}
+
+/** Wat er nu meetelt bij deze soldaten: waar ze goed en slecht tegen zijn, waar ze staan, en wat ze nog gaan doen. */
+export function plansHTML(us: Unit[]): string {
+  const lines: string[] = [],
+    kinds = new Set(us.map(u => u.k));
+  if (kinds.size === 1) {
+    const U = UNITS[us[0].k],
+      risks = beatenBy(U, G.age).map(k => UNITS[k].n.toLowerCase());
+    if (U.bonus) lines.push(`${U.bonus.d[0].toUpperCase()}${U.bonus.d.slice(1)}`);
+    if (risks.length) lines.push(`Pas op voor: ${esc(risks.join(', '))}`);
+  }
+  const shooters = us.filter(u => UNITS[u.k].proj),
+    high = shooters.filter(u => onHill(u.x, u.y)).length;
+  if (high)
+    lines.push(`${high === us.length ? 'Op' : `${high} op`} een heuvel: +${percent(HILL_BONUS)}% schade`);
+  if (us.length > 1 && shooters.length < us.length)
+    lines.push(`Val van twee kanten aan: een klap in de rug is +${percent(BACK_BONUS)}%`);
+  const next = Math.max(...us.map(u => u.todo?.length ?? 0));
+  if (next) lines.push(`Daarna nog ${next} ${next === 1 ? 'opdracht' : 'opdrachten'}`);
+  return lines.length ? `<div class="formline plans">${lines.join(' · ')}</div>` : '';
+}
+const percent = (mul: number): number => Math.round((mul - 1) * 100);

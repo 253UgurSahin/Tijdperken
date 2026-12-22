@@ -1,3 +1,4 @@
+// Gevechten: schade, schoten, wie er in de buurt is, en de aanvallen die 's nachts komen.
 import type {
   Building,
   Camp,
@@ -12,9 +13,7 @@ import type {
   Unit,
   Villager,
 } from '../types';
-// Gevechten: soldaten, vijanden, torens en projectielen.
 import { store } from '../core/store';
-import { screenRight } from '../core/view';
 import { CN, H, W } from '../config';
 import { B } from '../data/buildings';
 import { difficulty, raidMatch, type RaidMatch } from '../data/difficulty';
@@ -24,49 +23,22 @@ import { computeAvail } from './caches';
 import { gain } from './economy';
 import { beam, boom, burst, floater } from './fx';
 import { G, bById } from './state';
-import { add, mul } from './bonus';
-import { armsMul } from './upgrades';
+import { mul } from './bonus';
 import { unhide } from './villagers';
 import { dist } from '../util/math';
-import { findPath, follow } from '../world/pathfinding';
-import {
-  landOwner,
-  nearestRivalBuilding,
-  nextRivalBuilding,
-  rivalBuildingDestroyed,
-  rivalHurt,
-  rivalThink,
-  startReturn,
-  rbById,
-} from './rivals';
-import { bmap, foeWalk, freeWalk, isUnl, nearestWall, setBlk, walkable } from '../world/world';
+import { landOwner, rivalBuildingDestroyed, rivalHurt, startReturn, rbById } from './rivals';
+import { bmap, isUnl, setBlk, walkable } from '../world/world';
 import { wonderDestroyed } from './wonders';
 import { bossDefeated, bossForRaid } from './bosses';
-import { gateDestroyed, gateHurt, isCharging, raidBoost } from './finale';
-import {
-  allyHelp,
-  atWarWith,
-  atWarWithTeam,
-  commonEnemyBeaten,
-  fairTarget,
-  helpersNear,
-  yourPower,
-} from './diplomacy';
+import { gateDestroyed, gateHurt, raidBoost } from './finale';
+import { allyHelp, atWarWith, commonEnemyBeaten, fairTarget, yourPower } from './diplomacy';
 import { spreadOut } from '../data/finale';
-import { creditKill, veteranMul } from './army';
+import { creditKill } from './army';
 import { theWonder } from '../data/wonders';
 import { hallFell } from './fall';
 import { foesAbout, people } from './near';
-import {
-  NOBODY,
-  allBuildings,
-  asPlayer,
-  isOpponent,
-  manyPlayers,
-  opponents,
-  playerAt,
-  playerOnLand,
-} from './players';
+import { NOBODY, asPlayer, isOpponent, manyPlayers, opponents, playerAt, playerOnLand } from './players';
+import { middle } from './walking';
 import { note, out, sfx, sfxAt, toast, type ShotLook } from './signals';
 
 /** Een schot: schade, spatschade, laser, kleur, groot projectiel, beginhoogte, van een vijand, geluid. */
@@ -84,19 +56,10 @@ interface FireOpts {
   snd?: string;
 }
 
-export function tpos(t: Target): { x: number; y: number; rad: number } {
-  // Een gebouw: van jou ('b') of van een rivaal ('rb')
-  if (t.kind === 'b' || t.kind === 'rb') {
-    const s = B[t.type].size;
-    return { x: t.x + s / 2, y: t.y + s / 2, rad: s / 2 };
-  }
-  if (t.kind === 'c') return { x: t.x + 1, y: t.y + 1, rad: 1.2 };
-  return { x: t.x, y: t.y, rad: 0.25 };
-}
 export const isDead = (t: Target | null | undefined): boolean | undefined =>
   !t || t.dead || t.hidden || (t.kind === 'c' && !t.alive) || (t.kind === 'f' && t.retreat);
 /** Voor welke speler vecht deze aanvaller? Soldaten en torens voor hun eigenaar, een helper voor wie hij helpt. */
-function sideOf(a: Target): number {
+export function sideOf(a: Target): number {
   if (a.kind === 'u' || a.kind === 'b' || a.kind === 'v') return a.owner;
   return a.kind === 'f' && a.helper ? (a.pl ?? 0) : NOBODY;
 }
@@ -104,7 +67,7 @@ function sideOf(a: Target): number {
  * Doel t krijgt schade. `side`: het nummer van de speler die aanvalt, of NOBODY (vijanden).
  * `by`: de soldaat die raakte (of niets). Verslaat hij zo een vijand, dan telt die overwinning voor hem.
  */
-function hit(t: Target, dmg: number, side: number, by: Unit | null = null): void {
+export function hit(t: Target, dmg: number, side: number, by: Unit | null = null): void {
   if (isDead(t)) return;
   // De gevolgen zijn voor de eigenaar van het doel; is dat een vijand, dan voor de speler die aanvalt
   const whose = 'owner' in t ? t.owner : side;
@@ -242,7 +205,7 @@ export function fire(from: Target, x: number, y: number, t: Target, o: FireOpts)
     beam(x, y, t.x, t.y, '#5ff0ff');
     return;
   }
-  const p = tpos(t);
+  const p = middle(t);
   const look: ShotLook = {
     spd: o.big ? 11 : 15,
     splash: o.splash || 0,
@@ -270,7 +233,7 @@ export function updateProj(dt: number) {
   if (!G.proj.length) return;
   for (const p of G.proj) {
     if (!isDead(p.t)) {
-      const q = tpos(p.t);
+      const q = middle(p.t);
       p.lx = q.x;
       p.ly = q.y;
     }
@@ -363,7 +326,7 @@ export function nearestFoe(x: number, y: number, r: number, air?: boolean | 1): 
   );
 }
 /** Het dichtstbijzijnde gebouw van een tegenstander binnen r tegels (muren alleen als er niets anders is). */
-function nearestEnemyBuilding(x: number, y: number, r: number, owner?: number): Building | null {
+export function nearestEnemyBuilding(x: number, y: number, r: number, owner?: number): Building | null {
   let best: Building | null = null,
     bd = r;
   for (const other of opponents()) {
@@ -379,365 +342,6 @@ function nearestEnemyBuilding(x: number, y: number, r: number, owner?: number): 
     }
   }
   return best;
-}
-/** Het doel van een aanval is gevallen: wat nu? Een muur: door naar het echte doel. Een gebouw: het volgende. */
-function nextTarget(u: Unit): Target | null {
-  const fallen = u.tgt!;
-  if (u.breach && u.breach.wall === fallen) return isDead(u.breach.goal) ? null : u.breach.goal;
-  if (fallen.kind === 'rb') return nextRivalBuilding(fallen);
-  if (fallen.kind === 'b') return nearestEnemyBuilding(fallen.x, fallen.y, 14, fallen.owner);
-  return null;
-}
-// Schade van een eigen eenheid tegen doel t: basis × wapens × onderzoek × rol-bonus × rang (veteranen).
-// Met honger (geen voedsel) doet het leger half zoveel schade.
-function udmg(u: Unit, t: Target): number {
-  // Is het doel een soldaat van een andere speler, dan staat bij zijn soort of hij een ruiter, tank, ... is
-  const role = t.kind === 'u' ? { ...UNITS[t.k], kind: 'u', air: UNITS[t.k].fly } : t;
-  return (
-    UNITS[u.k].dmg *
-    bonusMul(UNITS[u.k], role) *
-    armsMul() *
-    mul('army.dmg') *
-    (u.k === 'drone' || u.k === 'exo' ? mul('robot.dmg') : 1) *
-    veteranMul(u) *
-    (armyHungry() ? 0.5 : 1)
-  );
-}
-export function uUpdate(u: Unit, dt: number) {
-  const U = UNITS[u.k],
-    SP = U.spd * mul('army.speed') * mul('move.all');
-  u.anim += dt;
-  if (u.flash) u.flash -= dt;
-  if (u.swing && u.swing > 0) u.swing -= dt;
-  const restHeal = u.order === 'guard' && !u.tgt ? 1.5 : 0; // rusten op wacht
-  const bonusHeal = 2 * add('heal'); // het leger geneest dubbel zo snel als het volk
-  // Met honger geneest niemand (zie armyHungry)
-  if (!armyHungry()) u.hp = Math.min(u.mhp, u.hp + dt * (restHeal + bonusHeal));
-  if (u.tgt && isDead(u.tgt)) {
-    const next = u.order === 'attack' ? nextTarget(u) : null;
-    u.tgt = next;
-    u.path = null;
-    if (!next && u.order === 'attack') u.order = 'guard';
-  }
-  u.scan -= dt;
-  if (u.scan <= 0) {
-    u.scan = 0.4;
-    if (!u.tgt || u.order !== 'attack') {
-      const st = u.stance || 'guard',
-        am = u.order === 'amove' || u.order === 'patrol',
-        leash = am ? 8 : st === 'hold' ? U.r + 0.3 : st === 'aggr' ? 11 : u.order === 'move' ? 4.5 : 7;
-      const f = nearestFoe(u.x, u.y, leash, U.air);
-      // In een aanvalsmars of op aanvallen: ook gebouwen van rivalen en tegenstanders in de buurt aanvallen
-      // (alleen van rivalen waarmee het oorlog is: zo begin je niet per ongeluk een oorlog)
-      const rb =
-        !f && !u.tgt && (am || st === 'aggr')
-          ? nearestRivalBuilding(u.x, u.y, leash, 0, true) || nearestEnemyBuilding(u.x, u.y, leash)
-          : null;
-      // Op wacht (niet "stand houden") verdedigt hij je land vanzelf: zie nearestIntruder hieronder
-      const defender = u.order === 'guard' && st !== 'hold';
-      const chasingIntruder =
-        defender && !!u.tgt && (u.tgt.kind === 'f' || u.tgt.kind === 'u') && isIntruder(u.tgt);
-      if (rb) u.tgt = rb;
-      else if (
-        f &&
-        (st === 'aggr' ||
-          u.order !== 'guard' ||
-          dist(f.x, f.y, u.gx, u.gy) < (st === 'hold' ? U.r + 0.5 : 11))
-      )
-        u.tgt = f;
-      else if (u.order === 'guard' && !f && u.tgt && dist(u.x, u.y, u.gx, u.gy) > 10 && !chasingIntruder)
-        u.tgt = null;
-      // Valt er iemand je land aan? Dan gaat hij erop af, ook ver van zijn post. Daarna loopt hij terug.
-      if (!u.tgt && defender) u.tgt = nearestIntruder(u.x, u.y, U.air);
-    }
-  }
-  u.cd -= dt;
-  if (u.tgt) {
-    const p = tpos(u.tgt),
-      d = dist(u.x, u.y, p.x, p.y) - p.rad;
-    if (d <= U.r) {
-      u.path = null;
-      u.dir = screenRight(p.x - u.x, p.y - u.y) < 0 ? -1 : 1;
-      if (u.stance === 'hold' && u.order !== 'attack') {
-        /* blijf staan */
-      }
-      if (u.cd <= 0) {
-        u.cd = U.rate;
-        u.swing = 0.2;
-        if (U.proj)
-          fire(u, u.x, u.y, u.tgt, {
-            dmg: udmg(u, u.tgt),
-            splash: U.splash,
-            big: U.big,
-            col: U.fly ? '#7ff7ff' : U.splash ? '#ffbd6b' : '#fff3c4',
-            h0: U.fly ? 22 : 12,
-            snd: U.snd,
-          });
-        else {
-          if (U.snd) sfxAt(U.snd, u.x, u.y, 0.15);
-          hit(u.tgt, udmg(u, u.tgt), u.owner, u);
-        }
-      }
-    } else if (u.stance === 'hold' && u.order === 'guard') {
-      u.tgt = null;
-    } else chase(u, p, dt, SP, U.fly);
-    return;
-  }
-  // In formatie lopen ze samen in het tempo van de langzaamste (zie formationMove in game/army.ts).
-  // Vechten doen ze wel op hun eigen snelheid (hierboven).
-  const walk = u.pace ? Math.min(SP, u.pace * mul('army.speed') * mul('move.all')) : SP;
-  if (u.order === 'move' || u.order === 'attack' || u.order === 'amove') {
-    if (moveToward(u, u.gx, u.gy, dt, u.order === 'attack' ? SP : walk, U.fly)) {
-      u.order = 'guard';
-      u.pace = 0;
-    }
-    return;
-  }
-  if (u.order === 'patrol') {
-    if (moveToward(u, u.gx, u.gy, dt, walk, U.fly)) {
-      const a = u.gx,
-        b2 = u.gy;
-      // Bij patrouilleren is het tweede punt (px, py) altijd gezet
-      u.gx = u.px!;
-      u.gy = u.py!;
-      u.px = a;
-      u.py = b2;
-      u.path = null;
-    }
-    return;
-  }
-  if (dist(u.x, u.y, u.gx, u.gy) > 0.8) moveToward(u, u.gx, u.gy, dt, SP, U.fly);
-}
-function chase(e: Unit | Foe, p: { x: number; y: number }, dt: number, spd: number, fly?: boolean | 1) {
-  if (fly) {
-    const dx = p.x - e.x,
-      dy = p.y - e.y,
-      d = Math.hypot(dx, dy) || 1;
-    e.x += (dx / d) * spd * dt;
-    e.y += (dy / d) * spd * dt;
-    e.dir = screenRight(dx, dy) < 0 ? -1 : 1;
-    return;
-  }
-  e.pt -= dt;
-  // Vijanden lopen niet door jouw muren; helpers van een bondgenoot lopen zoals jouw eigen mensen
-  const foe = e.kind === 'f' && !e.helper,
-    mode = foe ? 2 : true;
-  // Een nieuwe route: meteen bij een nieuw doel (dan is er nog geen pad), daarna om de anderhalve seconde
-  if (!e.path || e.pt <= 0) {
-    e.pt = 1.5;
-    const pp = findPath(e.x | 0, e.y | 0, Math.floor(p.x), Math.floor(p.y), mode);
-    if (pp === null) {
-      // Er staat een muur tussen: eerst daardoorheen. (Soldaten breken alleen muren van tegenstanders.)
-      const w = nearestWall(e.x, e.y, foe ? () => true : isOpponent);
-      if (w && w !== e.tgt) {
-        if (e.kind === 'f') e.rt = 6;
-        else if (e.tgt) e.breach = { wall: w, goal: e.tgt };
-        e.tgt = w;
-        e.path = findPath(e.x | 0, e.y | 0, w.x, w.y, mode) || [];
-        return;
-      }
-    }
-    e.path = pp || [];
-  }
-  if (e.path.length) follow(e, dt, spd);
-  else {
-    const dx = p.x - e.x,
-      dy = p.y - e.y,
-      d = Math.hypot(dx, dy) || 1;
-    const nx = e.x + (dx / d) * spd * dt,
-      ny = e.y + (dy / d) * spd * dt;
-    if ((foe ? foeWalk : freeWalk)(nx | 0, ny | 0)) {
-      e.x = nx;
-      e.y = ny;
-    }
-  }
-}
-export function moveToward(
-  e: Unit | Foe,
-  x: number,
-  y: number,
-  dt: number,
-  spd: number,
-  fly?: boolean | 1,
-): boolean {
-  if (dist(e.x, e.y, x, y) < 0.35) {
-    e.path = null;
-    return true;
-  }
-  if (fly) {
-    const dx = x - e.x,
-      dy = y - e.y,
-      d = Math.hypot(dx, dy),
-      st = spd * dt;
-    if (d <= st) {
-      e.x = x;
-      e.y = y;
-      return true;
-    }
-    e.x += (dx / d) * st;
-    e.y += (dy / d) * st;
-    e.dir = screenRight(dx, dy) < 0 ? -1 : 1;
-    return false;
-  }
-  if (!e.path) {
-    e.path = findPath(e.x | 0, e.y | 0, x | 0, y | 0, e.kind === 'f' && !e.helper ? 2 : true);
-    if (!e.path) {
-      if (e.kind === 'u') {
-        e.gx = e.x;
-        e.gy = e.y;
-      }
-      return true;
-    }
-  }
-  if (follow(e, dt, spd)) {
-    e.path = null;
-    if (dist(e.x, e.y, x, y) < 0.7) {
-      e.x = x;
-      e.y = y;
-    }
-    return true;
-  }
-  return false;
-}
-// Een kamp opzoeken op nummer. Elke bewaker vraagt dit elke speltik: daarom een opzoeklijst, die opnieuw
-// gemaakt wordt als de lijst met kampen verandert.
-let campMap = new Map<number, Camp>(),
-  campMapOf: Camp[] | null = null,
-  campMapLen = -1;
-function campById(id: number): Camp | undefined {
-  if (campMapOf !== G.camps || campMapLen !== G.camps.length) {
-    campMap = new Map(G.camps.map(c => [c.id, c]));
-    campMapOf = G.camps;
-    campMapLen = G.camps.length;
-  }
-  return campMap.get(id);
-}
-/**
- * Waar vijand f op afgaat. Eerst wie er vlakbij staat (van welke speler ook), en anders een gebouw van de speler
- * waar hij voor kwam. Een kampbewaker gaat nooit zelf op een gebouw af.
- */
-export function foeTarget(f: Foe): Unit | Villager | Building | Foe | null {
-  const reach = f.camp ? 7 : 5.5;
-  const near = people.nearest(f.x, f.y, reach, e => {
-    if (e.dead || e.hidden || !angryAt(f, e.owner)) return false;
-    return e.kind === 'v' || !UNITS[e.k].fly || f.air || f.proj;
-  });
-  let best: Unit | Villager | Building | Foe | null = near,
-    bd = near ? dist(f.x, f.y, near.x, near.y) : reach;
-  // Helpers van een bondgenoot vechten mee, dus vallen aanvallers ook hen aan
-  for (const h of helpersNear(f.x, f.y, bd)) {
-    if (h.rival === f.rival) continue;
-    const d = dist(f.x, f.y, h.x, h.y);
-    if (d < bd) {
-      bd = d;
-      best = h;
-    }
-  }
-  if (best || f.camp) return best;
-  bd = 1e9;
-  // Tijdens de finale gaan aanvallers liever op de sterrenpoort af (alsof hij 15 tegels dichterbij staat)
-  const gateBias = isCharging() ? 15 : 0;
-  for (const b of G.bs) {
-    const p = tpos(b);
-    const d = dist(f.x, f.y, p.x, p.y) - (B[b.type].def ? 3 : 0) - (b.type === 'stargate' ? gateBias : 0);
-    if (d < bd) {
-      bd = d;
-      best = b;
-    }
-  }
-  return best;
-}
-/** Valt deze vijand mensen van speler `nr` aan? Soldaten van een rivaal alleen wie ze aanvallen of met wie het oorlog is. */
-function angryAt(f: Foe, nr: number): boolean {
-  if (!f.rival || !manyPlayers()) return true;
-  const team = G.players[nr].team;
-  return (f.pl !== undefined && G.players[f.pl].team === team) || atWarWithTeam(f.rival, team);
-}
-
-// Bouwt iemand vlak bij een kamp, dan vallen de bewakers dat gebouw aan. Eén keer per seconde per kamp kijken.
-const nearCamp = new WeakMap<Camp, { until: number; building: Building | null }>();
-function buildingNearCamp(c: Camp): Building | null {
-  const known = nearCamp.get(c);
-  if (known && known.until > G.t && !(known.building && known.building.dead)) return known.building;
-  const building = allBuildings().find(b => dist(b.x, b.y, c.x, c.y) < 8) || null;
-  nearCamp.set(c, { until: G.t + 1, building });
-  return building;
-}
-export function fUpdate(f: Foe, dt: number) {
-  f.anim += dt;
-  if (f.flash) f.flash -= dt;
-  if (f.swing && f.swing > 0) f.swing -= dt;
-  if (f.retreat) {
-    f.alpha -= dt * 0.35;
-    const dx = f.x - G.home.x,
-      dy = f.y - G.home.y,
-      d = Math.hypot(dx, dy) || 1;
-    f.x += (dx / d) * f.spd * dt;
-    f.y += (dy / d) * f.spd * dt;
-    if (f.alpha <= 0) f.dead = true;
-    return;
-  }
-  if (f.camp) {
-    const c = campById(f.camp);
-    if (!c || !c.alive) {
-      f.camp = 0;
-      f.retreat = true;
-      return;
-    }
-    f.rt -= dt;
-    // (zonder doel wachten we ook even: anders zoekt elke bewaker zonder doel elke tik opnieuw)
-    if (f.rt <= 0 || (f.tgt && isDead(f.tgt))) {
-      f.rt = 1;
-      f.tgt = foeTarget(f) || buildingNearCamp(c);
-      f.aggro = !!f.tgt;
-    }
-    if (f.tgt && dist(f.x, f.y, f.hx, f.hy) > 12) {
-      f.tgt = null;
-      f.aggro = false;
-    }
-    if (!f.tgt) {
-      f.aggro = false;
-      moveToward(f, f.hx, f.hy, dt, f.spd * 0.7, f.air);
-      return;
-    }
-  } else if (f.rival) {
-    // Soldaten van een rivaal: thuis op wacht, onderweg of aanvallend (zie game/rivals.ts)
-    if (!rivalThink(f, dt)) return;
-  } else {
-    f.rt -= dt;
-    if (!f.tgt || isDead(f.tgt) || f.rt <= 0) {
-      const n = foeTarget(f);
-      if (n !== f.tgt) f.path = null;
-      f.tgt = n;
-      f.rt = 2;
-    }
-    if (!f.tgt) return;
-  }
-  // Hier is er altijd een doel: zonder doel ging het hierboven al terug (bij een rivaal: zie rivalThink)
-  const p = tpos(f.tgt!),
-    d = dist(f.x, f.y, p.x, p.y) - p.rad;
-  if (d <= f.r) {
-    f.path = null;
-    f.dir = screenRight(p.x - f.x, p.y - f.y) < 0 ? -1 : 1;
-    f.cd -= dt;
-    if (f.cd <= 0) {
-      f.cd = f.rate;
-      f.swing = 0.2;
-      if (f.proj)
-        fire(f, f.x, f.y, f.tgt!, {
-          dmg: f.dmg,
-          foe: f.helper ? 0 : 1, // een helper van een bondgenoot schiet op jouw vijanden
-          ally: !!f.helper,
-          allyOf: f.helper ? f.rival : 0,
-          col: f.air ? '#ff6a5a' : '#ff9b6b',
-          big: f.big,
-          splash: f.splash ?? (f.big ? 1 : 0),
-          h0: f.air ? 22 : 12,
-          snd: f.uk ? f.snd : FOES[f.type].snd, // een rivaal heeft gewone soldaten, met hun eigen geluid
-        });
-      else hit(f.tgt!, f.dmg, sideOf(f));
-    }
-  } else chase(f, p, dt, f.spd, f.air);
 }
 /** Deze spelers liggen eruit: wie op hen afging, gaat weg (soldaten van een rivaal gaan naar huis). */
 export function sendHome(players: number[]): void {
@@ -912,7 +516,7 @@ function intruders(): (Foe | Unit)[] {
 }
 
 /** De dichtstbijzijnde aanvaller in je land (zie isIntruder), of null. Zonder `air` geen vliegers. */
-function nearestIntruder(x: number, y: number, air?: boolean | 1): Foe | Unit | null {
+export function nearestIntruder(x: number, y: number, air?: boolean | 1): Foe | Unit | null {
   let best: Foe | Unit | null = null,
     bestDist = Infinity;
   for (const f of intruders()) {
@@ -924,6 +528,12 @@ function nearestIntruder(x: number, y: number, air?: boolean | 1): Foe | Unit | 
     }
   }
   return best;
+}
+
+/** Extra schade van een soort soldaat tegen doel t (zie bonus in data/units.ts). */
+export function bonusAgainst(k: string, t: Target): number {
+  // Is het doel een soldaat van een andere speler, dan staat bij zijn soort of hij een ruiter, tank, ... is
+  return bonusMul(UNITS[k], t.kind === 'u' ? { ...UNITS[t.k], kind: 'u', air: UNITS[t.k].fly } : t);
 }
 
 /** Hoeveel voedsel je leger nu per minuut eet (zie foodUpkeep in data/units.ts). */

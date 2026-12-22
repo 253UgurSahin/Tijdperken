@@ -27,7 +27,8 @@ import { RES, RKEYS } from '../data/resources';
 import { UNITS } from '../data/units';
 import { computeAvail, computeCaches } from '../game/caches';
 import { chips } from '../game/fx';
-import { isDead, tpos } from '../game/military';
+import { isDead } from '../game/military';
+import { middle } from '../game/walking';
 import { NOBODY, startWith } from '../game/players';
 import { bindRival, rbById, rebuildLand, rivalById } from '../game/rivals';
 import { markRoadsChanged } from '../game/roads';
@@ -499,7 +500,7 @@ export function showShot(from: number, at: number, x: number, y: number, look: S
     shooter = things.get(from);
   if (shooter?.kind === 'b') shooter.cd = B[shooter.type].def?.rate ?? 1;
   if (!t) return;
-  const aim = tpos(t);
+  const aim = middle(t);
   const shot: Projectile = {
     ...look,
     x,
@@ -524,7 +525,7 @@ export function flyShots(dt: number): void {
   for (const p of G.proj) {
     p.prevX = p.x;
     p.prevY = p.y;
-    if (!isDead(p.t)) ({ x: p.lx, y: p.ly } = tpos(p.t));
+    if (!isDead(p.t)) ({ x: p.lx, y: p.ly } = middle(p.t));
     const dx = p.lx - p.x,
       dy = p.ly - p.y,
       away = Math.hypot(dx, dy),

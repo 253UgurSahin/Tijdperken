@@ -92,6 +92,7 @@ interface DevTools {
   /** Zet de welvaart van een huis meteen op n (0 vervallen .. 4 prachtig). */
   grade?: (b: Building, n: number) => void;
   army?: typeof army;
+  formation?: typeof formation;
   armyUI?: typeof armyUI;
   /** Geeft soldaat u meteen n overwinningen (standaard 3) en geeft hem terug. */
   kills?: (u: Unit, n?: number) => Unit;
@@ -316,11 +317,13 @@ window.__tp.grade = (b, n) => {
   b.grade = n;
   b.gradeT = 0;
 };
-// Legerbesturing: groepen, veteranen en formatie (__tp.army.formationMove(__tp.G.us, x, y, 'move')),
+// Legerbesturing: groepen, veteranen en formatie (__tp.formation.formationMove(__tp.G.us, x, y, 'move')),
 // of geef een soldaat meteen overwinningen: __tp.kills(u, 8) maakt hem elite
 import * as army from './game/army';
+import * as formation from './game/formation';
 import * as armyUI from './ui/army';
 window.__tp.army = army;
+window.__tp.formation = formation;
 window.__tp.armyUI = armyUI;
 window.__tp.kills = (u, n = 3) => {
   for (let k = 0; k < n; k++) army.creditKill(u);
