@@ -122,7 +122,7 @@ function destroyBuilding(b: Building, side: number) {
   setBlk(b, false);
   for (let dy = 0; dy < d.size; dy++) for (let dx = 0; dx < d.size; dx++) bmap[(b.y + dy) * W + b.x + dx] = 0;
   G.bs = G.bs.filter(x => x !== b);
-  // Eerst wie erin schuilde naar buiten (unhide zoekt het gebouw nog op), dan pas uit de lijst
+  // Eerst wie erin schuilde naar buiten (comeOutside zoekt het gebouw nog op), dan pas uit de lijst
   everyoneOut(b);
   bById.delete(b.id);
   if (!d.wall) G.stats.lost++; // muren tellen niet: die zijn er juist om stuk te gaan

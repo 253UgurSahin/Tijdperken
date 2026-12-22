@@ -88,6 +88,14 @@ function stepAside(r: Role, v: Villager): void {
   goal.x = Math.cos(lane) * 0.15;
   goal.z = Math.sin(lane) * 0.15;
   workFacing = NaN;
+  // Is hij er, dan staat hij al precies goed: naast zijn boom of muur (zie game/workplace.ts)
+  if (v.face !== undefined && v.state !== 'walk') {
+    goal.x = goal.z = 0;
+    workFacing = v.face;
+    r.settled = false;
+    r.edge = -1;
+    return;
+  }
   const x = place.x,
     z = place.z,
     tx = Math.floor(x),

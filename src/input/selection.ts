@@ -5,18 +5,17 @@ import { sfx } from '../audio/sound';
 import { CN, W } from '../config';
 import { B } from '../data/buildings';
 import { NODES } from '../data/nodes';
-import { RES } from '../data/resources';
 import { UNITS, onFoot } from '../data/units';
 import { fxRing } from '../game/fx';
 import { crewRoom } from '../game/crew';
 import { canBuyChunk } from '../game/placement';
 import { isOpponent, manyPlayers } from '../game/players';
-import { isDamaged } from '../game/repair';
 import { G, bById } from '../game/state';
 import { middle } from '../game/walking';
 import { sel } from '../core/sel';
 import { mouse } from './input';
 import { placeHere } from './placing';
+import { workOrderAt, type WorkOrder } from './workorders';
 import { proj, s2iso, s2t } from '../render/camera';
 import { nearScreen, pickGroup } from '../render/picking';
 import { BG3, CG3 } from '../render/sync';
@@ -28,7 +27,7 @@ import { setExpand, toast } from '../ui/hud';
 import { give } from '../ui/send';
 import { confirmSurprise } from '../ui/surprise';
 import { canDemolish, noDemolishText } from '../game/wonders';
-import { bmap, inb, isUnl, node, nodeVis, road, walkable } from '../world/world';
+import { bmap, inb, isUnl, node, nodeVis, road } from '../world/world';
 import { VH, VW } from '../render/scene';
 
 /** Alle soldaten die je kunt zien (wie in een toren zit, kun je niet aanwijzen). */
@@ -172,7 +171,7 @@ function command(X: number, Y: number, tx: number, ty: number, later: boolean) {
     if (answer === 'wait') return true; // eerst een waarschuwing: nog niets doen
     did = true;
   }
-  if (vs.length && commandWorkers(vs, X, Y, tx, ty)) {
+  if (vs.length && commandWorkers(vs, X, Y, tx, ty, later)) {
     did = true;
     fxRing(Math.floor(tx) + 0.5, Math.floor(ty) + 0.5, '#ffffff');
   }
@@ -225,29 +224,25 @@ export function rowOrder(from: Tile, to: Tile, later: boolean): void {
   sfx('tick');
   store.uiDirty = true;
 }
-/** Dorpelingen: bouwen, op de akker werken, verzamelen of erheen lopen. Geeft false als er niets te doen valt. */
-function commandWorkers(vs: number[], X: number, Y: number, tx: number, ty: number): boolean {
-  const ix = Math.floor(tx),
-    iy = Math.floor(ty),
-    i = iy * W + ix,
-    b = bAtScreen(X, Y);
-  if (b && !b.done) {
-    give({ c: 'buildAt', vs, b: b.id });
-    toast(`${vs.length} × naar de bouwplaats.`);
-  } else if (b && isDamaged(b)) {
-    give({ c: 'fixAt', vs, b: b.id });
-    toast(`${vs.length} × aan het repareren.`);
-  } else if (b && crewRoom(b)) {
-    give({ c: 'enter', b: b.id, us: [], vs });
-  } else if (b && b.type === 'farm') {
-    give({ c: 'farmAt', vs, b: b.id });
-    toast(`${vs.length} × naar de akker.`);
-  } else if (inb(ix, iy) && nodeVis(i) && !NODES[node[i]].pump && isUnl(ix, iy)) {
-    give({ c: 'gatherAt', vs, i });
-    toast(`${vs.length} × naar ${RES[NODES[node[i]].res].n.toLowerCase()}.`);
-  } else if (walkable(ix, iy)) {
-    give({ c: 'walkTo', vs, x: ix, y: iy });
-  } else return false;
+/** Wat doen je dorpelingen als je hier rechtsklikt? (Zie input/workorders.ts.) */
+export const workersAt = (X: number, Y: number, tx: number, ty: number): WorkOrder | null =>
+  workOrderAt({
+    b: bAtScreen(X, Y),
+    enemy: !!enemyAt(X, Y),
+    tx,
+    ty,
+    loaded: selVills().some(v => v.carry.amt > 0),
+  });
+/** Dorpelingen aan het werk zetten. Geeft false als er hier niets te doen valt. */
+function commandWorkers(vs: number[], X: number, Y: number, tx: number, ty: number, later: boolean): boolean {
+  const order = workersAt(X, Y, tx, ty);
+  if (!order) return false;
+  if (!order.send) {
+    toast(order.what, 'bad');
+    return false;
+  }
+  order.send(vs, later);
+  toast(`${vs.length} × ${later ? 'daarna ' : ''}${order.what}.`);
   return true;
 }
 export function leftClick(sx: number, sy: number, shift: boolean, ctrl?: boolean) {

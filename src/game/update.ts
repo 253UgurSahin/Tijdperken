@@ -17,6 +17,7 @@ import { countCrews } from './crew';
 import { fUpdate } from './foes';
 import { armyUpkeep, isRaider, updateProj } from './military';
 import { uUpdate } from './soldiers';
+import { passEachOther } from './passing';
 import { keepApart } from './spacing';
 import { updateRivals } from './rivals';
 import { giveRole } from './roles';
@@ -76,6 +77,7 @@ export function update(dt: number) {
   updateCamps(dt); // de patrouilles van de kampen lopen hun rondes
   updateFoes(dt);
   keepApart(); // soldaten en vijanden staan niet op elkaar (zie game/spacing.ts)
+  passEachOther(); // en dorpelingen lopen om elkaar heen (zie game/passing.ts)
   updateRivals(dt); // rivaliserende beschavingen: bouwen, trainen, aanvallen (zie game/rivals.ts)
   eachPlayer(() => updateFinale(dt)); // de sterrenpoort laadt op (zie game/finale.ts)
   updateMeteors(dt);

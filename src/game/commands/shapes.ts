@@ -52,11 +52,16 @@ export const COMMANDS = {
   group: { g: oneOf(...GROUP_KEYS), ids },
 
   // ---- dorpelingen (vs: hun nummers) ----
-  buildAt: { vs: ids, b: id },
-  farmAt: { vs: ids, b: id },
+  // Een groep verdeelt zich over de bomen, akkers of bouwplaatsen eromheen. later (met Shift): achteraan in hun rij
+  buildAt: { vs: ids, b: id, later: maybe(yesNo) },
+  farmAt: { vs: ids, b: id, later: maybe(yesNo) },
   /** Verzamel op tegel i. */
-  gatherAt: { vs: ids, i: id },
-  walkTo: { vs: ids, x: number, y: number },
+  gatherAt: { vs: ids, i: id, later: maybe(yesNo) },
+  /** Breng wat ze dragen naar opslag b. */
+  dropAt: { vs: ids, b: id, later: maybe(yesNo) },
+  walkTo: { vs: ids, x: number, y: number, later: maybe(yesNo) },
+  /** Vergeet alle klussen, en ga verder met je gewone werk. */
+  forget: { vs: ids },
   /** Een vaste taak: een grondstof, 'build' (bouwen) of 'auto' (kies zelf). */
   job: { vs: ids, job: text },
   /** Eén dorpeling meer of minder op deze taak. */
@@ -67,6 +72,8 @@ export const COMMANDS = {
   helpBuild: { b: id },
   trainVillager: {},
   autoTrain: { on: yesNo },
+  /** Zoekt iemand zonder werk (of een bouwer zonder bouwwerk) zelf iets nuttigs? */
+  selfWork: { on: yesNo },
 
   // ---- verdedigen ----
   /** De alarmbel: iedereen naar binnen, of weer aan het werk. */
@@ -79,13 +86,15 @@ export const COMMANDS = {
   /** Waar toren b op mikt (all: al je torens). */
   aim: { b: id, pick: oneOf(...TOWER_AIM_KEYS), all: maybe(yesNo) },
   /** Deze dorpelingen repareren (of blussen) gebouw b. */
-  fixAt: { vs: ids, b: id },
+  fixAt: { vs: ids, b: id, later: maybe(yesNo) },
 
   // ---- bouwen en slopen ----
-  /** Zet een gebouw neer. vs: dorpelingen die het meteen gaan bouwen. */
-  place: { type: text, x: id, y: id, vs: ids },
+  /** Spaar voor dit gebouw: wie zelf zijn werk kiest, haalt eerst wat je ervoor mist. */
+  wish: { type: text },
+  /** Zet een gebouw neer. vs: dorpelingen die het gaan bouwen (later: na wat ze al moeten doen). */
+  place: { type: text, x: id, y: id, vs: ids, later: maybe(yesNo) },
   /** Een hele rij van hetzelfde (wegen, muren) van (x, y) naar (x2, y2). */
-  placeLine: { type: text, x: id, y: id, x2: id, y2: id, vs: ids },
+  placeLine: { type: text, x: id, y: id, x2: id, y2: id, vs: ids, later: maybe(yesNo) },
   demolish: { b: id },
   demolishLine: { x: id, y: id, x2: id, y2: id },
   roadRemove: { i: id },

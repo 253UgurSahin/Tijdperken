@@ -12,7 +12,7 @@ import { ghostPos } from '../input/placing';
 import { sel } from '../core/sel';
 import { CUR } from '../input/cursors';
 import { drag, mouse } from '../input/input';
-import { bAtScreen, campAt, foeAt, otherAt, rbAt, unitAt, villAt } from '../input/selection';
+import { bAtScreen, campAt, foeAt, otherAt, rbAt, unitAt, villAt, workersAt } from '../input/selection';
 import { isOpponent } from '../game/players';
 import { ownerAt } from '../game/rivals';
 import { rivalBuildingTip, rivalLandTip, rivalUnitTip } from './rivals';
@@ -131,6 +131,9 @@ export function updateHover() {
     } else if (ownerAt(ix, iy)) h = rivalLandTip(ownerAt(ix, iy));
     else if (!isUnl(ix, iy)) h = `<b>Onontgonnen land</b><span>Breid je gebied uit om hier te bouwen</span>`;
   }
+  // Heb je dorpelingen gekozen, dan zeggen we erbij wat ze hier doen als je rechtsklikt
+  const order = h && sel.vs.size ? workersAt(X, Y, mouse.tx, mouse.ty) : null;
+  if (order?.send && order.what !== 'lopen') h += `<span class="rmb">Rechtsklik: ${order.what}</span>`;
   if (!h) {
     tip.hidden = true;
     return;

@@ -6,6 +6,7 @@ import { GATHER, RES } from '../../data/resources';
 import { avail } from '../../game/caches';
 import { popCap, popNow, trainCost } from '../../game/entities';
 import { G } from '../../game/state';
+import { hasNoWork } from '../../game/villagers';
 import { selectIdle } from '../../input/input';
 import { costHTML, gem } from '../format';
 import { sigs } from '../../core/redraw';
@@ -34,6 +35,7 @@ export function renderJobs() {
     counts,
     rows,
     G.autoTrain,
+    G.selfWork,
     G.training,
     G.trainQ,
     popNow(),
@@ -67,8 +69,8 @@ export function renderJobs() {
         ? `<details class="fold jobsfix" ${open ? 'open' : ''}><summary>Taken zelf verdelen${fixed ? `<span class="small">${fixed} vast</span>` : ''}</summary>${jobRows()}</details>`
         : '<p class="why" style="margin:6px 0 0">Je dorpelingen kiezen zelf het werk dat het hardst nodig is.</p>'
     }
-    <div class="cmd" style="margin-top:10px">${CB('data-act="train"', '☺', 'Trainen', { dis: !(popNow() < popCap() && G.res.food >= trainCost()), cost: costHTML({ food: trainCost() }, true), tip: 'Train een dorpeling in het stamhuis' })}${adv ? CB('data-act="idle"', '☉', 'Zonder werk', { tip: 'Selecteer wie niets doet' }) + CB('data-act="auto"', '↻', G.autoTrain ? 'Vanzelf trainen: aan' : 'Vanzelf trainen: uit', { on: G.autoTrain, tip: 'Het stamhuis traint vanzelf dorpelingen als er voedsel en plek is' }) : ''}</div>
-    <div class="statline ${popNow() >= popCap() && G.bs.some(b => b.type !== 'townhall' && B[b.type].pop && b.done) ? 'warn' : ''}"><i class="dot"></i>${popNow() >= popCap() ? (G.bs.some(b => b.type !== 'townhall' && B[b.type].pop) ? 'Vol: bouw meer woningen' : 'Bouw een hut voor meer inwoners') : G.training ? `Traint${G.trainQ ? ` · ${G.trainQ} in wachtrij` : ''}` : `${inside ? inside + ' binnen · ' : ''}${G.vs.filter(v => !v.hidden && v.state === 'idle').length} stilstaand`}</div>${welvaartBar(hint)}`,
+    <div class="cmd" style="margin-top:10px">${CB('data-act="train"', '☺', 'Trainen', { dis: !(popNow() < popCap() && G.res.food >= trainCost()), cost: costHTML({ food: trainCost() }, true), tip: 'Train een dorpeling in het stamhuis' })}${adv ? CB('data-act="idle"', '☉', 'Zonder werk', { tip: 'Kies de volgende die niets doet (I), of met Shift allemaal' }) + CB('data-act="auto"', '↻', G.autoTrain ? 'Vanzelf trainen: aan' : 'Vanzelf trainen: uit', { on: G.autoTrain, tip: 'Het stamhuis traint vanzelf dorpelingen als er voedsel en plek is' }) + CB('data-act="self"', '↺', G.selfWork ? 'Zelf bijspringen: aan' : 'Zelf bijspringen: uit', { on: G.selfWork, tip: 'Wie een vaste taak heeft maar er niets voor vindt (zoals een bouwer zonder bouwplaats), helpt zolang ergens anders mee' }) : ''}</div>
+    <div class="statline ${popNow() >= popCap() && G.bs.some(b => b.type !== 'townhall' && B[b.type].pop && b.done) ? 'warn' : ''}"><i class="dot"></i>${popNow() >= popCap() ? (G.bs.some(b => b.type !== 'townhall' && B[b.type].pop) ? 'Vol: bouw meer woningen' : 'Bouw een hut voor meer inwoners') : G.training ? `Traint${G.trainQ ? ` · ${G.trainQ} in wachtrij` : ''}` : `${inside ? inside + ' binnen · ' : ''}${G.vs.filter(hasNoWork).length} zonder werk`}</div>${welvaartBar(hint)}`,
   );
 }
 
@@ -120,8 +122,9 @@ $('#jobs').addEventListener('click', e => {
   if (plus) give({ c: 'moreWork', job: plus });
   else if (minus) give({ c: 'lessWork', job: minus });
   else if (act === 'train') give({ c: 'trainVillager' });
-  else if (act === 'idle') selectIdle();
+  else if (act === 'idle') selectIdle(e.shiftKey);
   else if (act === 'auto') give({ c: 'autoTrain', on: !G.autoTrain });
+  else if (act === 'self') give({ c: 'selfWork', on: !G.selfWork });
   sigs.jobs = null;
   store.uiDirty = true;
 });

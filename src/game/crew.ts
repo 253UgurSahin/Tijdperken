@@ -3,11 +3,11 @@ import type { Building, Unit, Villager } from '../types';
 import { store } from '../core/store';
 import { B } from '../data/buildings';
 import { HALL_ROOM, SOLDIER_HELP, TOWER_ROOM, VILLAGER_HELP } from '../data/towers';
-import { walkable } from '../world/world';
 import { orderDone } from './orders';
 import { G, bById } from './state';
-import { unhide } from './villagers';
+import { comeOutside } from './shelter';
 import { chase, gapTo, middle } from './walking';
+import { besideDoor } from './workplace';
 
 /** Hoeveel mensen er in dit gebouw kunnen om mee te schieten (0 = daar kun je niet in). */
 export function crewRoom(b: Building): number {
@@ -103,7 +103,7 @@ export function comeOut(u: Unit): void {
   u.tower = undefined;
   if (!u.hidden) return;
   u.hidden = false;
-  if (b) [u.x, u.y] = doorOf(b, u.id);
+  if (b) [u.x, u.y] = besideDoor(b, u.id);
   u.gx = u.x;
   u.gy = u.y;
   countCrews();
@@ -117,19 +117,6 @@ export function everyoneOut(b: Building): void {
       if (!u.hidden) [u.gx, u.gy] = [u.x, u.y];
       comeOut(u);
     }
-  for (const v of G.vs) if (v.hidden && v.shelter === b.id) unhide(v);
+  for (const v of G.vs) if (v.hidden && v.shelter === b.id) comeOutside(v);
   countCrews();
-}
-/** Een vrije plek naast het gebouw: het liefst aan de voorkant. */
-function doorOf(b: Building, nth: number): [number, number] {
-  const size = B[b.type].size,
-    front: [number, number][] = [],
-    back: [number, number][] = [];
-  for (let k = 0; k < size; k++) {
-    front.push([b.x + k + 0.5, b.y + size + 0.4], [b.x + size + 0.4, b.y + k + 0.5]);
-    back.push([b.x - 0.4, b.y + k + 0.5], [b.x + k + 0.5, b.y - 0.4]);
-  }
-  const free = (spots: [number, number][]) => spots.filter(([x, y]) => walkable(x | 0, y | 0)),
-    open = free(front).length ? free(front) : free(back);
-  return open.length ? open[nth % open.length] : [b.x + 0.5, b.y + size + 0.4];
 }

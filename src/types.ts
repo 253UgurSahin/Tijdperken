@@ -258,8 +258,27 @@ export interface Villager extends Hittable {
   shelter?: number;
   /** Jij zette hem in een toren: daar blijft hij, ook als het veilig is. */
   post?: boolean;
-  /** De bouwplaats, of het kapotte gebouw, waar jij hem naartoe stuurde. */
-  prefSite?: Building | null;
+  /** De klus die jij hem gaf, en wat er daarna komt (met Shift, zie game/errands.ts). */
+  errand?: Errand | null;
+  todo?: Errand[];
+  /** De plek waar hij werkt of naartoe loopt: daar gaat niemand anders staan (zie game/workplace.ts). */
+  spot?: { x: number; y: number } | null;
+  /** Welke kant hij op kijkt als hij bezig is, bijvoorbeeld naar zijn boom (hoek, net als bij een soldaat). */
+  face?: number;
+}
+/** Een klus voor een dorpeling (zie game/errands.ts). */
+export interface Errand {
+  /** Bouwen, repareren, iets halen, op de akker werken, ergens heen lopen, afleveren, of een toren in. */
+  do: 'build' | 'fix' | 'gather' | 'farm' | 'walk' | 'drop' | 'enter';
+  x: number;
+  y: number;
+  /** Het nummer van het gebouw. */
+  id?: number;
+  /** Bij halen: de tegel van de bron, en welke grondstof het is. */
+  i?: number;
+  res?: string;
+  /** Hij is eraan begonnen (of er aangekomen). */
+  begun?: boolean;
 }
 
 /** Wat een soldaat aan het doen is. enter: hij gaat een toren in om mee te schieten. */
@@ -898,6 +917,10 @@ export interface PlayerState {
   tools: number;
   carryCap: number;
   autoTrain: boolean;
+  /** Zoekt iemand zonder werk (of een bouwer zonder bouwwerk) zelf iets nuttigs? */
+  selfWork: boolean;
+  /** Je koos een gebouw dat je nog niet kunt betalen: tot dan (speltijd) halen ze eerst wat je ervoor mist. */
+  wish: { type: string; until: number } | null;
   trainQ: number;
   toolLvl: number;
   armsLvl: number;

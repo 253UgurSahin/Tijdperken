@@ -7,6 +7,7 @@ import { B } from '../data/buildings';
 import { demolishRow, placeRow } from './placing';
 import { armyOutside } from '../game/army';
 import { G, bById } from '../game/state';
+import { hasNoWork } from '../game/villagers';
 import { sel } from '../core/sel';
 import { canDemolish, noDemolishText } from '../game/wonders';
 import { CUR } from './cursors';
@@ -314,7 +315,7 @@ cv.addEventListener('pointerup', e => {
     // Eén tegel: gewoon een klik (gebouw, muur of weg); een strook: alle paden en muren erlangs weg
     if (drag.t0[0] === drag.t1[0] && drag.t0[1] === drag.t1[1]) leftClick(sx, sy, drag.shift, drag.ctrl);
     else demolishRow(drag.t0, drag.t1);
-  } else if (drag.mode === 'line' && store.placing) placeRow(drag.t0, drag.t1);
+  } else if (drag.mode === 'line' && store.placing) placeRow(drag.t0, drag.t1, drag.shift);
   drag = null;
   cv.style.cursor = CUR.def;
 });
@@ -488,7 +489,7 @@ addEventListener('keydown', e => {
       t.click();
     }
   } else if (k === 'k') toggleBell();
-  else if (k === 'i') selectIdle();
+  else if (k === 'i') selectIdle(e.shiftKey);
   else if ((k === 'delete' || k === 'backspace') && sel.b) {
     e.preventDefault();
     const b = bById.get(sel.b);
@@ -519,12 +520,14 @@ export function selectArmy() {
   else if (!sel.us.size) toast('Al je soldaten zitten in een toren.');
   store.uiDirty = true;
 }
-export function selectIdle() {
-  const idle = G.vs.filter(v => !v.hidden && v.state === 'idle');
+/** De volgende dorpeling zonder werk, met de camera erheen. Met `all` (Shift) allemaal tegelijk. */
+export function selectIdle(all = false) {
+  const idle = G.vs.filter(hasNoWork),
+    next = idle[(idle.findIndex(v => sel.vs.has(v.id)) + 1) % Math.max(1, idle.length)];
   clearSel();
-  if (idle.length) {
-    idle.forEach(v => sel.vs.add(v.id));
-    centerOn(idle[0].x, idle[0].y);
+  if (next) {
+    for (const v of all ? idle : [next]) sel.vs.add(v.id);
+    centerOn(next.x, next.y);
   } else toast('Niemand staat stil. Iedereen is aan het werk.');
   store.uiDirty = true;
 }

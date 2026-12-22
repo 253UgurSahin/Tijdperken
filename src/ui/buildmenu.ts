@@ -21,6 +21,7 @@ import { costHTML, esc, fmtDec, hy, theAge } from './format';
 import { sigs } from '../core/redraw';
 import { setHTML } from './header';
 import { toast } from './hud';
+import { give } from './send';
 import { insHandler, selCmds, selCtx } from './inspector';
 import { $ } from '../util/dom';
 import { clamp } from '../util/math';
@@ -265,8 +266,14 @@ function buildTileClick(c: HTMLElement) {
   clearSel();
   keepV.forEach(id => sel.vs.add(id));
   hideTip();
-  if (store.placing && !has(buildCost(k)))
-    toast(`Nog ${lackText(buildCost(k))} nodig. Je kunt alvast een plek zoeken.`);
+  if (store.placing && !has(buildCost(k))) {
+    // Wie zelf zijn werk kiest, haalt nu eerst wat je mist (zie goesFirst in game/work.ts)
+    give({ c: 'wish', type: k });
+    const helps = G.vs.some(v => v.job === 'auto');
+    toast(
+      `Nog ${lackText(buildCost(k))} nodig. ${helps ? 'Je dorpelingen halen dat nu eerst.' : 'Je kunt alvast een plek zoeken.'}`,
+    );
+  }
   sigs.grid = null;
   store.uiDirty = true;
 }
