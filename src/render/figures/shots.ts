@@ -1,5 +1,7 @@
 // Vuur en rook uit de loop bij een schot, en stof van hoeven en wielen.
+import { darkness } from '../../game/time';
 import { LAYER, emit, puff } from '../particles';
+import { pointOn } from './bake';
 import { METRE, frame, type Role } from './stage';
 
 /** Zwart kruit (veel rook), een geweer, een automatisch wapen, een straal, of het kanon van een mech. */
@@ -167,6 +169,24 @@ export function exhaust(r: Role, back: number, high: number): void {
     0x6d6963,
     0.32,
   );
+}
+
+const tip = [0, 0, 0];
+/** De vlam van een fakkel: vonken en wat rook vanaf een punt van een bot. */
+export function torchFlame(r: Role, bone: number, top: readonly number[]): void {
+  if (Math.random() > frame.dt * 16) return;
+  pointOn(r.row, bone, top, tip);
+  const m = METRE * r.look.size,
+    side = Math.cos(r.angle),
+    ahead = Math.sin(r.angle),
+    x = r.x + (tip[0] * side + tip[2] * ahead) * m,
+    y = (tip[1] + r.lift) * m,
+    z = r.z + (tip[2] * side - tip[0] * ahead) * m;
+  puff(LAYER.glow, 1, x, y, z, 0.05, 0.28, 0.35, 0.07, 0.015, 0xffa24a, 0.8);
+  // (in het donker een gloed eromheen, zodat je hem van ver ziet aankomen)
+  const dark = darkness();
+  if (dark > 0.2) emit(LAYER.glow, x, y, z, 0, 0, 0, 0.3, 0.46, 0.56, 0xff8a34, 0.13 * dark);
+  if (Math.random() < 0.3) puff(LAYER.soft, 1, x, y + 0.05, z, 0.04, 0.3, 1.1, 0.03, 0.11, 0x4a4440, 0.35);
 }
 
 /** Stof van hoeven of wielen: na elke `every` tegels een wolkje. */

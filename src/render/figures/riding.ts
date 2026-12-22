@@ -3,7 +3,19 @@ import { clip } from './bake';
 import { BEAST } from './beastrig';
 import { HORSE_PART } from './beasts';
 import type { Look } from './dress';
-import { aimOf, facing, ownTime, rankOf, struck, wear, type Act, type Fighter } from './fighters';
+import {
+  aimOf,
+  facing,
+  ownTime,
+  rankOf,
+  struck,
+  wear,
+  type Act,
+  type Fighter,
+  LEADER_GEAR,
+  isFleeing,
+  isLeader,
+} from './fighters';
 import { bits, horseLook, type Rider } from './mounts';
 import { dust } from './shots';
 import {
@@ -36,6 +48,12 @@ export const HORSE_PACE: Pace = {
 const SADDLE: [number, number, number] = [0, 1.45, 0.02],
   SEAT = 0.655;
 
+/** De mantel en banier van een aanvoerder zitten aan de ruiter vast: precies dezelfde plek en houding. */
+function wearAlong(r: Role): void {
+  const [man, gear] = r.mates;
+  if (gear) Object.assign(gear, man, { actor: gear.actor });
+}
+
 /** Een ruiter te paard. */
 export function onHorse(rider: Rider): Act {
   const w = rider.weapon,
@@ -51,19 +69,21 @@ export function onHorse(rider: Rider): Act {
       man = r.mates[0].actor,
       rank = rankOf(e),
       key = rider.kind + rank;
-    horse.team = man.team = teamColour(e);
+    horse.team = teamColour(e);
+    for (const mate of r.mates) mate.actor.team = horse.team;
     if (r.lookKey === key) return;
     r.lookKey = key;
     wear(man, fighterLook(rider, e.id, rank));
     wear(horse, r.look);
     if (rank >= 3) horse.parts |= bits([HORSE_PART.gold]);
   };
-  return {
+  const act: Act = {
     tall: 2.5,
     wide: 0.4,
     start(e) {
       const r = newRole(e, horseLook(rider, e.id), '');
       r.mates.push(newMate(rider.kind, [0, 0, 0], 0, { bone: BEAST.chest, at: SADDLE }));
+      if (isLeader(e)) r.mates.push(newMate(LEADER_GEAR, [0, 0, 0]));
       r.timerBefore = e.cd;
       dress(r, e);
       return r;
@@ -76,7 +96,7 @@ export function onHorse(rider: Rider): Act {
       struck(r, e);
       const { angle, near, ready } = aimOf(r, e, reach, false);
       if (r.speed > 0.3) {
-        walkAlong(r, moved, HORSE_PACE);
+        walkAlong(r, moved, HORSE_PACE, isFleeing(e));
         const fast = r.clip === clip(HORSE_PACE.fast);
         // Vlak voor de vijand gaat de lans omlaag en de sabel omhoog
         playMate(
@@ -112,6 +132,18 @@ export function onHorse(rider: Rider): Act {
       man.left = 0.95 * part;
       man.ahead = 0.55 * part;
       return Math.max(long, clip(name).seconds);
+    },
+  };
+  return {
+    ...act,
+    step(r, e, reach) {
+      act.step(r, e, reach);
+      wearAlong(r);
+    },
+    fall(r, age) {
+      const long = act.fall(r, age);
+      wearAlong(r);
+      return long;
     },
   };
 }
@@ -152,7 +184,7 @@ export const wolfAct: Act = {
     r.actors[0].team = teamColour(e);
     struck(r, e);
     if (r.speed > 0.25) {
-      walkAlong(r, moved, WOLF_PACE);
+      walkAlong(r, moved, WOLF_PACE, isFleeing(e));
       return;
     }
     const { angle, ready } = aimOf(r, e, reach, false);

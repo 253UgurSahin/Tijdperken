@@ -341,8 +341,8 @@ export interface Pace {
   fastFrom?: number;
 }
 /** Lopen, draven of rennen: de pas volgt precies de afgelegde weg, zodat voeten niet schuiven. */
-export function walkAlong(r: Role, moved: number, pace: Pace): void {
-  const v = r.speed / (METRE * r.look.size),
+export function walkAlong(r: Role, moved: number, pace: Pace, hurry = false): void {
+  const v = hurry ? Infinity : r.speed / (METRE * r.look.size),
     { slow, middle, fast, middleFrom = 3.4, fastFrom = 7.7 } = pace;
   // (met wat speling, zodat hij op de grens niet heen en weer springt)
   const now = r.clip === clip(slow) ? 0 : r.clip === clip(middle) ? 1 : r.clip === clip(fast) ? 2 : -1;

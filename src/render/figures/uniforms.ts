@@ -1,8 +1,9 @@
 // Welk figuur, welk wapen en welke kleuren bij elke soldaat en vijand horen. Zelfde nummer = zelfde uiterlijk.
 import { BOSS_SCALE } from '../../data/bosses';
+import type { FoeRole } from '../../data/foes';
 import { HAIR, SKIN, pickFrom, type Look } from './dress';
 import type { Weapon } from './fightclips';
-import { foeKind } from './foes';
+import { FOE_KEYS, ROGUE, foeKind } from './foes';
 import type { Shot } from './shots';
 import { KIT, soldierKind } from './soldiers';
 import { pick01 } from './vec';
@@ -27,6 +28,8 @@ export interface Uniform extends Dress {
   shot?: Shot;
   /** Straal van de ring op de grond, als hij groter is dan een mens (tegels). */
   wide?: number;
+  /** Heeft een brandende fakkel in zijn hand. */
+  torch?: boolean;
 }
 
 const FURS = [0x8a6a48, 0x7a5a3c, 0x9a7a54, 0x6b4e36],
@@ -216,6 +219,33 @@ const UNIFORMS: Record<string, Uniform> = {
     shot: 'ray',
   },
 
+  // Schutters van de rovers: zelfde wapens als jouw soldaten, maar armoediger en donkerder gekleed
+  roofslinger: {
+    kind: soldierKind('slinger'),
+    weapon: 'sling',
+    size: 1.02,
+    clothA: [0x5e4a38, 0x54463a],
+    clothB: [0x4a3a2c, 0x3d3026],
+    beard: 0.7,
+  },
+  speerwerper: {
+    kind: soldierKind('javelin'),
+    weapon: 'javelin',
+    size: 1.1,
+    clothA: [0x5a4433, 0x4a3a2e],
+    clothB: DARK_FURS,
+    beard: 0.8,
+    choose: [[KIT.optionA, KIT.optionB]],
+  },
+  boogschutter: {
+    kind: soldierKind('archer'),
+    weapon: 'bow',
+    size: 1.06,
+    clothA: [0x4a4038, 0x3f3a36],
+    clothB: [0x3d362e, 0x2f2c2a],
+    beard: 0.5,
+  },
+
   // Kampioenen te voet
   baas1: {
     kind: foeKind('baas1'),
@@ -256,6 +286,57 @@ const UNIFORMS: Record<string, Uniform> = {
     shot: 'ray',
   },
 };
+/** De kleren van dieven, brandstichters en sluipers, per soort vijand (het nummer uit FOES in data/units.ts). */
+const ROGUE_CLOTHES: Record<number, [number[], number[]]> = {
+  1: [
+    [0x5e4a38, 0x54463a],
+    [0x3f3226, 0x4a3b2b],
+  ],
+  2: [
+    [0x5a4433, 0x4a3a2e],
+    [0x3b2f25, 0x47392a],
+  ],
+  3: [
+    [0x4d4a42, 0x454038],
+    [0x2f3330, 0x3a3630],
+  ],
+  4: [
+    [0x3f3a52, 0x34465a],
+    [0x26303e, 0x2f2a3a],
+  ],
+  5: [
+    [0x4a4038, 0x3f3a36],
+    [0x2b2b2d, 0x35312c],
+  ],
+  8: [
+    [0x5f5a58, 0x4f4a55],
+    [0x2a2436, 0x24282f],
+  ],
+};
+for (const [type, [clothA, clothB]] of Object.entries(ROGUE_CLOTHES))
+  for (const role of ['thief', 'torch', 'sneak'] as const)
+    UNIFORMS[role + type] = {
+      kind: foeKind('rogue'),
+      weapon: role === 'torch' ? 'torch' : 'knife',
+      size: role === 'thief' ? 1.02 : 1.06,
+      clothA,
+      clothB,
+      choose: [[role === 'torch' ? ROGUE.torch : ROGUE.knife]],
+      torch: role === 'torch',
+    };
+
+/** Rollen met de wapens van een soldaat of een machine, per soort vijand. */
+const ROLE_FIGURES: Partial<Record<FoeRole, Record<number, string>>> = {
+  archer: { 1: 'roofslinger', 2: 'speerwerper', 3: 'boogschutter' },
+  ram: { 3: 'ram', 4: 'bombard', 5: 'fieldgun', 8: 'mech' },
+};
+/** Welk figuur bij een gewone vijand hoort: dat van zijn soort, of dat van zijn rol als die er anders uitziet. */
+export function foeFigure(type: number, role?: FoeRole): string {
+  const rogue = role === 'thief' || role === 'torch' || role === 'sneak';
+  if (rogue && ROGUE_CLOTHES[type]) return role + type;
+  return (role && ROLE_FIGURES[role]?.[type]) ?? FOE_KEYS[type];
+}
+
 /** Het tenue bij een sleutel ('archer', 'plunder', 'baas4'), of undefined als het geen soldaat te voet is. */
 export const uniformOf = (key: string): Uniform | undefined => UNIFORMS[key];
 
