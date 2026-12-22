@@ -16,7 +16,8 @@ export function nearScreen<T extends Clickable>(
     bd = Math.max(r, pxu() * 0.42);
   for (const e of list) {
     if (e.hidden || e.retreat) continue;
-    const [sx, sy, sz] = proj(e.x, lift(e), e.y);
+    // (de getekende plek: een houthakker staat naast zijn boom, niet erin)
+    const [sx, sy, sz] = proj(e.rx ?? e.x, lift(e), e.ry ?? e.y);
     if (sz > 1) continue;
     const d = Math.hypot(sx - X, sy - Y);
     if (d < bd) {

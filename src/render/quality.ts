@@ -184,7 +184,7 @@ function apply(name: string, later?: boolean) {
     }
   }
   configurePost(L);
-  setMaterialsOn(L.materials);
+  setMaterialsOn(L.materials, R3);
   setScatterDensity(L.scatter);
   setFineDetail(L.fine);
   setNodeDetail(L.fine, L.lushTrees);

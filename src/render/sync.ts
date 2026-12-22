@@ -4,7 +4,6 @@ import * as T3 from 'three';
 import { store } from '../core/store';
 import { CN, CS, H, TAU, W } from '../config';
 import { B } from '../data/buildings';
-import { RES } from '../data/resources';
 import { G } from '../game/state';
 import { sel } from '../core/sel';
 import { RINGG, quadG, ringAt } from './decals';
@@ -33,11 +32,12 @@ import { makeBuilding, makeCamp, wallMask } from './models';
 import { LEGEND_SPARK } from './legendmodels';
 import { homeGradeOf } from './homes';
 import { hideNode, nodesNeedUpdate, rebuildNodes } from './nodes';
-import { FOEK, makeUnit, makeVillager } from './people';
+import { FOEK, makeUnit } from './people';
+import { clearFigures, showFigures } from './figures/show';
 import { crowdBegin, crowdEnd, crowdFigure } from './crowd';
 import { drag } from '../input/input';
 import { entitiesInBox } from '../input/selection';
-import { animEntity, clearDying, initAnim, startDeath, type Animated } from './animate';
+import { animEntity, clearDying, initAnim, startDeath } from './animate';
 import { LAYER, clearParticles, emit, puff } from './particles';
 import { markOrder } from './effects';
 import { clearBattleFx, collapseBuilding } from './battlefx';
@@ -983,8 +983,6 @@ const BIG_RING = new Set([
   'rocket',
   'mech',
 ]);
-// Gereedschap dat een dorpeling vasthoudt, voor de juiste werkbeweging
-const TOOL: Record<string, string> = { food: 'hoe', sand: 'hoe', build: 'hammer' };
 function syncEnt(e: Figure, make: () => T3.Group): EntityRec {
   let r = eRec.get(e.id);
   const key = entKey(e);
@@ -1191,39 +1189,6 @@ export function syncEntities() {
   // (0,25 tegel is de gewone straal van de schijf onder een soldaat, zie syncEnt)
   dotGrow = dots ? Math.max(1, DOT_PX / (0.25 * pxu())) : 1;
   for (const r of eRec.values()) r.seen = 0;
-  for (const v of G.vs) {
-    if (v.hidden) {
-      // Binnen (slapen of schuilen): het figuur blijft bestaan maar is even onzichtbaar. Anders werden 's
-      // ochtends alle dorpelingen in één beeldje opnieuw gebouwd, en dat hapert.
-      const r = eRec.get(v.id);
-      if (r) {
-        r.seen = 1;
-        r.e = v;
-        r.g.visible = false;
-        r.ring.visible = false;
-      }
-      continue;
-    }
-    const r = syncEnt(v, () => makeVillager(v.job));
-    r.g.visible = true;
-    const work = (v.state === 'gather' || v.state === 'build') && r.mv < 0.3;
-    // Een dorpeling heeft geen wapen: swing en cd ontbreken, dus hij valt nooit aan.
-    // (Daarom de omweg via Mobile: het type Villager kent die velden niet.)
-    animEntity(
-      r,
-      v as Mobile as Animated,
-      r.mv > 0.3,
-      work,
-      TOOL[v.job] || (v.state === 'build' ? 'hammer' : 'pick'),
-    );
-    const c = r.body.userData.carry as T3.Mesh | undefined;
-    if (c) {
-      c.visible = v.carry.amt > 0 && !r.statueOn;
-      // Wie iets draagt, weet ook wat (carry.res)
-      if (c.visible) c.material = mat(RES[v.carry.res!] ? RES[v.carry.res!].c : '#8a6a44');
-    }
-    showRing(r, sel.vs.has(v.id));
-  }
   for (const u of G.us) {
     const r = syncEnt(u, () => makeUnit(u.k, false));
     const f = r.body.userData.fly as T3.Group | undefined;
@@ -1281,6 +1246,7 @@ export function syncEntities() {
   crowdFigures();
   crowdEnd();
   drawDiscs();
+  showFigures();
 }
 export function syncCamps() {
   const seen = new Set<number>();
@@ -1337,6 +1303,7 @@ function resetWorld3D() {
       disposeMerged(r.g);
     }
   clearDying();
+  clearFigures();
   clearBattleFx();
   clearParticles();
   bRec.clear();
