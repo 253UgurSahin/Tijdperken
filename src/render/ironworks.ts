@@ -8,6 +8,18 @@ import { C, GB, WIN, bx, cy, darker, detail, gCyl, gIco, mat, mk, stack, type St
 /** Een plek in de ruimte: [x, y, z]. */
 export type Spot = readonly [number, number, number];
 
+let endless: T3.BufferGeometry | undefined;
+/** Een dunne balk zonder kopse kanten: voor vakwerk, waar je de uiteinden toch nooit ziet (een derde minder werk). */
+export function openBar(): T3.BufferGeometry {
+  if (!endless) {
+    endless = GB.clone();
+    // (een doos heeft zes vlakken van zes nummers: het derde en vierde zijn de boven- en onderkant)
+    const all = Array.from(endless.index!.array);
+    endless.setIndex([...all.slice(0, 12), ...all.slice(24)]);
+  }
+  return endless;
+}
+
 /** Een balk (of met `shape` een buis) van a naar b, `r` dik. */
 export function beam(j: Joined, a: Spot, b: Spot, r: number, shape: T3.BufferGeometry = GB): void {
   const dx = b[0] - a[0],
