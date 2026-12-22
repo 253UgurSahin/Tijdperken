@@ -102,9 +102,6 @@ function showVillager(v: Villager): void {
   selectionRing(r, chosen, 0.26);
   r.onScreen = true;
 }
-/** Heeft deze soldaat of vijand een nieuw figuur? (Paarden, wagens en machines tekent sync.ts nog zelf.) */
-export const onStage = (e: Fighter): boolean => actOf(e) !== null;
-
 function showFighter(e: Fighter): void {
   const act = actOf(e);
   if (!act) return;

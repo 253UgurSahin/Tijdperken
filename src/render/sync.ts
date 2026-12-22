@@ -1,12 +1,11 @@
 // Houdt de 3D-wereld gelijk met de spelstand (nieuwe gebouwen, mensen die lopen).
-import type { Building, BuildingDef, Foe, GameState, Mobile } from '../types';
+import type { Building, BuildingDef, GameState } from '../types';
 import * as T3 from 'three';
 import { store } from '../core/store';
 import { CN, CS, H, TAU, W } from '../config';
 import { B } from '../data/buildings';
 import { G } from '../game/state';
-import { sel } from '../core/sel';
-import { RINGG, quadG, ringAt } from './decals';
+import { quadG, ringAt } from './decals';
 import {
   C,
   bx,
@@ -14,44 +13,31 @@ import {
   disposeMerged,
   fireFlicker,
   gCyl,
-  gOct,
-  gTorus,
-  isMesh,
   mat,
-  mergeFigure,
   mergeStatic,
   mergeWhole,
   mk,
-  paint,
   type StackStyle,
   withTeamColour,
 } from './kit';
-import { BOSS_SCALE } from '../data/bosses';
 import { aimTurrets, findTurrets, type TurretState } from './turrets';
 import { holdStill, setMoving } from './still';
 import { makeBuilding, makeCamp, wallMask } from './models';
 import { LEGEND_SPARK } from './legendmodels';
 import { homeGradeOf } from './homes';
 import { hideNode, nodesNeedUpdate, rebuildNodes } from './nodes';
-import { FOEK, makeUnit } from './people';
-import { clearFigures, onStage, showFigures } from './figures/show';
-import { markColour } from './figures/team';
-import { crowdBegin, crowdEnd, crowdFigure } from './crowd';
-import { drag } from '../input/input';
-import { entitiesInBox } from '../input/selection';
-import { animEntity, clearDying, initAnim, startDeath } from './animate';
+import { clearFigures } from './figures/show';
 import { LAYER, clearParticles, emit, puff } from './particles';
-import { markOrder } from './effects';
 import { clearBattleFx, collapseBuilding } from './battlefx';
-import { camDist, isFar, pxu } from './camera';
+import { camDist, isFar } from './camera';
 import { CAM3, S3, SUN_DIR, cam, sun } from './scene';
 import { flushTerrain, paintAll, repaintTile } from './landmap';
 import { buildTerrain } from './terrain';
 import { dirtyGround, node, road } from '../world/world';
 import { groundChanged, shadeAll, shadeChanged } from './terrainlook';
 import { miniChanged } from './minimap';
-import { allBuildings, allUnits, manyPlayers } from '../game/players';
-import { landSig, rivalColour } from '../game/rivals';
+import { allBuildings, manyPlayers } from '../game/players';
+import { landSig } from '../game/rivals';
 import { darkness } from '../game/time';
 import { CONV_ACT } from '../game/buildings';
 import { hash2 } from '../util/random';
@@ -97,75 +83,6 @@ interface BuildingRec {
   popAt: number;
   popping?: boolean;
 }
-/**
- * Een figuur zoals de 3D-weergave hem leest. Alleen soldaten van een rivaal hebben `rival` en `uk`,
- * alleen vijanden kunnen vluchten (`retreat`), en alleen vijanden hebben een soort (`type`) en kunnen
- * een kampioen zijn (`boss`); bij een dorpeling of jouw soldaat zijn die leeg.
- */
-type Figure = Mobile & Partial<Pick<Foe, 'rival' | 'uk' | 'retreat' | 'type' | 'boss'>>;
-/** Wat er per figuur (dorpeling, soldaat, vijand) in de 3D-wereld bewaard wordt (zie ook animate.ts). */
-export interface EntityRec {
-  g: T3.Group;
-  body: T3.Group;
-  key: string;
-  /** Vorige getekende plek, kijkrichting en hoe hard hij beweegt. */
-  px: number;
-  py: number;
-  ang: number;
-  mv: number;
-  /** Selectiecirkel: wanneer hij verscheen en hoe groot hij is. */
-  selT: number;
-  ringSize: number;
-  ring: T3.Mesh<T3.RingGeometry, T3.MeshBasicMaterial>;
-  /** De gekleurde schijf onder het figuur (zie drawDiscs): kleur, gewone grootte en of het een dorpeling is. */
-  disc: T3.Color;
-  dotR: number;
-  discV: boolean;
-  /** 1 als het figuur dit beeldje nog bestaat. */
-  seen: number;
-  /**
-   * Het hele figuur als één vast beeldje (zie mergeWhole in kit.ts), voor ver uitgezoomd, en of dat nu in
-   * beeld staat in plaats van het bewegende figuur.
-   */
-  statue: T3.Mesh | null;
-  statueOn: boolean;
-  /** De bewegende delen die even los liggen zolang het beeldje getoond wordt (zie showAsDot). */
-  parts: T3.Object3D[];
-  /** Het figuur in de spelstand. */
-  e: Figure;
-  /** De laatste bestemming van een soldaat (voor de markering bij een nieuw looporder). */
-  gx?: number;
-  gy?: number;
-  // Voor de animatie (gezet door initAnim in animate.ts):
-  /** 'v', 'u' of 'f', en de soort figuur (bijv. 'archer'). */
-  kind: string;
-  k: string;
-  /** Soort aanval en wanneer de laatste begon. */
-  atk: string;
-  atkT: number;
-  /** Vorige waarde van swing en flash, en wanneer hij voor het laatst geraakt werd. */
-  swPrev: number;
-  flPrev: number;
-  hitT: number;
-  /** Gewone hoogte en grootte van het figuur. */
-  baseY: number;
-  baseS: number;
-  /** De werparm van een blijde, anders null. */
-  arm: T3.Object3D | null;
-  // Bij het sneuvelen (gezet door startDeath en stepDying in animate.ts):
-  dieT?: number;
-  machine?: boolean;
-  fallDir?: number;
-  landed?: number;
-  // Alleen bij een kampioen (gezet door bossLook):
-  /** Hij ziet er al uit als kampioen (groter, met kroon). */
-  bossLook?: boolean;
-  /** De gouden kroon boven zijn hoofd, en hoe hoog die gewoon hangt. */
-  crown?: T3.Group;
-  crownY?: number;
-  /** Hoogte boven de grond voor zijn naam en levensbalk (zie overlay.ts). */
-  bossTop?: number;
-}
 /** Wat er per vijandelijk kamp in de 3D-wereld bewaard wordt. */
 interface CampRec {
   g: T3.Group;
@@ -189,9 +106,8 @@ export interface FireSpot {
 }
 
 export const BG3 = new T3.Group(),
-  EG3 = new T3.Group(),
   CG3 = new T3.Group();
-S3.add(BG3, EG3, CG3);
+S3.add(BG3, CG3);
 // De wereld zelf en de bakken met gebouwen en kampen verschuiven nooit. Staan ze niet stil, dan laat de 3D-motor
 // alles wat erin hangt elk beeldje opnieuw zijn plek uitrekenen, ook wat zelf stilstaat (zie still.ts).
 for (const fixed of [S3, BG3, CG3]) {
@@ -199,7 +115,6 @@ for (const fixed of [S3, BG3, CG3]) {
   fixed.matrixAutoUpdate = false;
 }
 export const bRec = new Map<number, BuildingRec>(),
-  eRec = new Map<number, EntityRec>(),
   cRec = new Map<number, CampRec>();
 let lastG: GameState | null = null,
   terrSnap: Uint8Array | null = null,
@@ -831,137 +746,6 @@ export function syncBuildings() {
       changedAt(r.x, r.y, r.x + r.s - 1, r.y + r.s - 1);
     }
 }
-function entKey(e: Figure): string {
-  // (paint.version: na het omzetten van de kleuren worden alle figuren opnieuw gemaakt)
-  if (e.rival) return 'r' + e.rival + e.uk + paint.version; // soldaat van een rivaal
-  if (e.boss) return 'boss' + e.type; // een kampioen ziet er anders uit (zie bossLook)
-  return (e.kind === 'v' ? 'v' + e.job : e.kind === 'u' ? 'u' + e.owner + e.k : 'f' + e.type) + paint.version;
-}
-// Een kampioen: veel groter, met een gouden kroon boven zijn hoofd en een gouden schijf eronder
-const GOLD = mat('#e2b92c', { m: 0.6, r: 0.35 });
-function bossLook(r: EntityRec, e: Foe) {
-  r.bossLook = true;
-  // De kroon hangt aan het figuur (zodat hij meebeweegt en mee omvalt), maar het figuur zelf is al
-  // vergroot: daarom delen we hoogte en maat door die vergroting
-  const top = new T3.Box3().setFromObject(r.body).max.y,
-    s = r.body.scale.x || 1;
-  const crown = new T3.Group();
-  crown.position.y = (top + 0.1) / s;
-  crown.scale.setScalar(1 / s);
-  mk(gTorus(0.09, 0.025, 4, 16), GOLD, crown, 0, 0, 0, 1, 1, 1).rotation.x = Math.PI / 2;
-  for (let k = 0; k < 5; k++) {
-    const a = (k / 5) * TAU;
-    mk(gOct(), GOLD, crown, Math.cos(a) * 0.09, 0.05, Math.sin(a) * 0.09, 0.025, 0.06, 0.025);
-  }
-  crown.traverse(o => (o.userData.eid = e.id)); // ook de kroon is aan te klikken
-  r.body.add(crown);
-  r.crown = crown;
-  r.crownY = crown.position.y;
-  r.g.scale.setScalar(BOSS_SCALE);
-  r.bossTop = (top + 0.25) * BOSS_SCALE; // net boven de kroon: daar komen naam en levensbalk (zie overlay.ts)
-  r.disc.set('#e2b92c');
-}
-const BASEG = new T3.CircleGeometry(1, 20).rotateX(-Math.PI / 2);
-/**
- * Een zachte ring als doorzichtigheid (alphaMap leest het groene kanaal): weinig in het midden, een zachte
- * heldere rand op 70-90% van de straal en niets aan de buitenkant. Een volle schijf leek op een plastic
- * onderzetter; een ring laat het figuur en de grond eronder zien.
- */
-const RING_ALPHA = (() => {
-  const n = 64,
-    data = new Uint8Array(n * n * 4);
-  for (let y = 0; y < n; y++)
-    for (let x = 0; x < n; x++) {
-      const d = Math.hypot(x + 0.5 - n / 2, y + 0.5 - n / 2) / (n / 2);
-      // Rand: een zachte bult rond 0,8 van de straal; binnen een lichte waas, buiten de schijf niets
-      const rim = Math.exp(-(((d - 0.8) / 0.1) ** 2)),
-        inner = d < 0.8 ? 0.28 : 0,
-        v = d >= 1 ? 0 : Math.min(1, Math.max(rim, inner * (1 - rim)) * (d > 0.92 ? (1 - d) / 0.08 : 1));
-      const i = (y * n + x) * 4;
-      data[i] = data[i + 1] = data[i + 2] = Math.round(v * 255);
-      data[i + 3] = 255;
-    }
-  const t = new T3.DataTexture(data, n, n);
-  // Met mipmaps: ver uitgezoomd is een ring maar een paar pixels, en dan flikkert de dunne rand anders
-  t.magFilter = T3.LinearFilter;
-  t.minFilter = T3.LinearMipmapLinearFilter;
-  t.generateMipmaps = true;
-  t.needsUpdate = true;
-  return t;
-})();
-/**
- * Alle gekleurde schijven onder de figuren in twee keer getekend (één laag voor dorpelingen, één voor soldaten
- * en vijanden) in plaats van één keer per figuur: met honderden figuren scheelt dat veel werk. Dichtbij een
- * zachte ring (ring), ver uitgezoomd een volle stip (solid), zodat een leger dan toch goed te zien is.
- */
-interface DiscLayer {
-  mesh: T3.InstancedMesh<T3.CircleGeometry, T3.MeshBasicMaterial>;
-  solid: T3.MeshBasicMaterial;
-  ring: T3.MeshBasicMaterial;
-  /** Hoe doorzichtig gewoon (zonder stippen). */
-  alpha: number;
-}
-function discLayer(alpha: number, size: number): DiscLayer {
-  const solid = new T3.MeshBasicMaterial({ transparent: true, opacity: alpha, depthWrite: false }),
-    ring = new T3.MeshBasicMaterial({
-      transparent: true,
-      opacity: Math.min(1, alpha * 1.6),
-      depthWrite: false,
-      alphaMap: RING_ALPHA,
-    });
-  // (begint als ring; drawDiscs kiest elk beeldje het goede materiaal)
-  const mesh = new T3.InstancedMesh(BASEG as T3.CircleGeometry, ring, size);
-  // Elke schijf staat ergens anders: niet als één geheel wegsnijden buiten beeld
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 2;
-  mesh.count = 0;
-  S3.add(mesh);
-  return { mesh, solid, ring, alpha };
-}
-const discs = { v: discLayer(0.32, 256), u: discLayer(0.55, 256) };
-const discM = new T3.Matrix4(),
-  discS = new T3.Vector3(),
-  discP = new T3.Vector3(),
-  discQ = new T3.Quaternion();
-/** Elk beeldje: de schijven op de plek van hun figuur zetten (ver uitgezoomd groter en voller: stippen). */
-function drawDiscs() {
-  const n = { v: 0, u: 0 };
-  for (const r of eRec.values()) if (r.g.visible) n[r.discV ? 'v' : 'u']++;
-  // 's Nachts gloeien de schijven niet: tot de helft gedimd (ze zijn onverlicht, dus dat doen we zelf).
-  // Dat geldt ook voor de volle stippen ver uitgezoomd, anders vallen die 's nachts fel op.
-  const dim = 1 - 0.5 * Math.min(1, darkness() / 0.78);
-  for (const k of ['v', 'u'] as const) {
-    const layer = discs[k];
-    // Te weinig plek: een grotere laag maken (de oude geven we vrij)
-    if (n[k] > layer.mesh.instanceMatrix.count) {
-      S3.remove(layer.mesh);
-      layer.mesh.dispose();
-      layer.solid.dispose();
-      layer.ring.dispose();
-      discs[k] = discLayer(layer.alpha, Math.ceil(n[k] * 1.5));
-    }
-    const d = discs[k];
-    d.mesh.count = 0;
-    d.mesh.material = dots ? d.solid : d.ring;
-    d.solid.opacity = dots ? Math.min(1, d.alpha * 1.7) : d.alpha;
-    d.mesh.material.color.setScalar(dim);
-  }
-  for (const r of eRec.values()) {
-    if (!r.g.visible) continue;
-    const layer = discs[r.discV ? 'v' : 'u'].mesh,
-      i = layer.count++,
-      s = r.dotR * dotGrow * r.g.scale.x;
-    discP.set(r.g.position.x, 0.025, r.g.position.z);
-    discM.compose(discP, discQ, discS.set(s, s, s));
-    layer.setMatrixAt(i, discM);
-    layer.setColorAt(i, r.disc);
-  }
-  for (const k of ['v', 'u'] as const) {
-    const layer = discs[k].mesh;
-    layer.instanceMatrix.needsUpdate = true;
-    if (layer.instanceColor) layer.instanceColor.needsUpdate = true;
-  }
-}
 /** Iets dat beweegt en zijn plek bij de vorige speltik onthoudt (figuur of projectiel). */
 interface Moving {
   x: number;
@@ -977,284 +761,6 @@ export function smoothPos(e: Moving): [number, number] {
   return [e.prevX + (e.x - e.prevX) * a, e.prevY! + (e.y - e.prevY!) * a];
 }
 
-// Het materiaal van alle selectiecirkels (één voor allemaal; de dekking pulseert voor allemaal gelijk)
-const RING_MAT = new T3.MeshBasicMaterial({
-  color: '#9fe28a',
-  transparent: true,
-  opacity: 0.95,
-  depthWrite: false,
-});
-// Grote eenheden (paarden, wagens, geschut) krijgen een grotere selectiecirkel
-const BIG_RING = new Set([
-  'tank',
-  'knight',
-  'chariot',
-  'cuirassier',
-  'trebuchet',
-  'bombard',
-  'rocket',
-  'mech',
-]);
-function syncEnt(e: Figure, make: () => T3.Group): EntityRec {
-  let r = eRec.get(e.id);
-  const key = entKey(e);
-  if (!r || r.key !== key) {
-    if (r) {
-      EG3.remove(r.g);
-      wholeFigure(r);
-      disposeMerged(r.g);
-    }
-    // g = de houder (positie, draaiing, cirkels eronder), body = alleen het figuur zelf (voor de omlijning)
-    const body = make(),
-      g = new T3.Group();
-    // Ver uitgezoomd: het hele figuur als één beeldje (in de rusthouding, dus nu meteen gemaakt)
-    const statue = mergeWhole(body);
-    // Vaste blokjes per bewegend deel samenvoegen: veel minder om te tekenen (zie mergeFigure in kit.ts)
-    mergeFigure(body);
-    if (statue) {
-      statue.visible = false;
-      body.add(statue);
-    }
-    g.add(body);
-    body.traverse(o => {
-      if (isMesh(o)) o.castShadow = e.kind !== 'v' && !(e.kind === 'f' && e.camp);
-    });
-    EG3.add(g);
-    // ringSize, ring en seen worden hieronder ingevuld
-    r = {
-      g,
-      body,
-      key,
-      px: e.x,
-      py: e.y,
-      ang: 0,
-      mv: 0,
-      selT: -9,
-      statue,
-      statueOn: false,
-      parts: [] as T3.Object3D[],
-    } as EntityRec;
-    const ring = new T3.Mesh(RINGG, RING_MAT);
-    r.ringSize = e.kind === 'u' && BIG_RING.has(e.k) ? 0.42 : 0.28;
-    ring.scale.setScalar(r.ringSize);
-    // Gekleurde schijf onder elk figuur, zodat je in één oogopslag ziet wie wie is (getekend in drawDiscs):
-    // licht = dorpeling, blauw = jouw leger, rood = vijand, eigen kleur = soldaat van een rivaal
-    r.disc = new T3.Color(e.kind === 'v' ? '#f1e6c4' : markColour(e));
-    r.discV = e.kind === 'v';
-    r.dotR = e.kind === 'v' ? 0.18 : e.kind === 'u' && (e.k === 'tank' || e.k === 'knight') ? 0.4 : 0.25;
-    ring.position.y = 0.03;
-    ring.renderOrder = 3;
-    g.add(ring);
-    r.ring = ring;
-    g.traverse(o => {
-      o.userData.eid = e.id;
-    });
-    initAnim(r, e.kind, e.kind === 'v' ? 'v' : e.kind === 'u' ? e.k : e.uk || FOEK[e.type] || 'plunder');
-    eRec.set(e.id, r);
-  }
-  r.seen = 1;
-  r.e = e;
-  // Teken tussen de vorige en de huidige speltik in (zie store.alpha), voor vloeiende beweging
-  const [ex, ey] = smoothPos(e);
-  e.rx = ex;
-  e.ry = ey;
-  const g = r.g,
-    dx = ex - r.px,
-    dy = ey - r.py,
-    sp = Math.hypot(dx, dy);
-  // Tempo in tegels per seconde, uitgemiddeld over ongeveer vijf beeldjes van 60 Hz (op elke framerate gelijk)
-  const k = 1 - Math.pow(0.8, frameDt * 60);
-  r.mv += (sp / frameDt - r.mv) * k;
-  if (sp > 0.002) r.ang = Math.atan2(dx, dy);
-  // Stilstaan: kijk naar het doel (het doel van een dorpeling heeft geen plek, dus die niet)
-  else if (e.kind !== 'v' && e.tgt && e.tgt.x != null && !e.tgt.dead) {
-    const tx = e.tgt.x + (e.tgt.kind === 'b' ? B[e.tgt.type].size / 2 : 0),
-      ty = e.tgt.y + (e.tgt.kind === 'b' ? B[e.tgt.type].size / 2 : 0);
-    if (Math.hypot(tx - ex, ty - ey) > 0.05) r.ang = Math.atan2(tx - ex, ty - ey);
-  } else if (e.kind === 'u' && e.face !== undefined && r.mv < 0.2) r.ang = e.face; // op zijn plek in de formatie
-  r.px = ex;
-  r.py = ey;
-  g.position.set(ex, 0, ey);
-  const da = ((r.ang - g.rotation.y + Math.PI * 3) % TAU) - Math.PI;
-  g.rotation.y += da * (1 - Math.pow(0.75, frameDt * 60)); // draaien: even vlot op 30 als op 144 Hz
-  showAsDot(r);
-  return r;
-}
-// Ver uitgezoomd worden figuurtjes gekleurde stippen: de schijf eronder, groter en voller, zonder het figuur.
-// Ze zijn dan toch maar een paar pixels groot, en elk figuurtje bestaat uit een tiental losse delen om te
-// tekenen. (Licht = dorpeling, blauw = jouw leger, rood = vijand, eigen kleur = soldaat van een rivaal.)
-// Een stip is op het scherm steeds even groot: DOT_PX pixels (straal) voor een soldaat of vijand, een dorpeling
-// iets kleiner. Zo worden de bewakers van een kamp losse stippen en niet samen één grote rode vlek.
-const DOT_DIST = 27 / 0.22,
-  DOT_PX = 3.4;
-let dots = false,
-  statues = false,
-  dotGrow = 1;
-// Kleiner dan dit (pixels per tegel) zie je armen en benen niet meer bewegen: dan het vaste beeldje
-const STATUE_PX = 32;
-/*
- * Wat er niet getekend wordt, halen we ook echt even weg uit de wereld: three.js rekent anders elk beeldje
- * toch de plek van elk onderdeel uit, ook als het onzichtbaar is. Als stip gaat het hele figuur eruit (alleen
- * de schijf blijft, zie drawDiscs); als beeldje gaan de bewegende delen eruit (de kroon van een kampioen
- * blijft altijd staan).
- */
-function showAsDot(r: EntityRec) {
-  // Buiten beeld (met wat speling, ook voor de schaduw) hoeft het figuur er ook niet te zijn
-  viewSphere.center.set(r.g.position.x, 0.4, r.g.position.z);
-  const show = !dots && viewFrustum.intersectsSphere(viewSphere);
-  const still = statues && !!r.statue;
-  // Een figuur tekenen we samen met de rest van zijn soort (zie crowd.ts), als beeldje of bewegend; het figuur
-  // zelf gaat dan even uit de wereld, net als bij een stip
-  const crowded = show && !needsOwnFigure(r);
-  const attached = show && !crowded;
-  if (attached !== (r.body.parent === r.g)) {
-    if (attached) r.g.add(r.body);
-    else r.g.remove(r.body);
-  }
-  if (crowded) inCrowd.add(r);
-  else inCrowd.delete(r);
-  if (still !== r.statueOn) {
-    if (still) {
-      r.parts = r.body.children.filter(c => c !== r.statue && c !== r.crown);
-      r.body.remove(...r.parts);
-    } else restoreParts(r);
-    r.statueOn = still;
-    // (statue bestaat hier: zonder beeldje is still altijd false)
-    r.statue!.visible = still;
-  }
-}
-// Figuren die nu in de groep van hun soort staan (een WeakSet: opgeruimde figuren vallen er vanzelf uit)
-const inCrowd = new WeakSet<EntityRec>();
-// Figuren in het selectiekader dat je nu sleept: die krijgen een omlijning, dus een eigen figuur
-const inDragBox = new Set<number>();
-function updateDragBox() {
-  inDragBox.clear();
-  if (!drag || drag.mode !== 'box') return;
-  const { us, vs } = entitiesInBox(drag.sx, drag.sy, drag.lx, drag.ly);
-  for (const e of us) inDragBox.add(e.id);
-  // (dorpelingen negatief: een dorpeling en een soldaat kunnen hetzelfde nummer hebben)
-  for (const e of vs) inDragBox.add(-e.id);
-}
-/**
- * Moet dit figuur echt los getekend worden? Een omlijning (geselecteerd of aangewezen), de flits van een
- * treffer en de kroon van een kampioen werken alleen op een eigen figuur, niet op een beeldje in een groep.
- */
-function needsOwnFigure(r: EntityRec): boolean {
-  const e = r.e,
-    hover = store.hover;
-  if (r.crown || store.TM - r.hitT < 0.25) return true;
-  if (hover && hover.id === e.id && hover.kind === e.kind) return true;
-  if (e.kind !== 'f' && inDragBox.has(e.kind === 'v' ? -e.id : e.id)) return true;
-  return e.kind === 'v' ? sel.vs.has(e.id) : e.kind === 'u' && sel.us.has(e.id);
-}
-const crowdMatrix = new T3.Matrix4();
-/** Alle figuren in hun groepen zetten (na het bewegen, zodat armen en benen in de houding van nu staan). */
-function crowdFigures() {
-  for (const r of eRec.values()) {
-    if (!inCrowd.has(r) || !r.g.visible || !r.body.visible) continue;
-    r.g.updateMatrix();
-    // (EG3 zelf staat op de oorsprong, dus de matrix van de houder is meteen zijn plek in de wereld)
-    crowdMatrix.copy(r.g.matrix);
-    crowdFigure(r.key, r.body, crowdMatrix, r.statueOn);
-  }
-}
-/** Het figuur weer helemaal compleet (voor het omvallen of opruimen): alle delen terug, zonder beeldje. */
-function wholeFigure(r: EntityRec) {
-  if (r.body.parent !== r.g) r.g.add(r.body);
-  restoreParts(r);
-  if (r.statue) r.statue.visible = false;
-  r.statueOn = false;
-}
-function restoreParts(r: EntityRec) {
-  if (r.parts.length) r.body.add(...r.parts);
-  r.parts = [];
-}
-// Selectiecirkel: verschijnt met een kort "plopje" (groter, dan terug naar normaal) en pulseert zacht
-function showRing(r: EntityRec, on: boolean) {
-  if (on && !r.ring.visible) r.selT = store.TM;
-  r.ring.visible = on;
-  if (!on) return;
-  const pop = Math.max(0, 1 - (store.TM - r.selT) / 0.22);
-  r.ring.scale.setScalar(r.ringSize * (1 + pop * 0.6) * dotGrow);
-  r.ring.material.opacity = 0.75 + Math.sin(store.TM * 4) * 0.15 + pop * 0.1;
-}
-
-// Wat de camera nu ziet (elk beeldje opnieuw), om figuren buiten beeld over te slaan
-const viewFrustum = new T3.Frustum(),
-  viewMatrix = new T3.Matrix4(),
-  viewSphere = new T3.Sphere(new T3.Vector3(), 3);
-export function syncEntities() {
-  viewMatrix.multiplyMatrices(CAM3.projectionMatrix, CAM3.matrixWorldInverse);
-  viewFrustum.setFromProjectionMatrix(viewMatrix);
-  dots = camDist() > DOT_DIST;
-  statues = pxu() < STATUE_PX;
-  crowdBegin();
-  updateDragBox();
-  // (0,25 tegel is de gewone straal van de schijf onder een soldaat, zie syncEnt)
-  dotGrow = dots ? Math.max(1, DOT_PX / (0.25 * pxu())) : 1;
-  for (const r of eRec.values()) r.seen = 0;
-  // (soldaten en vijanden te voet staan bij de nieuwe figuren: zie figures/show.ts)
-  for (const u of allUnits()) {
-    if (onStage(u)) continue;
-    const r = syncEnt(u, () => makeUnit(u.k, false, manyPlayers() ? G.players[u.owner].colour : undefined));
-    const f = r.body.userData.fly as T3.Group | undefined;
-    if (f) {
-      f.position.y = 0.9 + Math.sin(store.TM * 3 + u.id) * 0.06;
-      f.traverse(o => {
-        if (o.userData.rotor) o.rotation.y = store.TM * 30;
-      });
-    }
-    animEntity(r, u, r.mv > 0.3, false);
-    // Nieuw looporder voor een geselecteerde eenheid: een markering op de bestemming
-    if (u.gx !== r.gx || u.gy !== r.gy) {
-      if (r.gx !== undefined && sel.us.has(u.id) && (u.order === 'move' || u.order === 'amove'))
-        markOrder(u.gx, u.gy, u.order === 'amove');
-      r.gx = u.gx;
-      r.gy = u.gy;
-    }
-    showRing(r, sel.us.has(u.id));
-  }
-  for (const f of G.foes) {
-    if (onStage(f)) continue;
-    // Een rivaal heeft gewone soldaten in zijn eigen kleur; andere vijanden hun eigen rode figuren
-    // (een soldaat van een rivaal heeft altijd een soort, uk: zie spawnRivalUnit in game/rivals.ts)
-    const make = () =>
-      f.rival ? makeUnit(f.uk!, false, rivalColour(f.rival)) : makeUnit(FOEK[f.type] || 'plunder', true);
-    const r = syncEnt(f, make);
-    if (f.boss && !r.bossLook) bossLook(r, f);
-    // De kroon draait langzaam rond en zweeft een beetje
-    if (r.crown) {
-      r.crown.rotation.y = store.TM * 1.5;
-      // crownY is samen met de kroon gezet (zie bossLook)
-      r.crown.position.y = r.crownY! + Math.sin(store.TM * 2.4) * 0.02;
-    }
-    const fl = r.body.userData.fly as T3.Group | undefined;
-    if (fl) {
-      fl.position.y = 0.9 + Math.sin(store.TM * 3 + f.id) * 0.06;
-      fl.traverse(o => {
-        if (o.userData.rotor) o.rotation.y = store.TM * 30;
-      });
-    }
-    animEntity(r, f, r.mv > 0.3, false);
-    r.g.visible = !f.retreat || f.alpha > 0.05;
-    r.ring.visible = false;
-  }
-  for (const [id, r] of eRec)
-    if (!r.seen) {
-      EG3.remove(r.g);
-      eRec.delete(id);
-      // Gesneuveld (niet: naar binnen gegaan of gevlucht)? Dan laten omvallen (ook als het net een stip was).
-      wholeFigure(r);
-      if (r.e && r.e.dead && !r.e.retreat && !r.e.hidden) {
-        r.body.visible = true;
-        startDeath(r);
-      } else disposeMerged(r.g);
-    }
-  crowdFigures();
-  crowdEnd();
-  drawDiscs();
-  showFigures();
-}
 export function syncCamps() {
   const seen = new Set<number>();
   for (const c of G.camps) {
@@ -1303,18 +809,15 @@ function forEachChange(now: Uint8Array, before: Uint8Array, found: (i: number) =
   }
 }
 function resetWorld3D() {
-  for (const r of eRec.values()) wholeFigure(r);
-  for (const m of [bRec, eRec, cRec])
+  for (const m of [bRec, cRec])
     for (const r of m.values()) {
       (r.g.parent || S3).remove(r.g);
       disposeMerged(r.g);
     }
-  clearDying();
   clearFigures();
   clearBattleFx();
   clearParticles();
   bRec.clear();
-  eRec.clear();
   cRec.clear();
   buildTerrain();
   paintAll();

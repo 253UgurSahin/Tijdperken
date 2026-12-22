@@ -18,7 +18,7 @@ import { drag, hoverChunk } from '../input/input';
 import { proj, pxu, t2s } from './camera';
 import { rbRec } from './rivals3d';
 import { DPR, VH, VW, octx } from './scene';
-import { bRec, eRec } from './sync';
+import { bRec } from './sync';
 import { bossTop } from './figures/show';
 import { clamp } from '../util/math';
 import { LINK_AUTO, needsRoad } from '../data/roads';
@@ -63,7 +63,7 @@ const isRoutine = (txt: string): boolean =>
 function bossLabel(f: Foe) {
   const boss = bossForAge(f.boss);
   if (!boss) return;
-  const top = bossTop(f) ?? eRec.get(f.id)?.bossTop ?? 2;
+  const top = bossTop(f) ?? 2;
   const [sx, sy, sz] = proj(f.rx ?? f.x, top + 0.15, f.ry ?? f.y);
   if (sz > 1 || sx < -100 || sy < -60 || sx > VW + 100 || sy > VH + 60) return;
   const c = octx,

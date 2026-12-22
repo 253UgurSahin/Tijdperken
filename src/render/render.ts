@@ -15,7 +15,6 @@ import { drawFx, drawRain } from './effects';
 import { drawFinaleFx } from './finalefx';
 import { stepCinematic } from './cinematic';
 import { stepFireworks } from './fireworks';
-import { stepDying } from './animate';
 import { stepBattleFx } from './battlefx';
 import { stepParticles } from './particles';
 import { drawAmbient } from './ambient';
@@ -26,7 +25,8 @@ import { lighting } from './lighting';
 import { applySeason } from './seasons';
 import { drawOverlay } from './overlay';
 
-import { bRec, cRec, checkWorld, eRec, syncBuildings, syncCamps, syncEntities } from './sync';
+import { showFigures } from './figures/show';
+import { bRec, cRec, checkWorld, syncBuildings, syncCamps } from './sync';
 import { rbRec, syncRivalBuildings } from './rivals3d';
 import { syncCarts } from './carts';
 import { rbById, rivalById } from '../game/rivals';
@@ -38,16 +38,15 @@ import { updateScatter } from './scatter';
 import { updateGroundShade } from './terrainlook';
 import { animateWater } from './water';
 import { WIND } from './nodes';
-import { entitiesInBox } from '../input/selection';
 
 // Omlijning: geselecteerde dingen (groen) en wat je aanwijst of in je selectiekader hebt (licht).
 // (zie outline.ts; uit te zetten in de instellingen, dan blijven alleen de cirkels op de grond)
+// Mensen, dieren en voertuigen omlijnen zichzelf: zie figures/show.ts.
 const MAX_OUTLINED = 120;
 function objectFor(kind: string, id: number): T3.Group | undefined {
   if (kind === 'b') return bRec.get(id)?.g;
   if (kind === 'c') return cRec.get(id)?.g;
-  if (kind === 'rb') return rbRec.get(id)?.g;
-  return eRec.get(id)?.body;
+  return kind === 'rb' ? rbRec.get(id)?.g : undefined;
 }
 function updateOutlines() {
   // Ver uitgezoomd geen omlijning: die tekent de hele wereld nog eens, en de cirkels op de grond zie je beter
@@ -62,12 +61,7 @@ function updateOutlines() {
   if (sel.b) add(selected, objectFor('b', sel.b));
   if (sel.camp) add(selected, objectFor('c', sel.camp));
   if (sel.rb) add(selected, objectFor('rb', sel.rb));
-  for (const id of sel.us) add(selected, objectFor('u', id));
-  for (const id of sel.vs) add(selected, objectFor('v', id));
-  if (drag && drag.mode === 'box') {
-    const { us, vs } = entitiesInBox(drag.sx, drag.sy, drag.lx, drag.ly);
-    for (const e of [...us, ...vs]) add(hovered, objectFor(e.kind, e.id));
-  } else if (store.hover) {
+  if (store.hover && drag?.mode !== 'box') {
     const o = objectFor(store.hover.kind, store.hover.id);
     if (o && !selected.includes(o)) add(hovered, o);
   }
@@ -86,13 +80,12 @@ export function render() {
   applySeason();
   poolsBegin();
   syncBuildings();
-  syncEntities();
+  showFigures();
   syncCarts();
   syncCamps();
   syncRivalBuildings();
   updateGroundShade(store.TM, b => bRec.get(b.id)?.h);
   updateScatter();
-  stepDying();
   stepBattleFx();
   drawFx();
   drawFinaleFx(); // lichtzuil uit de sterrenpoort tijdens de finale
