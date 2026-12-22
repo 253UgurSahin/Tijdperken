@@ -185,7 +185,7 @@ export function torchFlame(r: Role, bone: number, top: readonly number[]): void 
   puff(LAYER.glow, 1, x, y, z, 0.05, 0.28, 0.35, 0.07, 0.015, 0xffa24a, 0.8);
   // (in het donker een gloed eromheen, zodat je hem van ver ziet aankomen)
   const dark = darkness();
-  if (dark > 0.2) emit(LAYER.glow, x, y, z, 0, 0, 0, 0.3, 0.5, 0.62, 0xff8a34, 0.2 * dark);
+  if (dark > 0.2) emit(LAYER.glow, x, y, z, 0, 0, 0, 0.3, 0.46, 0.56, 0xff8a34, 0.13 * dark);
   if (Math.random() < 0.3) puff(LAYER.soft, 1, x, y + 0.05, z, 0.04, 0.3, 1.1, 0.03, 0.11, 0x4a4440, 0.35);
 }
 
