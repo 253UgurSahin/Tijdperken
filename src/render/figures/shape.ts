@@ -26,6 +26,12 @@ export const KIND = {
   /** Korte vacht (paard, os) en een bonte vacht met witte vlekken. */
   coat: 18,
   pied: 19,
+  /** De huid van een draak, en het dunne vlies van zijn vleugels. */
+  scales: 20,
+  wing: 21,
+  /** Een hoop munten, en een geslepen edelsteen. */
+  coins: 22,
+  gem: 23,
 } as const;
 /** Welke kleur van het figuur zelf dit deel krijgt (de rest heeft een vaste kleur). */
 export const TINT = { none: 0, clothA: 1, clothB: 2, hair: 3, skin: 4, team: 5 } as const;
@@ -77,8 +83,8 @@ export interface TubeLook {
   bone?: number;
   /** Eigen botten per hoekpunt (hoek in graden: 0 = links, 90 = voor, 180 = rechts, 270 = achter). */
   weights?: (angle: number, ring: number) => Weights;
-  /** Eigen kleur of tint per hoekpunt: geeft een kleur, of een getal (lichter of donkerder). */
-  dye?: (angle: number, ring: number) => string | number | null;
+  /** Eigen kleur of tint per hoekpunt: een kleur (als tekst of drie getallen), of een getal (lichter of donkerder). */
+  dye?: (angle: number, ring: number) => string | V3 | number | null;
   /** Vorm per hoekpunt: maal hoeveel de straal wordt (plooien). */
   fold?: (angle: number, ring: number) => number;
   /** Beide kanten zichtbaar (dunne dingen zoals een mantel). */
@@ -101,6 +107,10 @@ export function rgb(hex: string): RGB {
   }
   return c;
 }
+
+/** De kleur die `dye` koos, als het een kleur is. */
+const dyed = (dye: string | V3 | number | null): RGB | null =>
+  typeof dye === 'string' ? rgb(dye) : Array.isArray(dye) ? dye : null;
 
 /** De kant-en-klare vorm: rijen getallen per hoekpunt, plus de driehoeken. */
 export interface FigureShape {
@@ -175,7 +185,7 @@ export class ShapeBuilder {
             z = Math.sign(s) * Math.pow(Math.abs(s), power) * (s > 0 ? ring.f : (ring.b ?? ring.f)) * fold,
             at = add(ring.at, add(scale(u, x), scale(v, z)));
           const dye = look.dye ? look.dye(angle, i) : null,
-            colour = typeof dye === 'string' ? rgb(dye) : ring.colour ? rgb(ring.colour) : base,
+            colour = dyed(dye) ?? (ring.colour ? rgb(ring.colour) : base),
             shade = (ring.shade ?? 1) * (typeof dye === 'number' ? dye : 1);
           const first = ring.bone ?? look.bone ?? 0;
           const w: Weights = look.weights
@@ -218,7 +228,7 @@ export class ShapeBuilder {
           dye = look.dye ? look.dye(angle, i) : null;
         return this.vertex(
           p,
-          typeof dye === 'string' ? rgb(dye) : base,
+          dyed(dye) ?? base,
           typeof dye === 'number' ? dye : 1,
           look.weights ? look.weights(angle, i) : [bone, bone, 1],
           look,

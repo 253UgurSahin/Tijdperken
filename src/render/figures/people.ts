@@ -78,7 +78,7 @@ function stoneAge(b: ShapeBuilder, sex: Sex): void {
   });
   belt(b, sex, { colour: '#4a3624', loose: 0.016, pouch: '#7a5a3a' });
   arms(b, sex, { tint: TINT.skin });
-  legs(b, sex, { tint: TINT.skin });
+  legs(b, sex, { tint: TINT.skin, under: sex === 'm' ? 0.62 : 0.5 });
   wraps(b, sex, { colour: '#8a6d4a', kind: KIND.fur, from: 1.3, thick: 0.018 });
   feet(b, { colour: '#6b4d31', high: 0.13, big: 0.004 });
   shoulderCape(b, sex, { part: PART.cloak, kind: KIND.fur, tint: TINT.clothB, from: 1.26, ragged: true });
@@ -107,8 +107,8 @@ function earlyWool(b: ShapeBuilder, sex: Sex): void {
       trim: '#e8dcc0',
     });
     arms(b, sex, { tint: TINT.skin, from: 1.1 });
-    legs(b, sex, { tint: TINT.clothB, kind: KIND.cloth, loose: 0.012 });
-    wraps(b, sex, { colour: '#a8977a', thick: 0.012 });
+    legs(b, sex, { tint: TINT.clothB, kind: KIND.cloth, loose: 0.012, under: 0.6 });
+    wraps(b, sex, { colour: '#a8977a', thick: 0.022 });
   } else {
     tunic(b, sex, {
       hem: 0.14,
@@ -142,7 +142,7 @@ function medieval(b: ShapeBuilder, sex: Sex): void {
   hairParts(b, sex, 0.05, 'braid');
   if (sex === 'm') {
     tunic(b, sex, { hem: 0.64, flare: 0.055, tint: TINT.clothA, sleeve: 2, sleeveWide: 0.01, folds: 8 });
-    legs(b, sex, { tint: TINT.clothB, kind: KIND.cloth, loose: 0.008 });
+    legs(b, sex, { tint: TINT.clothB, kind: KIND.cloth, loose: 0.008, under: 0.64 });
     feet(b, { colour: '#4a3526', high: 0.2 });
   } else {
     tunic(b, sex, {

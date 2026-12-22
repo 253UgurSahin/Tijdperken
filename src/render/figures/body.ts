@@ -149,13 +149,16 @@ export function skirtBones(y: number, reach = 1): (angle: number) => Weights {
   };
 }
 
-/** Een been van heup tot enkel (blote huid, broek of kous). `loose` = hoeveel ruimer dan het been. */
+/**
+ * Een been van heup tot enkel (blote huid, broek of kous). `loose` = hoeveel ruimer dan het been. `under` = hoe hoog
+ * de zoom hangt van de rok of tuniek eroverheen: daarboven is het been dunner, anders steekt het door de stof.
+ */
 export function legs(
   b: ShapeBuilder,
   sex: Sex,
-  look: TubeLook & { from?: number; to?: number; loose?: number; looseEnd?: number },
+  look: TubeLook & { from?: number; to?: number; loose?: number; looseEnd?: number; under?: number },
 ): void {
-  const { from = -0.08, to = 2, loose = 0, looseEnd = loose, ...rest } = look;
+  const { from = -0.08, to = 2, loose = 0, looseEnd = loose, under = 2, ...rest } = look;
   const steps: [number, 0 | 1 | 2][] = [
     [-0.08, 2],
     [0.25, 0],
@@ -174,7 +177,8 @@ export function legs(
     const list: [number, 0 | 1 | 2][] = [[from, 2], ...used, [to, 2]];
     const rings: Ring[] = list.map(([t, upTo]) => {
       const p = onLeg(Math.max(0, t)),
-        r = legAt(sex, Math.max(0, t)) + lerp(loose, looseEnd, clamp01((t - from) / (to - from)));
+        hidden = 0.032 * smooth(under + 0.02, under + 0.16, p[1]),
+        r = legAt(sex, Math.max(0, t)) + lerp(loose, looseEnd, clamp01((t - from) / (to - from))) - hidden;
       if (t < 0) p[1] -= t * 0.4;
       // De kuit zit aan de achterkant, de dij is van voren iets boller
       const calf = t > 1.1 && t < 1.7 ? 0.012 : 0;

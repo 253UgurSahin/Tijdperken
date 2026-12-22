@@ -14,7 +14,7 @@ const COBBLES_FROM = 3,
 /** Zo ver (in tegels) steekt de bestrating buiten het gebouw. */
 const MARGIN = 0.75;
 /** Deze staan gewoon in het gras of op hun eigen ondergrond. */
-const UNPAVED = new Set(['farm', 'oilpump', 'campfire', 'lantern', 'streetlamp']);
+const UNPAVED = new Set(['farm', 'oilpump', 'campfire', 'lantern', 'streetlamp', 'dragon', 'dutchman']);
 
 const makeMap = () => {
   const t = new T3.DataTexture(new Uint8Array(W * H * RES * RES * 4), W * RES, H * RES, T3.RGBAFormat);

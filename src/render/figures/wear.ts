@@ -2,7 +2,7 @@
 import { arms, headAt, legAt, skirtBones, spineBones, torsoAt, torsoRing, type Sex } from './body';
 import { HUMAN, mirror, onLeg } from './rig';
 import { KIND, TINT, type Ring, type ShapeBuilder, type TubeLook, type Weights } from './shape';
-import { clamp01, lerp, smooth, type V3 } from './vec';
+import { clamp01, lerp, smooth, type V3, pick01 } from './vec';
 
 const UP: V3 = [0, 1, 0];
 const H = HUMAN;
@@ -281,7 +281,8 @@ export function wraps(
         shade: i % 2 ? 1.06 : 0.86,
       });
     }
-    b.tube(rings, { seg: 7, along: UP, kind: KIND.cloth, ...paint });
+    // (evenveel zijden als het been: anders komt de broek er bij de hoeken doorheen)
+    b.tube(rings, { seg: 8, along: UP, kind: KIND.cloth, ...paint });
   }
 }
 
@@ -293,10 +294,10 @@ export function shoulderCape(
 ): void {
   const { from = 1.3, loose = 0.035, ragged = false, ...paint } = look;
   const list: [number, 0 | 1 | 2, number][] = [
-    [from, 2, 0.068],
-    [lerp(from, 1.43, 0.5), 0, 0.056],
-    [1.425, 1, 0.025],
-    [1.455, 0, 0.012],
+    [from, 2, 0.074],
+    [lerp(from, 1.43, 0.5), 0, 0.07],
+    [1.425, 1, 0.062],
+    [1.455, 0, 0.036],
     [1.5, 2, 0.012],
   ];
   const rings: Ring[] = list.map(([y, upTo, out]) => {
@@ -311,6 +312,7 @@ export function shoulderCape(
       upTo,
     };
   });
+  const used = rings.filter(r => r.upTo === undefined || b.lod <= r.upTo);
   b.tube(rings, {
     seg: 14,
     along: UP,
@@ -318,6 +320,13 @@ export function shoulderCape(
     square: 2.1,
     ...paint,
     fold: (angle, i) => (ragged && i === 0 ? 1 + 0.12 * Math.sin((angle * Math.PI) / 26) : 1),
+    // Opzij gaat de stof mee met de arm: anders steekt een geheven arm er dwars doorheen
+    weights: (angle, i): Weights => {
+      const side = Math.cos((angle * Math.PI) / 180),
+        far = smooth(0.45, 0.95, Math.abs(side)),
+        low = smooth(1.47, 1.36, used[i].at[1]);
+      return [side > 0 ? H.armL : H.armR, H.chest, 0.65 * far * low];
+    },
   });
 }
 
@@ -436,9 +445,14 @@ export function onHead(b: ShapeBuilder, sex: Sex, look: HeadLook): void {
     points.push(row);
     heights.push(ys);
   }
+  // Haar is nergens egaal: elke lok een eigen tint, en donkerder naar de nek en de oren toe
+  const isHair = (paint.kind ?? KIND.hair) === KIND.hair,
+    locks = (angle: number, i: number) =>
+      lerp(0.6, 1.06, smooth(0, 0.6, i / rows)) * (0.84 + 0.32 * pick01(Math.round(angle)));
   b.grid(points, {
     kind: KIND.hair,
     tint: TINT.hair,
+    dye: isHair ? locks : undefined,
     ...paint,
     weights: (angle, i) => hangBones(heights[i][Math.round((angle / 360) * seg) % seg]),
   });
@@ -458,8 +472,8 @@ export function beard(b: ShapeBuilder, look: TubeLook & { long?: number; full?: 
     for (const angle of angles) {
       const rad = (angle * Math.PI) / 180,
         s = Math.max(0, Math.sin(rad)),
-        // Bovenrand: bij de oren hoog, onder de lippen laag
-        high = lerp(1.638, 1.5685, smooth(0.05, 0.62, s)),
+        // Bovenrand: hoog bij de oren, over de wangen naar de mondhoeken, en onder de lippen laag
+        high = lerp(1.64, 1.592, smooth(0.05, 0.75, s)) - 0.0235 * smooth(0.88, 0.975, s),
         low = lerp(1.612, 1.531 - long, smooth(0.0, 0.8, s)),
         u = Math.min(1, i / rows),
         y = lerp(low, high, u),
@@ -685,5 +699,16 @@ export function hood(
     crown: 0.012,
     ...paint,
   });
+  // De punt van de kap, die achter op het hoofd omlaag zakt
+  b.tube(
+    [
+      { at: [0, 1.752, -0.045], w: 0.058, f: 0.034 },
+      { at: [0, 1.768, -0.098], w: 0.04, f: 0.03 },
+      { at: [0, 1.744, -0.15], w: 0.024, f: 0.021 },
+      { at: [0, 1.688, -0.178], w: 0.013, f: 0.012 },
+      { at: [0, 1.64, -0.18], w: 0.006, f: 0.006 },
+    ],
+    { seg: 7, front: UP, kind: KIND.cloth, bone: H.head, ...paint, capEnd: 'soft', upTo: 1 },
+  );
   shoulderCape(b, sex, { kind: KIND.cloth, ...paint, from: cape, loose: wide });
 }

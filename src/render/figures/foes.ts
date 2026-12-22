@@ -59,8 +59,8 @@ function plunderer(b: ShapeBuilder): void {
   shoulderCape(b, 'm', { kind: KIND.fur, tint: TINT.clothB, from: 1.24, loose: 0.046, ragged: true });
   belt(b, 'm', { colour: '#33251a', loose: 0.02, high: 0.06, pouch: '#5a4029' });
   limbGuard(b, 'arm', 1.4, 1.9, { kind: KIND.cloth, tint: TINT.team, thick: 0.01 });
-  legs(b, 'm', { tint: TINT.clothB, kind: KIND.cloth, from: 0.15, loose: 0.014 });
-  wraps(b, 'm', { colour: '#5d4a34', kind: KIND.fur, from: 1.25, thick: 0.018 });
+  legs(b, 'm', { tint: TINT.clothB, kind: KIND.cloth, from: 0.15, loose: 0.014, under: 0.6 });
+  wraps(b, 'm', { colour: '#5d4a34', kind: KIND.fur, from: 1.25, thick: 0.027 });
   feet(b, { colour: '#3e2e20', high: 0.13, big: 0.003 });
   bandana(b, { part: KIT.optionC, out: 0.024 });
   club(b, { part: KIT.optionA });
@@ -87,7 +87,7 @@ function barbarian(b: ShapeBuilder): void {
     folds: 5,
   });
   belt(b, 'm', { colour: '#2e2118', loose: 0.03, high: 0.09, buckle: '#a4823f' });
-  legs(b, 'm', { tint: TINT.skin });
+  legs(b, 'm', { tint: TINT.skin, under: 0.6 });
   wraps(b, 'm', { colour: '#5a4431', kind: KIND.fur, from: 1.15, thick: 0.022 });
   feet(b, { colour: '#3e2e20', high: 0.14, big: 0.004 });
   metalHelmet(b, {
@@ -121,8 +121,8 @@ export const TORCH_TOP: V3 = [0, 0.56, 0];
 function rogue(b: ShapeBuilder): void {
   person(b, { hair: false, gloves: '#2a211a' });
   tunic(b, 'm', { hem: 0.7, flare: 0.04, loose: 0.016, sleeve: 0.95, tint: TINT.clothA, folds: 4 });
-  legs(b, 'm', { tint: TINT.clothB, kind: KIND.cloth, from: 0.1, loose: 0.01 });
-  wraps(b, 'm', { colour: '#3a2d22', kind: KIND.leather, from: 1.2, thick: 0.012 });
+  legs(b, 'm', { tint: TINT.clothB, kind: KIND.cloth, from: 0.1, loose: 0.01, under: 0.7 });
+  wraps(b, 'm', { colour: '#3a2d22', kind: KIND.leather, from: 1.2, thick: 0.021 });
   feet(b, { colour: '#2a2019', high: 0.13 });
   belt(b, 'm', { colour: '#241a13', loose: 0.024, high: 0.06, pouch: '#4b3826' });
   strap(b, { side: -1, wide: 0.045, out: 0.02, low: 1.02, colour: '#33261b' });
@@ -336,7 +336,7 @@ function grimnar(b: ShapeBuilder): void {
   limbGuard(b, 'arm', 0.5, 0.66, { colour: GOLD, thick: 0.01 });
   limbGuard(b, 'arm', 1.2, 1.9, { colour: '#7d6a4a', thick: 0.016 });
   belt(b, 'm', { colour: '#2e2118', loose: 0.034, high: 0.1, buckle: GOLD });
-  legs(b, 'm', { tint: TINT.clothB, kind: KIND.cloth, from: 0.15, loose: 0.014 });
+  legs(b, 'm', { tint: TINT.clothB, kind: KIND.cloth, from: 0.15, loose: 0.014, under: 0.62 });
   wraps(b, 'm', { colour: '#4a3829', kind: KIND.fur, from: 1.12, thick: 0.026 });
   feet(b, { colour: '#33261b', high: 0.14, big: 0.006 });
   metalHelmet(b, { colour: '#7f7a70', nose: true });
@@ -368,7 +368,7 @@ function brennos(b: ShapeBuilder): void {
     folds: 8,
   });
   belt(b, 'm', { colour: '#2e2118', loose: 0.034, high: 0.1, buckle: GOLD });
-  legs(b, 'm', { tint: TINT.clothB, kind: KIND.cloth, from: 0.15, loose: 0.014 });
+  legs(b, 'm', { tint: TINT.clothB, kind: KIND.cloth, from: 0.15, loose: 0.014, under: 0.52 });
   limbGuard(b, 'leg', 1.05, 1.86, { colour: IRON, thick: 0.02 });
   feet(b, { colour: '#33261b', high: 0.14, big: 0.006 });
   cloak(b, { tint: TINT.team, hem: 0.12, wide: 0.18, trim: GOLD });
@@ -419,7 +419,7 @@ function redbeard(b: ShapeBuilder): void {
 function colonel(b: ShapeBuilder): void {
   person(b, { hair: false });
   beard(b, { long: 0.0, full: 0.012 });
-  legs(b, 'm', { colour: '#4a4340', kind: KIND.cloth, from: 0.18, loose: 0.016, looseEnd: 0.02 });
+  legs(b, 'm', { colour: '#4a4340', kind: KIND.cloth, from: 0.18, loose: 0.016, looseEnd: 0.02, under: 0.6 });
   tunic(b, 'm', { hem: 0.6, flare: 0.06, loose: 0.024, tint: TINT.clothA, sleeveWide: 0.016, trim: GOLD });
   for (const x of [0.055, -0.055])
     for (let k = 0; k < 5; k++)

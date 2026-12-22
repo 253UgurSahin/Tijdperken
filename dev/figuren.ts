@@ -23,6 +23,7 @@ import '../src/render/figures/riders';
 import '../src/render/figures/machines';
 import '../src/render/figures/mech';
 import '../src/render/figures/cartshapes';
+import '../src/render/figures/dragon';
 import type { Lod } from '../src/render/figures/shape';
 import { sunDirAt } from '../src/util/sunpath';
 
