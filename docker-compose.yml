@@ -24,6 +24,10 @@ services:
       - spellen:/data # hier staan jullie bewaarde spellen
     # Bij het stoppen bewaart de server eerst alle spellen
     stop_grace_period: 15s
+    # Het logboek wordt nooit groter dan 3 keer 10 MB, ook niet als de server maanden aanstaat
+    logging: &klein-logboek
+      driver: json-file
+      options: { max-size: 10m, max-file: '3' }
 
   caddy:
     image: caddy:2-alpine
@@ -35,6 +39,7 @@ services:
       - '443:443'
     volumes:
       - caddy:/data # de certificaten
+    logging: *klein-logboek
     depends_on: [tijdperken]
 
 volumes:
