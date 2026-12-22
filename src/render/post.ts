@@ -6,6 +6,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { CornerPass } from './corners';
 import { CAM3, R3, S3 } from './scene';
 import { setOutlineEnabled } from './outline';
 import { LIGHT_GLSL } from './truelight';
@@ -25,12 +26,15 @@ const GradeShader = {
     uWet: { value: 0 },
     tBloom: { value: null },
     uBloom: { value: 0 },
+    tCorners: { value: null },
+    uCorners: { value: 0 },
   },
   vertexShader: `varying vec2 vUv;
     void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uTexel; uniform float uSharpen; uniform float uFilm;
     uniform float uNight; uniform float uSplit; uniform float uWet;
     uniform sampler2D tBloom; uniform float uBloom;
+    uniform sampler2D tCorners; uniform float uCorners;
     varying vec2 vUv;
     ${LIGHT_GLSL}
     float lightness(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
@@ -46,6 +50,10 @@ const GradeShader = {
         float own = lightness(c), edge = (own - around) / (own + around + 0.01);
         c *= 1.0 + edge * uSharpen * 1.6 / (1.0 + abs(edge) * 5.0);
       }
+      // Hoeken en randen donkerder (zie corners.ts). In de volle zon telt het minder: daar komt het meeste licht
+      // van de zon, en niet van de lucht.
+      if (uCorners > 0.0)
+        c *= mix(1.0, texture2D(tCorners, vUv).r, uCorners * (1.0 - 0.5 * smoothstep(0.3, 1.4, lightness(c))));
       // De gloed komt er hier bij (na het verscherpen, zodat de gloed zelf zacht blijft)
       c += texture2D(tBloom, vUv).rgb * uBloom;
       if (uFilm > 0.5) c = tpFilm(c);
@@ -167,6 +175,8 @@ class GlowPass extends UnrealBloomPass {
   }
 }
 
+/** Hoe sterk hoeken en randen donkerder worden (zie corners.ts). */
+const CORNER_STRENGTH = 0.85;
 // Een zwart plaatje van 1 pixel: wat de kleurcorrectie als gloed leest als de gloed uit staat
 const NO_GLOW = new T3.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
 NO_GLOW.needsUpdate = true;
@@ -174,6 +184,7 @@ NO_GLOW.needsUpdate = true;
 // Worden pas gemaakt als de nabewerking aan gaat (zie build), en dan allemaal tegelijk
 let composer: EffectComposer | null = null,
   bloom: GlowPass | null = null,
+  corners: CornerPass | null = null,
   grade: ShaderPass | null = null;
 const on = { post: false, bloom: false, outline: false, sharpen: 0, hdr: false, samples: 0 };
 /** Laatste schermmaat: breedte, hoogte en pixelverhouding. */
@@ -188,6 +199,9 @@ const wantSamples = () => {
   return w * h * dpr * dpr > MSAA_FULL_PIXELS ? 2 : 4;
 };
 
+/** Hoe fel iets moet zijn om te gloeien: overdag feller dan zonnig wit, 's nachts ook ramen en lampen. */
+const GLOW_DAY = 2.8,
+  GLOW_NIGHT = 1.05;
 function build(hdr: boolean) {
   // Eigen render-doel met multisampling, zodat randen ook met nabewerking glad blijven.
   // Op "hoog" met "half float": dan mogen kleuren feller dan wit zijn, en gloeien alleen echte
@@ -197,13 +211,19 @@ function build(hdr: boolean) {
     samples,
     type: hdr ? T3.HalfFloatType : T3.UnsignedByteType,
   });
+  // Voor de donkere hoeken moeten we de diepte van het beeld kunnen lezen
+  if (hdr) target.depthTexture = new T3.DepthTexture(4, 4, T3.UnsignedIntType);
   composer = new EffectComposer(R3, target);
   composer.addPass(new RenderPass(S3, CAM3));
+  corners = hdr ? new CornerPass() : null;
+  if (corners) composer.addPass(corners);
   // Alleen echt felle dingen (vuur, lampen, lasers) gloeien: de drempel ligt hoog
-  bloom = new GlowPass(new T3.Vector2(256, 256), 0.36, 0.5, hdr ? 1.35 : 0.82);
+  bloom = new GlowPass(new T3.Vector2(256, 256), 0.36, 0.5, hdr ? GLOW_DAY : 0.82);
   composer.addPass(bloom);
   grade = new ShaderPass(GradeShader);
   grade.uniforms.uFilm.value = hdr ? 1 : 0;
+  grade.uniforms.tCorners.value = corners?.texture ?? null;
+  grade.uniforms.uCorners.value = corners ? CORNER_STRENGTH : 0;
   // De laatste stap tekent direct op het scherm; niet wisselen betekent dat het tweede
   // (grote) render-doel van de composer nooit nodig is. Dat scheelt videogeheugen.
   grade.needsSwap = false;
@@ -300,10 +320,13 @@ export function postTargetInfo(): {
  */
 export function setBloomDarkness(dk: number) {
   if (!bloom) return;
-  bloom.threshold = on.hdr ? 1.35 - dk * 0.3 : 0.82;
+  const night = Math.min(1, dk / 0.78);
+  bloom.threshold = on.hdr ? GLOW_DAY + (GLOW_NIGHT - GLOW_DAY) * night : 0.82;
   // Hoe sterk het maanlicht in de kleurcorrectie is: 1 midden in de nacht (dan is dk 0,78).
   // (grade bestaat altijd samen met bloom, zie build)
-  grade!.uniforms.uNight.value = Math.min(1, dk / 0.78);
+  grade!.uniforms.uNight.value = night;
+  // (in het donker zijn hoeken al donker genoeg)
+  if (corners) grade!.uniforms.uCorners.value = CORNER_STRENGTH * (1 - 0.45 * night);
 }
 
 /**
