@@ -37,6 +37,8 @@ export interface Store {
   modalLocked: boolean;
   profile: Profile | null;
   achievementTimer: number;
+  /** Speel je samen via de server? Dan rekent de server het spel uit, en staat het nooit stil voor een venster. */
+  online: boolean;
   /** Hoe ver we tussen de vorige en de volgende speltik zitten (0-1), voor vloeiend tekenen. */
   alpha: number;
   /** Waar de muis boven hangt. */
@@ -81,6 +83,7 @@ export const store: Store = {
   modalLocked: false, // het open venster gaat niet dicht met Esc of een klik ernaast
   profile: null, // spelersprofiel met prestaties en scores (zie core/profile.ts); leeg = alleen vrije volken
   achievementTimer: 0, // tijd tot het spel weer kijkt of je een prestatie hebt gehaald
+  online: false,
   alpha: 1,
   hover: null,
   coverView: null,

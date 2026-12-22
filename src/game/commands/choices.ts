@@ -1,10 +1,11 @@
 // Keuzes die je maakt: een zegening, een gebeurtenis, een aanbod, praten met een rivaal, en de speltijd.
 import { BLESSING } from '../../data/blessings';
+import { RES } from '../../data/resources';
 import { redraw } from '../../core/redraw';
 import { blessingChoices, skipBlessing, takeBlessing } from '../blessings';
 import { answerRivalOffer, doDiplomacy } from '../diplomacy';
 import { answerTrader, resolveEvent } from '../events';
-import { asEach, eachPlayer } from '../players';
+import { asEach, asPlayer, eachPlayer, teamPlayers } from '../players';
 import { rivalById } from '../rivals';
 import { note, out, toast } from '../signals';
 import { G } from '../state';
@@ -33,6 +34,17 @@ export const choiceCommands = {
   diplomacy({ rival, action }: CommandArgs<'diplomacy'>): void {
     const result = doDiplomacy(rivalById(rival), action);
     if (result) out.dealResult(rival, result.ok, result.text);
+  },
+  gift({ to, res, n }: CommandArgs<'gift'>): void {
+    const mate = teamPlayers().find(p => p.nr === to),
+      amount = Math.min(n, Math.floor(G.res[res] ?? 0));
+    if (!mate || mate === G || !RES[res] || amount < 1) return;
+    G.res[res] -= amount;
+    mate.res[res] = (mate.res[res] ?? 0) + amount;
+    const what = `${amount} ${RES[res].n.toLowerCase()}`,
+      from = G.name;
+    note(`Je stuurde ${what} naar ${mate.name}.`, 'good');
+    asPlayer(mate, () => toast(`${from} stuurt je ${what}.`, 'good'));
   },
   /** Vredige modus aan of uit. Eén keer aan is genoeg om de score van dit spel half te laten tellen. */
   peaceful({ on }: CommandArgs<'peaceful'>): void {

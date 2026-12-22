@@ -251,8 +251,9 @@ export function arms(
   }
 }
 
-/** Handen: een licht gebogen handpalm met vingers en een duim. */
-export function hands(b: ShapeBuilder, look: TubeLook = {}): void {
+/** Handen: een licht gebogen handpalm met vingers en een duim, of (`fist`) vuisten om een wapen. */
+export function hands(b: ShapeBuilder, look: TubeLook & { fist?: boolean } = {}): void {
+  const { fist = false, ...rest } = look;
   if (b.lod > 1) return;
   for (const side of [1, -1]) {
     const bone = side > 0 ? BONES.handL : BONES.handR,
@@ -270,7 +271,29 @@ export function hands(b: ShapeBuilder, look: TubeLook = {}): void {
       { at: along(0.146, 0.036), w: 0.012, f: 0.031, bone },
       { at: along(0.157, 0.05), w: 0.006, f: 0.018, bone, upTo: 0 },
     ];
-    const paint: TubeLook = { seg: 6, kind: KIND.skin, tint: TINT.skin, capEnd: 'soft', ...look };
+    const paint: TubeLook = { seg: 6, kind: KIND.skin, tint: TINT.skin, capEnd: 'soft', ...rest };
+    if (fist) {
+      // De vingers gekruld om de steel, met de duim erover
+      b.tube(
+        [
+          ...palm.slice(0, 3),
+          { at: along(0.108, 0.012), w: 0.014, f: 0.042, bone, upTo: 0 },
+          { at: along(0.118, 0.034), w: 0.011, f: 0.04, bone },
+          { at: along(0.1, 0.056), w: 0.011, f: 0.038, bone, upTo: 0 },
+          { at: along(0.074, 0.054), w: 0.009, f: 0.034, bone },
+        ],
+        paint,
+      );
+      b.tube(
+        [
+          { at: along(0.026, 0.008, 0.03), w: 0.012, f: 0.013, bone },
+          { at: along(0.062, 0.034, 0.046), w: 0.012, f: 0.012, bone },
+          { at: along(0.078, 0.062, 0.03), w: 0.009, f: 0.01, bone },
+        ],
+        { ...paint, seg: 4, upTo: 0 },
+      );
+      continue;
+    }
     b.tube(palm, paint);
     b.tube(
       [
@@ -389,7 +412,7 @@ export function feet(b: ShapeBuilder, look: TubeLook & { high?: number; big?: nu
       { ...paint, front, capStart: 'soft', capEnd: 'soft' },
     );
     if (sole && b.lod === 0)
-      b.box(at(0.052, 0.006), [0.09 + big * 2, 0.014, 0.225 + big * 2], {
+      b.box(at(0.052, 0.006), [0.078 + big * 2, 0.014, 0.212 + big * 2], {
         colour: sole,
         kind: KIND.leather,
         bone: foot,

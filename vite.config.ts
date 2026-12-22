@@ -5,7 +5,10 @@ import { defineConfig } from 'vitest/config';
 // het veranderde stuk opnieuw te laden.
 export default defineConfig({
   base: './',
-  test: { include: ['tests/**/*.test.ts'] },
+  // (ruime tijd: een paar testen spelen een stuk van een echt spel na)
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 30_000, hookTimeout: 30_000 },
+  // Bij het ontwikkelen draait de server voor samen spelen ernaast (npm run server)
+  server: { proxy: { '/ws': { target: 'ws://localhost:8080', ws: true }, '/api': 'http://localhost:8080' } },
   build: {
     target: 'es2020',
     chunkSizeWarningLimit: 900,

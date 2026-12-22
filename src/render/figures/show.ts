@@ -1,22 +1,27 @@
 // Elk beeldje: alle figuren uit de spelstand op het toneel zetten en tekenen.
-import type { Villager } from '../../types';
+import type { Foe, Villager } from '../../types';
 import * as T3 from 'three';
 import { drag } from '../../input/input';
 import { entitiesInBox } from '../../input/selection';
 import { store } from '../../core/store';
 import { sel } from '../../core/sel';
+import { UNITS } from '../../data/units';
+import { allUnits, allVillagers } from '../../game/players';
 import { G } from '../../game/state';
 import { darkness } from '../../game/time';
 import { camDist, isFar } from '../camera';
+import { markOrder } from '../effects';
 import { outlineOn } from '../outline';
 import { LAYER, puff } from '../particles';
 import { S3 } from '../scene';
 import { clip } from './bake';
 import { beginFigures, endFigures, startFigures, type Outline } from './draw';
+import { actFighter, fighterRole, uniformFor, type Fighter } from './fighters';
 import './gear';
 import { MARK, beginMarks, endMarks, mark, startMarks } from './marks';
 import './people';
 import {
+  METRE,
   beginFrame,
   depthInView,
   drawRole,
@@ -28,6 +33,7 @@ import {
   selectionRing,
   type Role,
 } from './stage';
+import { markColour } from './team';
 import { actVillager, pairTalkers, villagerRole } from './villagers';
 
 const FG3 = new T3.Group();
@@ -35,7 +41,8 @@ FG3.matrixAutoUpdate = false;
 S3.add(FG3);
 
 /** Alle figuren op het toneel, op nummer (dorpelingen en soldaten hebben ieder hun eigen nummers). */
-const villagers = new Map<number, Role>();
+const villagers = new Map<number, Role>(),
+  fighters = new Map<number, Role>();
 /** Wie net gevallen is: ligt nog even en verdwijnt dan. */
 interface Fallen {
   r: Role;
@@ -94,6 +101,58 @@ function showVillager(v: Villager): void {
   selectionRing(r, chosen, 0.26);
   r.onScreen = true;
 }
+/** Heeft deze soldaat of vijand een nieuw figuur? (Paarden, wagens en machines tekent sync.ts nog zelf.) */
+export const onStage = (e: Fighter): boolean => uniformFor(e) !== undefined;
+
+function showFighter(e: Fighter): void {
+  const uniform = uniformFor(e);
+  if (!uniform) return;
+  let r = fighters.get(e.id);
+  if (!r) fighters.set(e.id, (r = fighterRole(e, uniform)));
+  r.e = e;
+  r.frame = frame.n;
+  const chosen = e.kind === 'u' && sel.us.has(e.id);
+  if (e.kind === 'u') {
+    // Nieuw looporder voor een geselecteerde eenheid: een markering op de bestemming
+    // (orderX is NaN zolang we hem nog niet eerder zagen)
+    const changed = !Number.isNaN(r.orderX) && (e.gx !== r.orderX || e.gy !== r.orderZ);
+    if (chosen && changed && (e.order === 'move' || e.order === 'amove'))
+      markOrder(e.gx, e.gy, e.order === 'amove');
+    r.orderX = e.gx;
+    r.orderZ = e.gy;
+  }
+  readPlace(e);
+  const depth = depthInView(place.x, 0.3, place.z, 1.2 * r.look.size);
+  // (wie vlucht, vervaagt aan de rand van de kaart)
+  r.shown = e.kind === 'f' && e.retreat ? e.alpha : 1;
+  if (!depth || r.shown <= 0.05) {
+    leaveScreen(r);
+    e.rx = r.x;
+    e.ry = r.z;
+    return;
+  }
+  actFighter(r, e, uniform, e.kind === 'u' ? UNITS[e.k].r : e.r);
+  e.rx = r.x;
+  e.ry = r.z;
+  if (sawHit(r, e.flash || 0)) sparks(r);
+  const colour = markColour(e),
+    big = e.kind === 'f' && e.boss ? r.look.size : 1;
+  if (frame.dots) mark(MARK.dot, r.x, r.z, 0.25 * big * frame.dotGrow, colour, 0.94);
+  else {
+    mark(MARK.shade, r.x, r.z, 0.2 * r.look.size, 0, 0.34 * r.shown, 0.02);
+    mark(MARK.ring, r.x, r.z, 0.24 * big, colour, 0.7 * r.shown);
+    drawRole(r, depth, outlineOf(r, chosen));
+  }
+  selectionRing(r, chosen, 0.29);
+  r.onScreen = true;
+}
+
+/** Hoe hoog de naam en levensbalk van een kampioen moeten zweven (tegels), of undefined als hij hier niet staat. */
+export function bossTop(f: Foe): number | undefined {
+  const r = fighters.get(f.id);
+  return r && METRE * r.look.size * 2.06;
+}
+
 /** Buiten beeld: alleen zijn plek onthouden, de rest hoeft niet. */
 function leaveScreen(r: Role): void {
   r.onScreen = false;
@@ -154,13 +213,16 @@ export function showFigures(): void {
   beginFigures();
   beginMarks();
   updateBox();
-  for (const v of G.vs) showVillager(v);
-  for (const [id, r] of villagers)
-    if (r.frame !== frame.n) {
-      villagers.delete(id);
-      // (naar binnen gegaan of weggehaald telt niet als gesneuveld)
-      if (r.e.dead && !r.e.hidden && r.onScreen) fall(r);
-    }
+  for (const v of allVillagers()) showVillager(v);
+  for (const u of allUnits()) showFighter(u);
+  for (const f of G.foes) showFighter(f);
+  for (const cast of [villagers, fighters])
+    for (const [id, r] of cast)
+      if (r.frame !== frame.n) {
+        cast.delete(id);
+        // (naar binnen gegaan, gevlucht of weggehaald telt niet als gesneuveld)
+        if (r.e.dead && !r.e.hidden && !r.e.retreat && r.onScreen) fall(r);
+      }
   pairTalkers(villagers.values());
   showFallen();
   endFigures(0.0014 * camDist());
@@ -170,5 +232,6 @@ export function showFigures(): void {
 /** Nieuw spel: iedereen van het toneel. */
 export function clearFigures(): void {
   villagers.clear();
+  fighters.clear();
   fallen.length = 0;
 }

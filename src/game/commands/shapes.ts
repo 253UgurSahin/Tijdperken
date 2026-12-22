@@ -110,6 +110,8 @@ export const COMMANDS = {
   /** Antwoord op een aanbod (van de handelaar of van een rivaal). */
   offer: { yes: yesNo },
   diplomacy: { rival: id, action: text },
+  /** Samen spelen: stuur grondstoffen naar teamgenoot nummer `to`. */
+  gift: { to: id, res: text, n: id },
   peaceful: { on: yesNo },
   speed: { s: number },
 };

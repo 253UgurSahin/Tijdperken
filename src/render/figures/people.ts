@@ -34,6 +34,8 @@ export const PART = {
   cloak: 10,
   extra: 11,
   extra2: 12,
+  /** Een sjaal in de kleur van zijn dorp (alleen met meer spelers). */
+  scarf: 13,
 } as const;
 
 /** Haar en baarden: in elk tijdperk hetzelfde, alleen wilder in het begin. */
@@ -58,6 +60,7 @@ const basics = (b: ShapeBuilder, sex: Sex) => {
   head(b, sex);
   neck(b, sex);
   hands(b);
+  collar(b, sex, { part: PART.scarf, tint: TINT.team, wide: 0.085, loose: 0.034 });
 };
 
 /** Steentijd: huiden en bont, blote armen, voetlappen. */

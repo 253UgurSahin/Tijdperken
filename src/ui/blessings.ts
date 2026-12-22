@@ -22,9 +22,15 @@ let openedAt = 0;
 // true zodra er een kaart gekozen is, zodat een tweede klik of toets niets meer doet
 let alreadyChosen = false;
 
+const button = $('#blessBtn');
+button.onclick = () => showBlessingChoice();
+
 /** Bij elke verversing van de interface: ligt er een keuze klaar en is het scherm vrij? Laat dan de kaarten zien. */
 export function checkBlessing() {
-  if (!G || G.over || !waitingBlessing()) return;
+  const waiting = !!G && !G.over && !!waitingBlessing();
+  // Samen spelen: het spel staat niet stil voor jou. Dan geen venster midden in een gevecht, maar een knop.
+  button.hidden = !waiting || !store.online || !blessingChoices().length;
+  if (!waiting || (store.online && !button.hidden)) return;
   // Niet over het titelscherm, een ander venster of de banner van een nieuw tijdperk heen
   if (!$('#title').hidden || !$('#modal').hidden || !$('#banner').hidden) return;
   showBlessingChoice();
@@ -64,7 +70,7 @@ function showBlessingChoice() {
     `<div class="eyebrow">${eyebrow}</div><h1>Kies een zegening</h1>
     <p>${boss ? `Een extra zegening, omdat je ${boss.n} versloeg. Ook deze geldt de rest van het spel.` : 'Een zegening geldt de rest van het spel.'} ${howTo}</p>
     <div class="blessgrid">${cards.map((b, i) => cardHTML(b, i + 1)).join('')}</div>`,
-    { locked: true, cls: 'blesssheet' },
+    { locked: !store.online, cls: 'blesssheet' },
   );
   sfx('select');
 }

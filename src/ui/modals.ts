@@ -37,13 +37,16 @@ import { measureHud } from '../main';
 import { dailyLine, medalCount, modsHTML, showChallenges } from './challenges';
 import { fmt } from './format';
 import { ico } from './glyphs';
-import { setSpeed, toast, lastSpeed } from './hud';
+import { lastSpeed, menuSpeed, toast } from './hud';
 import { newGameDraft, showNewGame } from './newgame';
 import { peopleBarHTML, playerProfile } from './peoples';
 import { achievementCount, showProfile } from './profile';
 import { showLoadScreen, showSaveScreen } from './saveslots';
 import { $ } from '../util/dom';
 import { showTogether, togetherAvailable } from './together';
+import { copyInvite, showLobby } from './lobby';
+import { serverHere } from '../online/server';
+import { leaveGame, lineDelay, session } from '../online/session';
 import { LEVELS, setQuality } from '../render/quality';
 import {
   currentTitleView,
@@ -82,7 +85,7 @@ export function openModal(html: string, { locked = false, cls = '', onClose = nu
   // Een nieuw venster begint bovenaan, ook als het vorige naar beneden was gescrold.
   // (Pas na het tonen: in een verborgen venster telt de scrollpositie niet.)
   $('#sheet').scrollTop = 0;
-  setSpeed(0);
+  menuSpeed(0);
 }
 /** Venster dicht en het spel op gewone snelheid verder (na het laden van een opslag). */
 export function closeModalAndPlay() {
@@ -92,7 +95,7 @@ export function closeModalAndPlay() {
 export function closeModal() {
   $('#modal').hidden = true;
   store.modalLocked = false;
-  setSpeed($('#title').hidden ? prevSpeed : 0);
+  menuSpeed($('#title').hidden ? prevSpeed : 0);
   // Eerst leegmaken: zo kan onClose zelf weer een venster openen of sluiten
   const afterClose = onModalClose;
   onModalClose = null;
@@ -121,7 +124,12 @@ $('#modal').addEventListener('click', e => {
   if (!t) return;
   const m = t.dataset.m;
   if (m === 'close') closeModal();
-  else if (m === 'save') showSaveScreen();
+  else if (m === 'invite') void inviteFriends(t);
+  else if (m === 'leave') {
+    if (confirmTwice('leave'))
+      leaveGame(); // (ui/friends.ts brengt je dan naar het hoofdmenu)
+    else (t.querySelector('.tl') ?? t).textContent = 'Zeker? Klik nogmaals';
+  } else if (m === 'save') showSaveScreen();
   else if (m === 'load') showLoadScreen();
   else if (m === 'new' || m === 'newok') {
     // In het pauzemenu ('new') eerst een tweede klik; op het eindscherm ('newok') meteen
@@ -215,17 +223,28 @@ export function openPause() {
   // Zelfde stijl als het hoofdmenu: links een lijst over de wazige wereld, de gegevens van je wereld ingeklapt
   const item = (key: string, label: string, sub: string, cls = '') =>
     `<button class="titem ${cls}" data-m="${key}" role="menuitem"><span class="tl">${label}</span><span class="ts">${sub}</span></button>`;
-  openModal(
-    `<div class="thome phome">
-    <div class="tbrand"><div class="tag">Gepauzeerd</div><div class="pplace">${placeName()}</div><div class="pmeta">dag ${G.day} · ${AGES[G.age].n}</div></div>
-    <nav class="tmenu" role="menu" aria-label="Pauzemenu">
-      ${item('close', 'Hervatten', 'terug naar het spel (Esc)', 'primary')}
+  // Samen spelen: het spel staat op de server en loopt door, dus er valt niets te bewaren of te laden
+  const { room } = session;
+  const items =
+    store.online && room
+      ? `${item('close', 'Hervatten', 'terug naar het spel (Esc)', 'primary')}
+      ${item('invite', 'Vrienden uitnodigen', `code ${room.code} · klik om de link te kopiëren`)}
+      ${item('settings', 'Instellingen', 'geluid · beeld · besturing')}
+      ${item('help', 'Uitleg', 'besturing en spelregels')}
+      ${item('profile', 'Prestaties', achievementsLine())}
+      ${item('leave', 'Spel verlaten', 'je dorp blijft bestaan · kom terug met dezelfde link')}`
+      : `${item('close', 'Hervatten', 'terug naar het spel (Esc)', 'primary')}
       ${item('save', 'Opslaan', 'kies uit drie plekken')}
       ${item('load', 'Laden', lastSaveLine())}
       ${item('settings', 'Instellingen', 'geluid · beeld · besturing')}
       ${item('help', 'Uitleg', 'besturing en spelregels')}
       ${item('profile', 'Prestaties', achievementsLine())}
-      ${item('title', 'Hoofdmenu', 'je spel wordt eerst opgeslagen')}
+      ${item('title', 'Hoofdmenu', 'je spel wordt eerst opgeslagen')}`;
+  openModal(
+    `<div class="thome phome">
+    <div class="tbrand"><div class="tag">${store.online ? `Samen · ${lineText()}` : 'Gepauzeerd'}</div><div class="pplace">${placeName()}</div><div class="pmeta">dag ${G.day} · ${AGES[G.age].n}</div></div>
+    <nav class="tmenu" role="menu" aria-label="Pauzemenu">
+      ${items}
     </nav>
     <details class="pinfo"><summary>Over deze wereld</summary><div class="pcard"><p>${stats}</p><p class="pworld">${world}</p>${challengeInfo}${peopleBarHTML()}</div></details>
   </div>`,
@@ -243,6 +262,17 @@ export function openPause() {
     sfx('tick');
   };
   if (!matchMedia('(pointer:coarse)').matches) list[0].focus({ preventScroll: true });
+}
+/** Kopieer de link van dit spel, en laat even zien dat het gelukt is. */
+async function inviteFriends(button: HTMLElement): Promise<void> {
+  if (session.room && (await copyInvite(session.room.code)))
+    button.querySelector('.ts')!.textContent = 'link gekopieerd · stuur hem naar je vrienden';
+}
+/** Hoe goed de verbinding is, in een paar woorden. */
+function lineText(): string {
+  const ms = Math.round(lineDelay());
+  if (!session.connected) return 'geen verbinding';
+  return `verbinding ${ms < 90 ? 'goed' : ms < 220 ? 'redelijk' : 'traag'} (${ms} ms)`;
 }
 // Instellingen: vier tabbladen. Elke knop zegt met data-* wat hij verandert, zodat één
 // klik-afhandeling (hieronder) alles kan doen.
@@ -456,9 +486,31 @@ function changeSetting(k: string, v?: string | number) {
   if (k === 'coach' || k === 'uiScale' || k === 'hudWide') setTimeout(measureHud, 30);
 }
 
+/**
+ * Titelscherm dicht. Met `glideTo` glijdt de camera van het titelshot daarheen; anders (een nieuw of geladen
+ * spel zette de camera al neer) gaat meteen het gewone beeld aan.
+ */
+export function hideTitle(glideTo: PlayCamera | null = null): void {
+  const el = $('#title');
+  el.hidden = true;
+  el.classList.remove('home');
+  document.body.classList.remove('titled');
+  menuSpeed(lastSpeed || 1); // het tempo van voor het menu (2× of 4×) blijft
+  const view = currentTitleView();
+  forgetPlayCamera();
+  if (glideTo && view) startGlide(view, glideTo);
+  else {
+    // (nog geen titelbeeld, bijv. Enter in het allereerste beeldje: dan meteen naar het doel)
+    if (glideTo) Object.assign(cam, glideTo);
+    setTitleView(null);
+  }
+}
+
 /** Wat het titelscherm meteen opent (zie showTitle hieronder). */
 interface TitleOpts {
   setup?: boolean;
+  /** Meteen naar Samen spelen (je kwam binnen via een uitnodiging). */
+  friends?: boolean;
   challenges?: boolean;
   focus?: string | null;
 }
@@ -467,33 +519,22 @@ interface TitleOpts {
  * Met `setup` opent meteen het nieuw-spelscherm (zie ui/newgame.ts), met `challenges` de lijst met
  * uitdagingen (zie ui/challenges.ts); `focus` is dan de uitdaging die open staat.
  */
-export function showTitle({ setup = false, challenges = false, focus = null }: TitleOpts = {}) {
+export function showTitle({
+  setup = false,
+  friends = false,
+  challenges = false,
+  focus = null,
+}: TitleOpts = {}) {
   // Is er iets om mee verder te spelen: het spel dat nu draait (na Hoofdmenu), of een opslag?
   const has_ = isLiveGame() || !!latestSlot(listSlots());
   // Zonder opslag ligt er al een verse wereld achter het titelscherm: die zaadcode bieden we als eerste aan
   const fresh = !has_ && G && G.t <= 5;
   const draft = newGameDraft(fresh);
   const el = $('#title');
-  setSpeed(0);
+  menuSpeed(0);
   el.hidden = false;
   el.scrollTop = 0; // altijd bovenaan beginnen, ook als je eerder naar beneden scrolde
   document.body.classList.add('titled');
-  // Titelscherm dicht. Met `glideTo` glijdt de camera van het titelshot daarheen; anders (een nieuw of geladen
-  // spel zette de camera al neer) gaat meteen het gewone beeld aan.
-  const leaveTitle = (glideTo: PlayCamera | null = null) => {
-    el.hidden = true;
-    el.classList.remove('home');
-    document.body.classList.remove('titled');
-    setSpeed(lastSpeed || 1); // het tempo van voor het menu (2× of 4×) blijft
-    const view = currentTitleView();
-    forgetPlayCamera();
-    if (glideTo && view) startGlide(view, glideTo);
-    else {
-      // (nog geen titelbeeld, bijv. Enter in het allereerste beeldje: dan meteen naar het doel)
-      if (glideTo) Object.assign(cam, glideTo);
-      setTitleView(null);
-    }
-  };
   // Het hoofdmenu: groot logo en één lijst met keuzes, zoals in een echte game. "Nieuw spel" opent een tweede
   // lijst met de vier manieren om te beginnen. Pijltjes omhoog/omlaag en Enter werken ook.
   let submenu = false;
@@ -524,7 +565,9 @@ export function showTitle({ setup = false, challenges = false, focus = null }: T
               )
             : '',
           item('newmenu', 'Nieuw spel', 'snel spel · nieuwe wereld · uitdagingen', next ? '' : 'primary'),
-          `<button class="titem" data-t="together" role="menuitem" hidden><span class="tl">Samen spelen</span><span class="ts">ranglijst van vandaag · dorpen van anderen</span></button>`,
+          serverHere()
+            ? item('friends', 'Samen spelen', 'maak een spel en nodig je vrienden uit')
+            : `<button class="titem" data-t="together" role="menuitem" hidden><span class="tl">Ranglijst</span><span class="ts">van vandaag · dorpen van anderen</span></button>`,
           saved ? item('load', 'Laden', `${saved} ${saved === 1 ? 'opslag' : 'opslagen'}`) : '',
           item('profile', 'Prestaties', achievementsLine()),
           item('settings', 'Instellingen', 'geluid · beeld · besturing'),
@@ -545,8 +588,8 @@ export function showTitle({ setup = false, challenges = false, focus = null }: T
     // Muis en toetsenbord wijzen dezelfde keuze aan: zo licht er altijd maar één regel op
     for (const b of el.querySelectorAll<HTMLElement>('.titem'))
       b.onmouseenter = () => b.focus({ preventScroll: true });
-    // Samen spelen kan alleen in de Claude-artifact: de knop verschijnt pas als de gedeelde opslag er is
-    if (!submenu)
+    // De ranglijst is er alleen in de Claude-artifact: de knop verschijnt pas als de gedeelde opslag er is
+    if (!submenu && !serverHere())
       togetherAvailable().then(ok => {
         const button = el.querySelector<HTMLElement>('[data-t="together"]');
         if (ok && button) button.hidden = false;
@@ -584,7 +627,7 @@ export function showTitle({ setup = false, challenges = false, focus = null }: T
     const parked = withPlayCamera(parkLiveGame); // (bewaard met de camera van de speler, niet het titelshot)
     newGame(opts);
     save(); // de nieuwe wereld meteen bewaren: hij komt op de automatische plek, in plaats van het vorige spel
-    leaveTitle();
+    hideTitle();
     if (parked) toast(`Je vorige spel staat bewaard op ${slotName(parked)}.`, 'good');
   };
   // Snel spel vraagt om een tweede klik als je spel van nu anders verloren gaat (alle eigen plekken vol)
@@ -625,7 +668,7 @@ export function showTitle({ setup = false, challenges = false, focus = null }: T
     else if (k === 'profile') showProfile({ onClose: drawHome });
     // Snel spel: meteen beginnen met je laatste volk en moeilijkheid, een gewone kaart en één doel
     else if (k === 'quick') quickGame();
-    else if (k === 'load') showLoadScreen({ onLoaded: () => leaveTitle(), onClose: drawHome });
+    else if (k === 'load') showLoadScreen({ onLoaded: () => hideTitle(), onClose: drawHome });
     else if (k === 'cont') continueGame();
     else {
       // De schermen hieronder vullen het titelscherm zelf (met een kaartje); Terug brengt je hier weer
@@ -634,6 +677,7 @@ export function showTitle({ setup = false, challenges = false, focus = null }: T
       else if (k === 'challenges') openChallenges();
       else if (k === 'daily') openChallenges(DAILY);
       else if (k === 'together') showTogether(el, { onBack: drawHome });
+      else if (k === 'friends') showLobby(el, { onBack: drawHome });
     }
   };
   // Verder met het spel dat nu draait, of de nieuwste opslag laden (bijv. na een verloren spel).
@@ -645,7 +689,7 @@ export function showTitle({ setup = false, challenges = false, focus = null }: T
       titleCam = { x: cam.x, y: cam.y, z: cam.z };
     if (!live && !(newest && loadSlot(newest))) {
       showLoadScreen({
-        onLoaded: () => leaveTitle(),
+        onLoaded: () => hideTitle(),
         onClose: drawHome,
         message: 'Deze opslag kon niet geladen worden. Kies een andere plek.',
       });
@@ -657,9 +701,10 @@ export function showTitle({ setup = false, challenges = false, focus = null }: T
       target = { x: cam.x, y: cam.y, z: cam.z };
       Object.assign(cam, titleCam);
     }
-    leaveTitle(target);
+    hideTitle(target);
   };
   if (setup) openSetup();
+  else if (friends) showLobby(el, { onBack: drawHome });
   else if (challenges) openChallenges(focus);
   else drawHome();
 }

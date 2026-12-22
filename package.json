@@ -7,11 +7,14 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "typecheck": "tsc",
+    "typecheck": "tsc && tsc -p server",
     "preview": "vite preview",
+    "build:server": "tsc -p server && vite build --config vite.server.config.ts",
+    "server": "npm run build && npm run build:server && node dist-server/main.js",
+    "start": "node dist-server/main.js",
     "test": "vitest run",
-    "lint": "eslint src tests && prettier --check \"src/**/*.{ts,css}\" \"tests/**/*.ts\"",
-    "format": "prettier --write \"src/**/*.{ts,css}\" \"tests/**/*.ts\" \"*.{js,ts}\" index.html",
+    "lint": "eslint src server tests && prettier --check \"src/**/*.{ts,css}\" \"server/**/*.ts\" \"tests/**/*.ts\"",
+    "format": "prettier --write \"src/**/*.{ts,css}\" \"server/**/*.ts\" \"tests/**/*.ts\" \"*.{js,ts}\" index.html",
     "build:artifact": "vite build --config vite.artifact.config.ts && node scripts/artifact-html.mjs"
   },
   "dependencies": {

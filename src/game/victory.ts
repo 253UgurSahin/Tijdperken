@@ -1,7 +1,7 @@
 // Winnen: kijkt of je een van de gekozen doelen hebt gehaald (zie data/victories.ts) en toont dan het eindscherm.
 import { store } from '../core/store';
 import { AGES } from '../data/ages';
-import { VICTORY, reachedVictory } from '../data/victories';
+import { LAST_TEAM, VICTORY, reachedVictory } from '../data/victories';
 import type { VictoryDef, VictoryStoryFacts } from '../data/victories';
 import { chargeFrac } from '../data/finale';
 import { isCharging } from './finale';
@@ -20,6 +20,7 @@ export interface VictoryGoal {
 
 /** Alles wat de doelen willen weten, uit de spelstand van nu. */
 export function victoryFacts(): VictoryStoryFacts {
+  const others = opponents();
   return {
     age: G.age,
     day: G.day,
@@ -31,6 +32,8 @@ export function victoryFacts(): VictoryStoryFacts {
     wonders: teamWonderCount(), // wereldwonderen die nu van jou (en je team) zijn
     rivals: G.rivals.length,
     rivalsBeaten: G.rivals.filter(r => r.dead).length,
+    otherTeams: new Set(others.map(p => p.team)).size,
+    otherTeamsLeft: new Set(others.filter(p => !p.over).map(p => p.team)).size,
     place: placeName(),
     ageName: AGES[G.age].n,
   };
@@ -38,8 +41,9 @@ export function victoryFacts(): VictoryStoryFacts {
 
 /** De gekozen overwinningen van dit spel, met hoe ver je bent. Voor de doelenkaart. */
 export const victoryGoals = (): VictoryGoal[] => {
-  const f = victoryFacts();
-  return G.opts.victories.map(k => ({ v: VICTORY[k], frac: VICTORY[k].frac(f), text: VICTORY[k].text(f) }));
+  const f = victoryFacts(),
+    keys = f.otherTeams ? [...G.opts.victories, LAST_TEAM] : G.opts.victories;
+  return keys.map(k => ({ v: VICTORY[k], frac: VICTORY[k].frac(f), text: VICTORY[k].text(f) }));
 };
 
 /** Heb je net gewonnen? Dan het spel als gewonnen markeren en het eindscherm tonen. */

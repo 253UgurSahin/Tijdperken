@@ -32,6 +32,7 @@ const BUILDING: Shape = [
   ['owner', 'as'],
   ['done', 'as'],
   ['hp', 'whole'],
+  ['mhp', 'whole'],
   ['prog', 'bar'],
   ['bt', 'as'],
   ['on', 'as'],
