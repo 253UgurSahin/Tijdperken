@@ -4,6 +4,7 @@ import { redraw } from '../../core/redraw';
 import { blessingChoices, skipBlessing, takeBlessing } from '../blessings';
 import { answerRivalOffer, doDiplomacy } from '../diplomacy';
 import { answerTrader, resolveEvent } from '../events';
+import { asEach, eachPlayer } from '../players';
 import { rivalById } from '../rivals';
 import { note, out, toast } from '../signals';
 import { G } from '../state';
@@ -35,16 +36,28 @@ export const choiceCommands = {
   },
   /** Vredige modus aan of uit. Eén keer aan is genoeg om de score van dit spel half te laten tellen. */
   peaceful({ on }: CommandArgs<'peaceful'>): void {
+    if (on === G.peaceful) return;
     G.peaceful = on;
-    if (on) G.stats.peaceUsed = true;
-    toast(
-      on
-        ? 'Vredige modus aan: geen aanvallen meer. Je score telt dit spel half.'
-        : 'Aanvallen staan weer aan.',
-    );
-    redraw('def');
+    const who = G;
+    eachPlayer(() => {
+      if (on) G.stats.peaceUsed = true;
+      toast(
+        (on
+          ? 'Vredige modus aan: geen aanvallen meer. Je score telt dit spel half.'
+          : 'Aanvallen staan weer aan.') + (G === who ? '' : ` (${who.name})`),
+      );
+      redraw('def');
+    });
   },
+  /** De speltijd is voor iedereen hetzelfde. De anderen lezen wie hem veranderde. */
   speed({ s }: CommandArgs<'speed'>): void {
-    if (SPEEDS.includes(s)) G.speed = s;
+    if (!SPEEDS.includes(s) || s === G.speed) return;
+    G.speed = s;
+    const who = G,
+      text = s ? `${who.name} zet de tijd op ${s}×.` : `${who.name} zet het spel op pauze.`;
+    asEach(
+      G.players.filter(p => p !== who),
+      () => out.toast(text, ''),
+    );
   },
 };

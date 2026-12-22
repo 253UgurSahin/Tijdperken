@@ -1,6 +1,15 @@
 // Een spel omzetten naar tekst en terug. Waar die tekst bewaard wordt, staat in ui/storage.ts (browser).
-import type { Building, GameState, Offer, OfferKind, RivalOffer, Stance } from '../types';
-import { CX, CY, H, TH, TW, W, setMapSize } from '../config';
+import type {
+  Building,
+  GameOpts,
+  GameState,
+  Offer,
+  OfferKind,
+  PlayerSetup,
+  RivalOffer,
+  Stance,
+} from '../types';
+import { H, TH, TW, W, setMapSize } from '../config';
 import { ACHIEVEMENT } from '../data/achievements';
 import { BLESSING } from '../data/blessings';
 import { B } from '../data/buildings';
@@ -26,7 +35,8 @@ import { spawnFoe, spawnUnit, spawnVillager } from './entities';
 import { loadRivals, saveRivals } from './rivals';
 import type { SavedRival } from './rivals';
 import { note, out } from './signals';
-import { G, bById, baseState, gameOpts, setGame } from './state';
+import { asEach, asPlayer, manyPlayers, startWith } from './players';
+import { G, bById, baseGame, baseState, gameOpts, placeHomes } from './state';
 import { refreshWonders } from './wonders';
 import { markRoadsChanged, migrateOldTown } from './roads';
 import { fromBase64, packZeros, toBase64, unpackZeros } from '../util/pack';
@@ -42,107 +52,136 @@ export interface SavedView {
   y: number;
   z?: number;
 }
+/** Wat iedereen in de wereld deelt. */
+const WORLD_KEYS = [
+  't',
+  'clock',
+  'day',
+  'peaceful',
+  'nid',
+  'rain',
+  'diff',
+  'nextMeteor',
+  'opts',
+  'scenario',
+  'mods',
+  'regrow', // gekapte bomen die terug moeten groeien
+  'spawnQ', // aanvallers die nog komen
+  'meteor',
+  'starMeteor',
+] as const;
+/** Wat van één speler is. */
+const PLAYER_KEYS = [
+  'age',
+  'res',
+  'unl',
+  'raids',
+  'tools',
+  'carryCap',
+  'autoTrain',
+  'won',
+  'bought',
+  'stats',
+  'trainQ',
+  'log',
+  'toolLvl',
+  'armsLvl',
+  'groups',
+  'hist',
+  'stance',
+  'tech',
+  'research',
+  'forceRaid',
+  'lastEvent',
+  'event',
+  'offer',
+  'buffs',
+  'followups',
+  'eventsSeen',
+  'blessings',
+  'blessingQueue',
+  'people',
+  'achieved',
+  'result',
+  'countedAsPlayed',
+  'wonBy',
+  'wonders',
+  'traderDay',
+  'finale',
+  'boss',
+  'training',
+  'trainT',
+] as const;
+
+function pick(keys: readonly (keyof GameState)[]): Record<string, unknown> {
+  const g: Record<string, unknown> = {};
+  for (const k of keys) g[k] = G[k];
+  return g;
+}
+/** Het dorp van de speler die aan de beurt is: gebouwen, dorpelingen en soldaten. */
+const savedTown = () => ({
+  bs: G.bs.map(b => ({
+    id: b.id,
+    type: b.type,
+    lvl: b.lvl || 0,
+    x: b.x,
+    y: b.y,
+    hp: b.hp,
+    done: b.done,
+    prog: b.prog,
+    bt: b.bt,
+    on: b.on,
+    q: b.q,
+    rally: b.rally,
+    rf: b.roadFree ? 1 : undefined,
+    // Welvaart van een huis en zijn klokje (niet 'gt': dat is het klokje van een centrale)
+    gr: b.grade,
+    grt: b.gradeT ? Math.round(b.gradeT) : undefined,
+  })),
+  // Het nummer (id) bewaren we, zodat groepen na het laden nog kloppen; kills = overwinningen (veteranen)
+  vs: G.vs.map(v => ({ x: v.x, y: v.y, name: v.name, job: v.job, hp: v.hp, id: v.id })),
+  us: G.us.map(u => ({
+    k: u.k,
+    x: u.x,
+    y: u.y,
+    hp: u.hp,
+    st: u.stance || 'guard',
+    id: u.id,
+    kills: u.kills || 0,
+  })),
+});
+/**
+ * Samen spelen: wie er meedoet. Het dorp van de eerste speler staat los in de opslag (net als bij alleen spelen),
+ * dat van de anderen staat hier.
+ */
+const savedPlayers = (): SavedPlayer[] =>
+  G.players.map(({ name, people, team, colour, home, over, rebuild, nr }, k) => ({
+    name,
+    people,
+    team,
+    colour,
+    home,
+    over,
+    rebuild,
+    ...(nr === 0 ? {} : asPlayer(G.players[k], () => ({ g: pick(PLAYER_KEYS), ...savedTown() }))),
+  }));
+
 /** Het hele spel als tekst. `view`: de camera van de speler. */
 export function serialize(view: SavedView | null = null): string {
-  const g: Record<string, unknown> = {};
-  for (const k of [
-    'age',
-    'res',
-    't',
-    'clock',
-    'day',
-    'unl',
-    'raids',
-    'tools',
-    'carryCap',
-    'autoTrain',
-    'peaceful',
-    'won',
-    'bought',
-    'stats',
-    'nid',
-    'trainQ',
-    'log',
-    'toolLvl',
-    'armsLvl',
-    'rain',
-    'groups',
-    'hist',
-    'stance',
-    'diff',
-    'tech',
-    'research',
-    'forceRaid',
-    'lastEvent',
-    'event',
-    'offer',
-    'buffs',
-    'followups',
-    'eventsSeen',
-    'nextMeteor',
-    'blessings',
-    'blessingQueue',
-    'people',
-    'achieved',
-    'result',
-    'countedAsPlayed',
-    'opts',
-    'wonBy',
-    'scenario',
-    'mods',
-    'wonders',
-    'traderDay',
-    'finale',
-    'boss',
-    'regrow', // gekapte bomen die terug moeten groeien
-    'spawnQ', // aanvallers die nog komen
-    'meteor',
-    'starMeteor',
-    'training',
-    'trainT',
-  ] as const)
-    g[k] = G[k];
   return JSON.stringify({
     v: 4,
     size: W,
     ages: 9,
     seed: G.seed,
-    g,
+    g: { ...pick(PLAYER_KEYS), ...pick(WORLD_KEYS) },
     // Wegen, grondstoffen en hoeveelheden op de kaart, ingepakt (pack: 1)
     pack: 1,
     rn: 1, // gemaakt met het wegennet: bij laden niet nog eens gratis paden geven
     road: packArray(road),
     node: packArray(node),
     amt: packArray(new Uint8Array(amt.buffer)),
-    bs: G.bs.map(b => ({
-      id: b.id,
-      type: b.type,
-      lvl: b.lvl || 0,
-      x: b.x,
-      y: b.y,
-      hp: b.hp,
-      done: b.done,
-      prog: b.prog,
-      bt: b.bt,
-      on: b.on,
-      q: b.q,
-      rally: b.rally,
-      rf: b.roadFree ? 1 : undefined,
-      // Welvaart van een huis en zijn klokje (niet 'gt': dat is het klokje van een centrale)
-      gr: b.grade,
-      grt: b.gradeT ? Math.round(b.gradeT) : undefined,
-    })),
-    // Het nummer (id) bewaren we, zodat groepen na het laden nog kloppen; kills = overwinningen (veteranen)
-    vs: G.vs.map(v => ({ x: v.x, y: v.y, name: v.name, job: v.job, hp: v.hp, id: v.id })),
-    us: G.us.map(u => ({
-      k: u.k,
-      x: u.x,
-      y: u.y,
-      hp: u.hp,
-      st: u.stance || 'guard',
-      id: u.id,
-      kills: u.kills || 0,
-    })),
+    ...savedTown(),
+    players: manyPlayers() ? savedPlayers() : undefined,
     camps: G.camps.map(c => ({
       id: c.id,
       x: c.x,
@@ -159,29 +198,24 @@ export function serialize(view: SavedView | null = null): string {
     // Een aanval die bezig is (geen kampbewakers, geen soldaten van rivalen: die bewaart saveRivals)
     raiders: G.foes
       .filter(f => !f.camp && !f.rival && !f.dead && !f.retreat)
-      .map(f => ({ type: f.type, x: f.x, y: f.y, hp: f.hp, mhp: f.mhp, dmg: f.dmg, boss: f.boss })),
+      .map(f => ({
+        type: f.type,
+        x: f.x,
+        y: f.y,
+        hp: f.hp,
+        mhp: f.mhp,
+        dmg: f.dmg,
+        boss: f.boss,
+        pl: f.pl,
+      })),
     rivals: saveRivals(), // rivalen met hun gebouwen en soldaten (zie game/rivals.ts)
     cam: view ?? undefined,
     cv: 2,
   });
 }
-/** Wat er in localStorage staat (opslagformaat v4). */
-interface SaveData {
-  v: number;
-  size: number;
-  ages?: number;
-  seed: number;
+/** Een dorp in de opslag. */
+interface SavedTown {
   g: Partial<GameState>;
-  /**
-   * Wegen, grondstoffen en hoeveelheden op de kaart (base64). Met pack: 1 zijn de nullen ingepakt
-   * (zie util/pack.ts); oudere opslag heeft dat nog niet.
-   */
-  road?: string;
-  node: string;
-  amt: string;
-  pack?: number;
-  /** 1: opslag met het wegennet. Ontbreekt bij oudere opslag: die krijgt bij laden gratis paden. */
-  rn?: number;
   bs: (Pick<Building, 'id' | 'type' | 'x' | 'y' | 'hp' | 'done' | 'prog' | 'bt' | 'on' | 'q' | 'rally'> & {
     lvl: number;
     /** 1: dit gebouw hoeft geen weg (zie Building.roadFree). */
@@ -194,11 +228,45 @@ interface SaveData {
   /** Opslag van vóór de groepen heeft geen id bij dorpelingen, en van vóór de veteranen geen kills. */
   vs: { x: number; y: number; name: string; job: string; hp: number; id?: number }[];
   us: { k: string; x: number; y: number; hp: number; st?: Stance; id?: number; kills?: number }[];
+}
+/** Een speler in de opslag: wie het is, en (behalve bij de eerste) zijn dorp. */
+interface SavedPlayer extends PlayerSetup, Partial<SavedTown> {
+  home: GameState['home'];
+  over: boolean;
+  rebuild: GameState['rebuild'];
+}
+/** Wat er in localStorage staat (opslagformaat v4). */
+interface SaveData extends SavedTown {
+  v: number;
+  size: number;
+  ages?: number;
+  seed: number;
+  /**
+   * Wegen, grondstoffen en hoeveelheden op de kaart (base64). Met pack: 1 zijn de nullen ingepakt
+   * (zie util/pack.ts); oudere opslag heeft dat nog niet.
+   */
+  road?: string;
+  node: string;
+  amt: string;
+  pack?: number;
+  /** 1: opslag met het wegennet. Ontbreekt bij oudere opslag: die krijgt bij laden gratis paden. */
+  rn?: number;
+  /** Alleen als er meer mensen meedoen. */
+  players?: SavedPlayer[];
   camps: { id: number; x: number; y: number; tier: number; hp: number; mhp: number; alive: boolean }[];
   /** dmg ontbreekt in opslagen van vóór november 2026: dan rekenen we hem uit het kampniveau. */
   guards: { type: number; x: number; y: number; hp: number; mhp: number; dmg?: number; camp: number }[];
   /** Aanvallers die onderweg waren (ontbreekt in oudere opslag). */
-  raiders?: { type: number; x: number; y: number; hp: number; mhp: number; dmg: number; boss?: number }[];
+  raiders?: {
+    type: number;
+    x: number;
+    y: number;
+    hp: number;
+    mhp: number;
+    dmg: number;
+    boss?: number;
+    pl?: number;
+  }[];
   /** Rivalen met hun gebouwen en soldaten (ontbreekt in opslag van vóór de rivalen). */
   rivals?: SavedRival[];
   cam?: SavedView;
@@ -226,10 +294,20 @@ function checkSave(s: SaveData): string {
   } catch (e) {
     return 'kaart is niet te lezen';
   }
-  for (const o of s.bs)
-    if (!o || typeof o.x !== 'number' || typeof o.y !== 'number') return 'gebouw zonder plek';
+  if (s.players && !(Array.isArray(s.players) && s.players.length > 1)) return 'spelers kloppen niet';
+  for (const town of townsIn(s)) {
+    if (!town.g || !Array.isArray(town.bs) || !Array.isArray(town.vs) || !Array.isArray(town.us))
+      return 'dorp van een speler ontbreekt';
+    for (const o of town.bs)
+      if (!o || typeof o.x !== 'number' || typeof o.y !== 'number') return 'gebouw zonder plek';
+  }
   return '';
 }
+/** De dorpen in deze opslag, op volgorde van de spelers. (Het eerste staat los in de opslag.) */
+const townsIn = (s: SaveData): SavedTown[] => [
+  s,
+  ...((s.players?.slice(1) as SavedTown[] | undefined) || []),
+];
 
 // Een nummer uit de opslag, of een vaste waarde als het er niet (goed) in staat
 const num = (v: unknown, fallback: number): number =>
@@ -272,68 +350,108 @@ export function loadGame(str: string): LoadedGame | null {
     console.warn('Opslag niet geladen: ' + problem);
     return null;
   }
-  // Gebouwen, eenheden en onderzoek die niet (meer) bestaan, slaan we over in plaats van te crashen
-  s.bs = s.bs.filter(o => B[o.type]);
-  s.us = s.us.filter(o => UNITS[o.k]);
-  s.vs = s.vs.filter(o => o && typeof o.x === 'number');
-  s.camps = s.camps.filter(c => c && typeof c.x === 'number');
-  s.guards = s.guards.filter(o => FOES[o.type]);
   // Eerst de kaartgrootte van deze opslag: de spelstand en de wereld hieronder hangen ervan af
   setMapSize(s.size);
   // De keuzes van het nieuw-spelscherm. Opslag van daarvóór: volk en moeilijkheid uit het spel, de rest standaard
   // (een continent, winnen met de sterrenpoort). De kaartsoort is nodig om dezelfde wereld te maken.
   const opts = gameOpts(s.seed, { people: s.g.people, diff: s.g.diff, ...s.g.opts, size: s.size });
-  setGame(baseState(s.seed));
+  startWith(s.players ? baseGame(s.seed, s.players) : baseState(s.seed));
   genWorld(s.seed, opts.map);
-  Object.assign(G, s.g);
+  if (manyPlayers()) placeHomes(s.seed); // samen: bij elk dorp is de grond zo gemaakt dat je er kunt bouwen
+  const towns = townsIn(s);
+  loadWorld(s, opts);
+  asEach(G.players, () => loadPlayer(towns[G.nr].g, s));
+  loadMap(s);
+  asEach(G.players, () => loadTown(towns[G.nr]));
+  loadFoes(s);
+  // Rivalen: opslag van daarvóór heeft er geen. Het gekozen aantal is wat er in het spel zit.
+  loadRivals(s.rivals);
+  G.opts.rivals = G.rivals.length;
+  // Wereldwonderen: wie welk wonder heeft, volgt uit de gebouwen die er nu weer staan
+  refreshWonders();
+  // Wegen zijn geladen: het net opnieuw uitrekenen. Een opslag van vóór de wegen krijgt gratis paden.
+  markRoadsChanged();
+  const oldTown = !s.rn;
+  if (oldTown) migrateOldTown();
+  asEach(G.players, () => {
+    // Een openstaand bericht (handelaar of rivaal) blijft staan: anders ontliep je een eis door te laden
+    G.offer = cleanOffer(towns[G.nr].g.offer);
+    // Laadde de poort op, maar staat hij er niet meer? Dan is die lading weg (zoals bij een verwoeste poort)
+    const gateStands = G.bs.some(b => b.type === 'stargate' && b.done);
+    if (G.finale && !G.finale.done && !gateStands) resetCharge(G.finale);
+    worldReady(false);
+  });
+  if (oldTown) note('Nieuw: gebouwen werken pas goed aan een weg. Je dorp kreeg gratis paden.', 'good');
+  return { view: savedView(s) };
+}
+
+/** Wat iedereen deelt: de tijd, het weer, de regels van dit spel en wat er nog komt. */
+function loadWorld({ g }: SaveData, opts: GameOpts): void {
+  for (const k of WORLD_KEYS) if (g[k] !== undefined) Object.assign(G, { [k]: g[k] });
   G.opts = opts;
   // Uitdaging en spelregels: opslag van daarvóór (of een uitdaging die niet meer bestaat) is een gewoon spel.
   // Dit moet vóór het terugzetten van soldaten: spelregels kunnen hun levens veranderen.
-  G.scenario = cleanScenarioState(s.g.scenario);
-  G.mods = cleanMods(s.g.mods);
+  G.scenario = cleanScenarioState(g.scenario);
+  G.mods = cleanMods(g.mods);
+  G.diff = cleanDiff(G.diff);
+  // Teruggroei, aanvallers in de wachtrij en meteoriet: oudere opslag heeft ze niet
+  G.regrow = Array.isArray(g.regrow) ? g.regrow.filter(r => r && Number.isFinite(r.i)) : [];
+  G.spawnQ = Array.isArray(g.spawnQ) ? g.spawnQ.filter(q => q && FOES[q.type]) : [];
+  G.meteor = g.meteor && typeof g.meteor === 'object' ? g.meteor : null;
+  G.starMeteor = !!g.starMeteor;
+}
+
+/** Alles van een speler behalve zijn dorp, netjes gemaakt: oude opslag mist van alles. */
+function loadPlayer(g: Partial<GameState>, s: SaveData): void {
+  const me = s.players?.[G.nr];
+  if (me) {
+    G.home = me.home;
+    G.over = !!me.over;
+    G.rebuild = me.rebuild || null;
+  }
+  for (const k of PLAYER_KEYS) if (g[k] !== undefined) Object.assign(G, { [k]: g[k] });
   // Al gewonnen in opslag van vóór de keuze: dat was altijd met de sterrenpoort. Een uitdaging wint met haar doel.
-  const knownVictory = !!s.g.wonBy && !!VICTORY[s.g.wonBy];
-  const wonChallenge = s.g.wonBy === 'scenario' && !!G.scenario;
-  // In beide gevallen staat er een sleutel in s.g.wonBy
-  const wonBy = knownVictory || wonChallenge ? s.g.wonBy! : 'stargate';
+  const knownVictory = !!g.wonBy && (!!VICTORY[g.wonBy] || g.wonBy === 'lastteam');
+  const wonChallenge = g.wonBy === 'scenario' && !!G.scenario;
+  // In beide gevallen staat er een sleutel in g.wonBy
+  const wonBy = knownVictory || wonChallenge ? g.wonBy! : 'stargate';
   G.wonBy = G.won ? wonBy : '';
   // Opslag van vóór de negen tijdperken: zet oude tijdperk- en vijandnummers om
   const fromOld = s.ages !== 9;
   if (fromOld) G.age = OLD_AGE[G.age] ?? G.age;
-  G.groups = cleanGroups(s.g.groups); // groep 1 tot 5; opslag zonder groepen begint zonder
+  G.groups = cleanGroups(g.groups); // groep 1 tot 5; opslag zonder groepen begint zonder
   // Zegeningen: opslag van vóór de zegeningen mag er meteen één kiezen.
   // Dit moet vóór het terugzetten van soldaten, want die krijgen hun levens mede door zegeningen.
-  if (!Array.isArray(s.g.blessings)) {
+  if (!Array.isArray(g.blessings)) {
     G.blessings = [];
     G.blessingQueue = [{ age: G.age, at: 0 }];
   }
   G.blessings = G.blessings.filter(k => BLESSING[k]); // zegeningen die niet meer bestaan vallen weg
   // Gebeurtenissen: tijdelijke bonussen, vervolgen en het open kaartje. Ook vóór de soldaten (levens).
-  G.buffs = cleanBuffs(s.g.buffs);
+  G.buffs = cleanBuffs(g.buffs);
   // Opslag van vóór de tijdelijke bonussen: een lopend oogstfeest wordt er gewoon één
   // (buff.work is dan de speltijd waarop het feest ophoudt)
-  if (s.g.buff && s.g.buff.work! > G.t)
+  if (g.buff && g.buff.work! > G.t)
     G.buffs.push({
       k: 'feast',
       n: 'Oogstfeest',
       g: '⚘',
       d: 'Al het verzamelwerk 25% sneller',
       bonus: { 'gather.all': 0.25 },
-      until: s.g.buff.work!,
+      until: g.buff.work!,
     });
-  delete G.buff;
-  G.followups = cleanFollowups(s.g.followups);
-  G.eventsSeen = cleanEventsSeen(s.g.eventsSeen);
-  G.event = cleanActiveEvent(s.g.event);
+  G.followups = cleanFollowups(g.followups);
+  G.eventsSeen = cleanEventsSeen(g.eventsSeen);
+  G.event = cleanActiveEvent(g.event);
   // Wereldwonderen (ook vóór de soldaten: het Colosseum geeft levens). Opslag van daarvóór: geen wonderen,
   // en de handelaar van het Oost-Indisch Huis is nog niet geweest. Na de gebouwen kijken we het nog na.
-  G.wonders = cleanWonders(s.g.wonders);
+  G.wonders = cleanWonders(g.wonders);
   // Number.isInteger geeft alleen true bij een heel getal: dan is traderDay er zeker
-  G.traderDay = Number.isInteger(s.g.traderDay) ? s.g.traderDay! : 0;
+  G.traderDay = Number.isInteger(g.traderDay) ? g.traderDay! : 0;
   // De finale en de kampioen die nog komt. Opslag van daarvóór: geen finale en geen kampioen.
   // (Een kampioen die in het veld stond, komt terug met de volgende aanval: aanvallers worden niet bewaard.)
-  G.finale = cleanFinale(s.g.finale);
-  G.boss = cleanPendingBoss(s.g.boss);
+  G.finale = cleanFinale(g.finale);
+  G.boss = cleanPendingBoss(g.boss);
   // Volk: opslag van vóór de volken (of met een volk dat niet meer bestaat) speelt als Friezen
   if (!PEOPLE[G.people]) G.people = DEFAULT_PEOPLE;
   if (!Array.isArray(G.blessingQueue)) G.blessingQueue = [];
@@ -342,35 +460,38 @@ export function loadGame(str: string): LoadedGame | null {
   for (const k of RKEYS) if (!Number.isFinite(G.res[k])) G.res[k] = 0;
   // De grafiek-geschiedenis had toen minder kolommen: begin die opnieuw
   G.hist = fromOld ? [] : G.hist || [];
-  G.offer = null; // komt na de rivalen terug (zie cleanOffer hieronder)
-  G.stats = Object.assign(baseState(0).stats, s.g.stats);
+  G.offer = null; // komt na de rivalen terug (zie cleanOffer)
+  G.stats = Object.assign(baseState(0).stats, g.stats);
   // Prestaties en score: opslag van vóór het profiel begint zonder (het spel telt dan nog mee)
-  G.achieved = Array.isArray(s.g.achieved) ? s.g.achieved.filter(k => ACHIEVEMENT[k]) : [];
-  G.result = s.g.result || null;
-  G.countedAsPlayed = !!s.g.countedAsPlayed;
-  G.log = s.g.log || [];
-  G.toolLvl = s.g.toolLvl || 0;
-  G.armsLvl = s.g.armsLvl || 0;
+  G.achieved = Array.isArray(g.achieved) ? g.achieved.filter(k => ACHIEVEMENT[k]) : [];
+  G.result = g.result || null;
+  G.countedAsPlayed = !!g.countedAsPlayed;
+  G.log = g.log || [];
+  G.toolLvl = g.toolLvl || 0;
+  G.armsLvl = g.armsLvl || 0;
   G.tech = G.tech || {};
   if (G.research && !TK[G.research.k]) G.research = null; // onderzoek dat niet meer bestaat
-  G.diff = cleanDiff(G.diff);
-  // Teruggroei, aanvallers in de wachtrij, meteoriet en training: oudere opslag heeft ze niet
-  G.regrow = Array.isArray(s.g.regrow) ? s.g.regrow.filter(r => r && Number.isFinite(r.i)) : [];
-  G.spawnQ = Array.isArray(s.g.spawnQ) ? s.g.spawnQ.filter(q => q && FOES[q.type]) : [];
-  G.meteor = s.g.meteor && typeof s.g.meteor === 'object' ? s.g.meteor : null;
-  G.starMeteor = !!s.g.starMeteor;
-  G.training = !!s.g.training;
-  G.trainT = num(s.g.trainT, 0);
+  G.training = !!g.training;
+  G.trainT = num(g.trainT, 0);
   // Opslag van vóór deze teller: stond de vredige modus aan (of speel je Vredig), dan telt dat als gebruikt
   if (G.peaceful || G.diff === 0) G.stats.peaceUsed = true;
+}
+
+/** De kaart zoals hij was: wegen, grondstoffen en hoeveel er nog ligt. */
+function loadMap(s: SaveData): void {
   const packed = s.pack === 1;
   if (s.road) road.set(unpackArray(s.road, road.length, packed));
   node.set(unpackArray(s.node, node.length, packed));
   amt.set(new Uint16Array(unpackArray(s.amt, amt.length * 2, packed).buffer));
   buildLists();
-  bById.clear();
-  for (const { rf, gr, grt, ...o } of s.bs) {
+  bById.clear(); // de gebouwen komen hierna terug (zie loadTown)
+}
+
+/** Zet de gebouwen, dorpelingen en soldaten van een speler terug. Wat niet meer bestaat, slaan we over. */
+function loadTown(town: SavedTown): void {
+  for (const { rf, gr, grt, ...o } of town.bs) {
     const d = B[o.type];
+    if (!d) continue;
     const b: Building = {
       ...o,
       roadFree: !!rf,
@@ -378,6 +499,7 @@ export function loadGame(str: string): LoadedGame | null {
       grade: typeof gr === 'number' ? gr : o.done && d.pop ? -1 : undefined,
       gradeT: grt || 0,
       kind: 'b',
+      owner: G.nr,
       cd: 0,
       ct: 0,
       // Elke centrale op een ander punt in zijn stooktijd: dan beslissen ze niet allemaal in dezelfde tik
@@ -393,24 +515,31 @@ export function loadGame(str: string): LoadedGame | null {
       for (let dx = 0; dx < d.size; dx++) bmap[(b.y + dy) * W + b.x + dx] = b.id;
     if (b.done) setBlk(b, true);
   }
-  for (const o of s.vs) {
+  for (const o of town.vs) {
+    if (!o || typeof o.x !== 'number') continue;
     const v = spawnVillager(o.x, o.y);
     v.name = o.name;
     v.job = o.job;
     v.hp = o.hp;
     if (o.id) v.id = o.id; // opslag van daarvóór: een nieuw nummer (de groep raakt die dorpeling dan kwijt)
   }
-  for (const o of s.us) {
+  for (const o of town.us) {
+    if (!UNITS[o.k]) continue;
     const u = spawnUnit(o.k, o.x, o.y);
     restoreKills(u, o.kills); // opslag van vóór de veteranen: 0 overwinningen
     u.hp = Math.min(o.hp, u.mhp);
     u.stance = o.st || 'guard';
     if (o.id) u.id = o.id;
   }
-  G.camps = s.camps.map(c => ({ ...c, kind: 'c' as const }));
+}
+
+/** De kampen met hun bewakers, en een aanval die bezig was. */
+function loadFoes(s: SaveData): void {
+  const fromOld = s.ages !== 9;
+  G.camps = s.camps.filter(c => c && typeof c.x === 'number').map(c => ({ ...c, kind: 'c' as const }));
   for (const o of s.guards) {
     const c = G.camps.find(c => c.id === o.camp);
-    if (!c) continue;
+    if (!c || !FOES[o.type]) continue;
     // Zelfde sterkte als bij het neerzetten van het kamp (zie spawnCampGuards in game/state.ts)
     const f = spawnFoe(fromOld ? (OLD_AGE[o.type] ?? o.type) : o.type, o.x, o.y, 1 + c.tier * 0.15, c);
     f.hp = o.hp;
@@ -426,26 +555,10 @@ export function loadGame(str: string): LoadedGame | null {
     f.hp = num(o.hp, f.hp);
     f.mhp = num(o.mhp, f.mhp);
     f.dmg = num(o.dmg, f.dmg);
+    f.pl = G.players[o.pl ?? 0] ? (o.pl ?? 0) : 0;
     if (o.boss) f.boss = o.boss;
     f.aggro = true;
   }
-  // Rivalen: opslag van daarvóór heeft er geen. Het gekozen aantal is wat er in het spel zit.
-  loadRivals(s.rivals);
-  G.opts.rivals = G.rivals.length;
-  // Een openstaand bericht (handelaar of rivaal) blijft staan: anders ontliep je een eis door te laden
-  G.offer = cleanOffer(s.g.offer);
-  // Wereldwonderen: wie welk wonder heeft, volgt uit de gebouwen die er nu weer staan
-  refreshWonders();
-  // Laadde de poort op, maar staat hij er niet meer? Dan is die lading weg (zoals bij een verwoeste poort)
-  const gateStands = G.bs.some(b => b.type === 'stargate' && b.done);
-  if (G.finale && !G.finale.done && !gateStands) resetCharge(G.finale);
-  // Wegen zijn geladen: het net opnieuw uitrekenen. Een opslag van vóór de wegen krijgt gratis paden.
-  markRoadsChanged();
-  const oldTown = !s.rn;
-  if (oldTown) migrateOldTown();
-  worldReady(false);
-  if (oldTown) note('Nieuw: gebouwen werken pas goed aan een weg. Je dorp kreeg gratis paden.', 'good');
-  return { view: savedView(s) };
 }
 /** Waar de camera stond. Heel oude opslag (cv is dan geen 2) bewaarde die plek nog in schermpunten. */
 function savedView(s: SaveData): SavedView | null {
@@ -455,7 +568,7 @@ function savedView(s: SaveData): SavedView | null {
   const tileX = (x / TW + y / TH) / 2,
     tileY = (y / TH - x / TW) / 2,
     onMap = tileX >= 0 && tileX <= W && tileY >= 0 && tileY <= H;
-  return onMap ? { x: tileX, y: tileY, z } : { x: CX, y: CY, z };
+  return onMap ? { x: tileX, y: tileY, z } : { x: G.home.x, y: G.home.y, z };
 }
 /** De wereld staat klaar (net gemaakt of geladen): alles uitrekenen, en dan mag het scherm hem tonen. */
 export function worldReady(fresh: boolean): void {

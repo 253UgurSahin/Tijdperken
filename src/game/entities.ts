@@ -22,6 +22,7 @@ export function placeBuilding(type: string, x: number, y: number, instant?: bool
   const b: Building = {
     id: G.nid++,
     kind: 'b',
+    owner: G.nr,
     type,
     x,
     y,
@@ -83,6 +84,7 @@ export function spawnVillager(x: number, y: number): Villager {
   const v: Villager = {
     id: G.nid++,
     kind: 'v',
+    owner: G.nr,
     x,
     y,
     name: NAMES[(Math.random() * NAMES.length) | 0],
@@ -110,6 +112,7 @@ export function spawnUnit(k: string, x: number, y: number): Unit {
   const o: Unit = {
     id: G.nid++,
     kind: 'u',
+    owner: G.nr,
     k,
     x,
     y,

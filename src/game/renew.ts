@@ -91,13 +91,15 @@ export function renewBuilding(b: Building): boolean {
   return true;
 }
 
-/** Alle wegtegels die ouder zijn dan de wegsoort van nu. */
-export const oldRoadCount = (): number => {
-  const t = roadTier();
-  let n = 0;
-  for (let i = 0; i < road.length; i++) if (road[i] && road[i] < t) n++;
-  return n;
-};
+/** Jouw wegtegels die ouder zijn dan de wegsoort van nu. */
+function oldRoads(): number[] {
+  const t = roadTier(),
+    tiles: number[] = [];
+  for (let i = 0; i < road.length; i++)
+    if (road[i] && road[i] < t && isUnl(i % W, (i / W) | 0)) tiles.push(i);
+  return tiles;
+}
+export const oldRoadCount = (): number => oldRoads().length;
 /** Wat het kost om alle oude wegen te vernieuwen (de prijs van een wegtegel per tegel). */
 export function roadRenewCost(): Cost | null {
   const n = oldRoadCount();
@@ -112,13 +114,8 @@ export function renewRoads(): number {
   const cost = roadRenewCost();
   if (!cost || !has(cost)) return 0;
   pay(cost);
-  const t = roadTier();
-  let n = 0;
-  for (let i = 0; i < road.length; i++)
-    if (road[i] && road[i] < t) {
-      road[i] = t;
-      n++;
-    }
+  const tiles = oldRoads();
+  for (const i of tiles) road[i] = roadTier();
   markRoadsChanged(); // betere wegen: gebouwen eraan werken sneller
-  return n;
+  return tiles.length;
 }

@@ -56,9 +56,11 @@ export const wonderVerb = (k: string, one: string, many: string): string => (B[k
 /** "het" of (bij de Deltawerken) "ze": voor zinnen als "Bouw het zelf eerst". */
 export const wonderIt = (k: string): string => wonderVerb(k, 'het', 'ze');
 
+const rivalName = (k: string) => (RIVAL[k] ? RIVAL[k].n : 'een rivaal');
+
 /** Hoe je een wonder van een rivaal terugkrijgt, in één zin. */
-export const winBackText = (k: string, by: string): string =>
-  `Verwoest ${wonderIt(k)}, of versla ${rivalName(by)}: dan ${wonderVerb(k, 'is', 'zijn')} ${wonderIt(k)} weer te krijgen.`;
+export const winBackText = (k: string, by: string, nameOf = rivalName): string =>
+  `Verwoest ${wonderIt(k)}, of versla ${nameOf(by)}: dan ${wonderVerb(k, 'is', 'zijn')} ${wonderIt(k)} weer te krijgen.`;
 
 /** De sleutels van de wonderen die van jou zijn. */
 export const ownWonders = (wonders: Record<string, WonderOwner> | null | undefined): string[] =>
@@ -119,6 +121,7 @@ export interface WonderStatus {
  * - sites: wie er nu aan bouwt: [{ by: 'you' of rivaalsleutel, frac: 0 tot 1 }]
  * - saving: rivalen die ervoor sparen: [{ by: rivaalsleutel, frac: 0 tot 1 }]
  * Geeft { text, short, tone, rival }. text is een hele regel, short past op een bouwtegel.
+ * `nameOf` maakt van een sleutel een naam: samen spelen er ook andere spelers mee (zie game/wonders.ts).
  * tone: 'good' (van jou), 'bad' (bezet), 'warn' (een rivaal bouwt of spaart ervoor) of '' (vrij, of alleen jij bouwt).
  * rival: de rivaal waar het over gaat (voor zijn vaandel op de tegel), of null.
  */
@@ -126,23 +129,23 @@ export function wonderStatusText(
   owner: string | null,
   sites: WonderProgress[] = [],
   saving: WonderProgress[] = [],
+  nameOf = rivalName,
 ): WonderStatus {
   if (owner === 'you') return { text: 'Van jou', short: 'van jou', tone: 'good', rival: null };
-  if (owner)
-    return { text: `Al gebouwd door ${rivalName(owner)}`, short: 'bezet', tone: 'bad', rival: owner };
+  if (owner) return { text: `Al gebouwd door ${nameOf(owner)}`, short: 'bezet', tone: 'bad', rival: owner };
   const mine = sites.find(s => s.by === 'you');
   // De rivaal die het verst is, telt
   const theirs = farthest(sites.filter(s => s.by !== 'you'));
   if (theirs && mine)
     return {
-      text: `Race: ${rivalName(theirs.by)} ${pct(theirs.frac)}, jij ${pct(mine.frac)}`,
+      text: `Race: ${nameOf(theirs.by)} ${pct(theirs.frac)}, jij ${pct(mine.frac)}`,
       short: pct(theirs.frac),
       tone: 'warn',
       rival: theirs.by,
     };
   if (theirs)
     return {
-      text: `Wordt gebouwd door ${rivalName(theirs.by)} (${pct(theirs.frac)})`,
+      text: `Wordt gebouwd door ${nameOf(theirs.by)} (${pct(theirs.frac)})`,
       short: pct(theirs.frac),
       tone: 'warn',
       rival: theirs.by,
@@ -164,4 +167,3 @@ const pct = (frac: number) => `${Math.floor(Math.min(1, Math.max(0, frac)) * 100
 const farthest = (list: WonderProgress[]): WonderProgress | undefined =>
   list.slice().sort((a, b) => b.frac - a.frac)[0];
 const savesVerb = (k: string) => (RIVAL[k] ? verb(RIVAL[k], 'spaart', 'sparen') : 'spaart');
-const rivalName = (k: string) => (RIVAL[k] ? RIVAL[k].n : 'een rivaal');

@@ -3,10 +3,12 @@ import type { Building } from '../types';
 import { CN, H, W } from '../config';
 import { B } from '../data/buildings';
 import { NODES } from '../data/nodes';
-import { G } from '../game/state';
+import { allBuildings, isOpponent } from '../game/players';
+import { G, bById } from '../game/state';
 import { clamp, dist } from '../util/math';
 import { fbm, hash2, vnoise } from '../util/random';
 import { BIOME, TER, generateWorld, isPassable, type GeneratedWorld } from './generate';
+import { pickHomes, prepareHomes, type Home } from './homes';
 
 export { BIOME, TER };
 // ter: terreinsoort (water, land, zand, ...) · biome: landschap · node: grondstof op de tegel · amt: hoeveelheid
@@ -36,7 +38,18 @@ export function genWorld(seed: number, mapKind: string) {
   unreach = new Float32Array(W * H);
   claims = new Uint8Array(W * H);
   ground = new Uint8Array(W * H * 3);
+  paintAllGround(seed);
+}
+function paintAllGround(seed: number): void {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) paintGround(x, y, seed);
+}
+
+/** Samen spelen: kies voor elke speler een startplek en maak die klaar (na genWorld, vóór buildLists). */
+export function makeHomes(seed: number, teams: number[]): Home[] {
+  const homes = pickHomes(ter, W, H, seed, teams);
+  prepareHomes({ ter, biome, node, amt }, W, H, homes, seed);
+  paintAllGround(seed);
+  return homes;
 }
 
 /** Bepaal de kleur van de grond op een tegel, afhankelijk van het landschap. */
@@ -97,10 +110,18 @@ export function buildLists() {
 export const passable = (i: number): boolean => isPassable(ter[i]);
 export const inb = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < W && y < H;
 export const isUnl = (x: number, y: number): boolean => inb(x, y) && G.unl[(y >> 4) * CN + (x >> 4)] === 1;
+// blk: 0 = vrij, 1 = muur, 2 = poort. Een poort gaat open voor je eigen mensen en je team, niet voor tegenstanders.
+const gateOpen = (i: number): boolean => {
+  const gate = bById.get(bmap[i]);
+  return !gate || !isOpponent(gate.owner);
+};
 export const walkable = (x: number, y: number): boolean =>
   isUnl(x, y) && passable(y * W + x) && blk[y * W + x] !== 1;
-export const freeWalk = (x: number, y: number): boolean =>
-  inb(x, y) && passable(y * W + x) && blk[y * W + x] !== 1;
+export const freeWalk = (x: number, y: number): boolean => {
+  const i = y * W + x;
+  return inb(x, y) && passable(i) && (!blk[i] || (blk[i] === 2 && gateOpen(i)));
+};
+/** Zoals een vijand loopt: alle poorten zijn dicht. */
 export const foeWalk = (x: number, y: number): boolean => inb(x, y) && passable(y * W + x) && !blk[y * W + x];
 export function setBlk(b: Building, on: boolean) {
   const d = B[b.type];
@@ -108,11 +129,12 @@ export function setBlk(b: Building, on: boolean) {
   for (let dy = 0; dy < d.size; dy++)
     for (let dx = 0; dx < d.size; dx++) blk[(b.y + dy) * W + b.x + dx] = on ? (d.gate ? 2 : 1) : 0;
 }
-export function nearestWall(x: number, y: number): Building | null {
+/** De dichtstbijzijnde muur of poort van een speler die voldoet, om doorheen te breken. */
+export function nearestWall(x: number, y: number, from: (owner: number) => boolean): Building | null {
   let best = null,
     bd = 1e9;
-  for (const b of G.bs) {
-    if (!b.done || !B[b.type].wall) continue;
+  for (const b of allBuildings()) {
+    if (!b.done || !B[b.type].wall || !from(b.owner)) continue;
     const d = dist(x, y, b.x + 0.5, b.y + 0.5);
     if (d < bd) {
       bd = d;

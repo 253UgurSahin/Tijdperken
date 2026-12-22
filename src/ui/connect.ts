@@ -5,7 +5,6 @@ import { SET } from '../core/settings';
 import { store } from '../core/store';
 import { screenRight } from '../core/view';
 import { markTip, tipSeen } from '../core/tips';
-import { CX, CY } from '../config';
 import { noteFlow, noteSupply } from '../game/carts';
 import { showEffect } from '../game/fx';
 import { connectSignals } from '../game/signals';
@@ -62,7 +61,7 @@ function showWorld(fresh: boolean): void {
   clearSel();
   forgetLastGame();
   if (fresh) {
-    centerOn(CX, CY, true);
+    centerOn(G.home.x, G.home.y, true);
     setZoom(1);
   }
   // Je allereerste spel: dan is de eerste aanval een oefening (opslag van vroeger weet dit nog niet)

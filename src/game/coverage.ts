@@ -1,15 +1,14 @@
 // Houdt per voorziening bij welke tegels binnen bereik liggen, en past dat alleen aan waar iets veranderde.
-import type { Building, GameState } from '../types';
-import { H, W, onMapSize } from '../config';
+import type { Building } from '../types';
+import { H, W } from '../config';
 import { B } from '../data/buildings';
 import { SERVICES, inDisc, maskAt, servicesOf, stampDisc } from '../data/services';
 import type { ServiceKey, ServiceSource } from '../data/services';
 import { G } from './state';
 import { roadLinked } from './roads';
 import { out } from './signals';
+import { ownPerPlayer } from './perplayer';
 
-// Per voorziening een teller per tegel: hoeveel cirkels van die soort de tegel raken
-let grids: Uint8Array[] = [];
 /** Wat we per gebouw al getekend hebben: waar het stond en welke cirkels het gaf. */
 interface Stamped {
   type: string;
@@ -19,18 +18,25 @@ interface Stamped {
   /** De ronde waarin we het gebouw het laatst zagen (wat er niet meer is, halen we weg). */
   seen: number;
 }
-const stamped = new Map<number, Stamped>();
-let round = 0,
-  version = 0,
-  lastG: GameState | null = null;
+// Per voorziening een teller per tegel: hoeveel cirkels van die soort de tegel raken
+let grids: Uint8Array[] = [],
+  stamped = new Map<number, Stamped>(),
+  round = 0,
+  version = 0;
+ownPerPlayer({
+  fresh: () => ({ grids: [] as Uint8Array[], stamped: new Map<number, Stamped>(), round: 0, version: 0 }),
+  take: () => ({ grids, stamped, round, version }),
+  put: own => ({ grids, stamped, round, version } = own),
+});
+// Eén teller voor iedereen: zo heeft een ander spel (of een andere speler) nooit per ongeluk hetzelfde nummer
+let changes = 0;
 
-/** Alles leeg: bij een nieuwe kaartgrootte of een ander spel (nieuw of geladen). */
+/** Alles leeg: aan het begin van een spel. */
 function resetGrids(): void {
   grids = SERVICES.map(() => new Uint8Array(W * H));
   stamped.clear();
-  version++;
+  version = ++changes;
 }
-onMapSize(resetGrids);
 
 /**
  * Werkt dit gebouw als voorziening? Een opslag of markt die niet aan de weg ligt, geeft niets (een waterput,
@@ -81,11 +87,8 @@ function stampAll(discs: ServiceSource[], delta: 1 | -1): void {
  * honderden gebouwen. Zonder verandering maakt dit niets nieuws aan.
  */
 export function updateCoverage(): void {
-  const fresh = lastG !== G || grids.length !== SERVICES.length || grids[0].length !== W * H;
-  if (fresh) {
-    lastG = G;
-    resetGrids();
-  }
+  const fresh = !grids.length;
+  if (fresh) resetGrids();
   round++;
   let changed = false,
     newSource = false;
@@ -110,7 +113,7 @@ export function updateCoverage(): void {
       stamped.delete(id);
       changed = true;
     }
-  if (changed) version++;
+  if (changed) version = ++changes;
   // Een nieuw gebouwde voorziening (niet het stamhuis, en niet alles wat er bij het laden al stond): de tip
   if (newSource && !fresh) coverTip();
 }
@@ -173,7 +176,7 @@ export function homesCoveredBy(src: Building): number {
 
 /** De tellers per tegel van één voorziening (W × H). */
 export function coverGrid(k: ServiceKey): Uint8Array {
-  if (lastG !== G || !grids.length) updateCoverage();
+  if (!grids.length) updateCoverage();
   return grids[indexOf(k)];
 }
 

@@ -1,14 +1,16 @@
-import type { Meteor } from '../types';
+import type { GameState, Meteor } from '../types';
 // Meteorieten: af en toe slaat er een in. Rond de krater liggen daarna nieuwe ertsen,
 // vooral van grondstoffen die bij jou schaars of op zijn. Zo raakt de wereld nooit helemaal leeg.
 import { store } from '../core/store';
-import { CN, CS, CX, CY, W } from '../config';
+import { CN, CS, W } from '../config';
 import { dayLength } from './events';
 import { B } from '../data/buildings';
 import { NI, NODES } from '../data/nodes';
 import { RES } from '../data/resources';
 import { avail, computeAvail } from './caches';
 import { boom, burst } from './fx';
+import { compass } from './military';
+import { allBuildings, anyOf, asEach, asPlayer, livingPlayers } from './players';
 import { G } from './state';
 import { add, mul } from './bonus';
 import { hasRule } from './mods';
@@ -43,25 +45,33 @@ export function updateMeteors(dt: number): void {
     const firstDay = hasRule('meteorShower') ? 1 : FIRST_DAY;
     G.nextMeteor = (firstDay - 1) * dayLength() + dayLength() * (0.5 + Math.random());
   }
+  const living = livingPlayers();
   // In het Sterrentijdperk is sterrenmetaal nodig: de eerste meteoriet komt dan snel
-  if (G.age >= 8 && !G.starMeteor) {
+  if (!G.starMeteor && living.some(p => p.age >= 8)) {
     G.starMeteor = true;
     G.nextMeteor = Math.min(G.nextMeteor, G.t + 20);
   }
   const m = G.meteor;
   if (!m) {
-    if (G.t >= G.nextMeteor) announce();
+    // Samen komt hij elke keer bij iemand anders neer
+    if (G.t >= G.nextMeteor && living.length) asPlayer(anyOf(living)!, announce);
     return;
   }
   m.t -= dt;
   if (m.t <= FALL && !m.falling) {
     m.falling = true;
-    sfx('meteor');
+    asEach(nearPlayers(m), () => sfx('meteor'));
   }
-  if (m.t <= 0) impact(m);
+  if (m.t <= 0) asPlayer(G.players[m.pl ?? 0], () => impact(m));
 }
 
-/** Kies een plek en waarschuw de speler. */
+// Zo dichtbij (in tegels vanaf je stamhuis) merk je een meteoriet die bij een ander neerkomt
+const NOTICE = 55;
+/** Wie deze meteoriet merkt: bij wie hij neerkomt, en wie daar dichtbij woont. */
+const nearPlayers = (m: Meteor): GameState[] =>
+  livingPlayers().filter(p => p.nr === (m.pl ?? 0) || dist(p.home.x, p.home.y, m.x, m.y) < NOTICE);
+
+/** Kies een plek bij de speler die aan de beurt is, en waarschuw. */
 function announce() {
   const spot = pickSpot();
   // Volgende: sneller als er grondstoffen op zijn, anders na 1,5 tot 3 dagen
@@ -69,15 +79,18 @@ function announce() {
   const wait = scarce ? 1 + Math.random() : 1.5 + Math.random() * 1.5;
   // Sterrentijdperk: vaker. Bonussen (zoals Sterrenkaarten) maken het nog vaker.
   const often = (G.age >= 8 ? 0.6 : 1) / mul('meteor.rate');
-  G.nextMeteor = G.t + dayLength() * wait * often;
+  // Met meer spelers vallen er meer: ieder krijgt er zo ongeveer evenveel als iemand die alleen speelt
+  G.nextMeteor = G.t + (dayLength() * wait * often) / livingPlayers().length;
   if (!spot) return;
-  G.meteor = { x: spot[0] + 0.5, y: spot[1] + 0.5, t: WARNING, falling: false };
-  store.notePos = [spot[0], spot[1]];
-  toast(
-    `Een vallende ster! Over ${WARNING} seconden slaat een meteoriet in, in het ${compassFromHome(spot[0], spot[1])}.`,
-    'age',
-  );
-  sfx('alarm');
+  G.meteor = { x: spot[0] + 0.5, y: spot[1] + 0.5, t: WARNING, falling: false, pl: G.nr };
+  asEach(nearPlayers(G.meteor), () => {
+    store.notePos = [spot[0], spot[1]];
+    toast(
+      `Een vallende ster! Over ${WARNING} seconden slaat een meteoriet in, in het ${compass(spot[0], spot[1])}.`,
+      'age',
+    );
+    sfx('alarm');
+  });
 }
 
 /**
@@ -92,12 +105,11 @@ function pickSpot() {
   for (let tries = 0; tries < 400; tries++) {
     const a = Math.random() * Math.PI * 2,
       r = 8 + Math.random() * (14 + G.unl.filter(Boolean).length * 1.2),
-      x = Math.round(CX + Math.cos(a) * r),
-      y = Math.round(CY + Math.sin(a) * r);
+      x = Math.round(G.home.x + Math.cos(a) * r),
+      y = Math.round(G.home.y + Math.sin(a) * r);
     if (!inb(x - 4, y - 4) || !inb(x + 4, y + 4)) continue;
     if (!passable(y * W + x)) continue;
-    const th = G.bs.find(b => b.type === 'townhall');
-    if (th && dist(x, y, th.x + 1, th.y + 1) < 7) continue;
+    if (allBuildings().some(b => b.type === 'townhall' && dist(x, y, b.x + 1, b.y + 1) < 7)) continue;
     // Liever bij jouw land: buiten je gebied slaagt alleen een deel van de pogingen
     if (!isUnl(x, y) && Math.random() < 0.5) continue;
     return [x, y];
@@ -142,24 +154,29 @@ function pickOres() {
 
 function impact(m: Meteor) {
   G.meteor = null;
-  G.stats.meteors++;
+  const witnesses = nearPlayers(m);
   const cx = Math.floor(m.x),
     cy = Math.floor(m.y);
   // Klap: explosie, rook en een schudden van het scherm
   boom(m.x, m.y, 2.6, 0.6);
   for (let k = 0; k < 8; k++)
     burst(m.x + (Math.random() - 0.5) * 3, m.y + (Math.random() - 0.5) * 3, '#5a4a3a');
-  out.shake(0.8);
-  sfx('boom');
+  asEach(witnesses, () => {
+    G.stats.meteors++;
+    out.shake(0.8);
+    sfx('boom');
+  });
 
   // Gebouwen vlakbij raken beschadigd, maar storten niet in
-  for (const b of G.bs) {
-    const s = B[b.type].size;
-    if (dist(b.x + s / 2, b.y + s / 2, m.x, m.y) < 2.5 + s / 2) {
-      b.hp = Math.max(1, b.hp - bMaxHp(b) * 0.4);
-      b.flash = 0.4;
+  asEach(G.players, () => {
+    for (const b of G.bs) {
+      const s = B[b.type].size;
+      if (dist(b.x + s / 2, b.y + s / 2, m.x, m.y) < 2.5 + s / 2) {
+        b.hp = Math.max(1, b.hp - bMaxHp(b) * 0.4);
+        b.flash = 0.4;
+      }
     }
-  }
+  });
 
   // De krater: verschroeide grond, en wat er stond is weg
   for (let y = cy - 3; y <= cy + 3; y++)
@@ -193,32 +210,19 @@ function impact(m: Meteor) {
       nodeLists[t].push(i);
       placed++;
     }
-  computeAvail();
-  store.uiDirty = true;
-  store.notePos = [cx, cy];
   const names = [...new Set([main, extra].map(k => RES[NODES[NI[k]].res].n.toLowerCase()))];
-  toast(
-    placed
-      ? `Inslag! Rond de krater ligt nu nieuwe ${names.join(' en ')}${isUnl(cx, cy) ? '' : ' (buiten je gebied: breid uit om erbij te kunnen)'}.`
-      : 'Inslag! De meteoriet viel op een kale plek.',
-    'good',
-  );
-  note(`Meteoriet ingeslagen: nieuwe ${RES[NODES[NI[main]].res].n.toLowerCase()}.`, 'good');
-}
-
-function compassFromHome(x: number, y: number): string {
-  const a = (Math.atan2(y - CY, x - CX) * 180) / Math.PI;
-  const dirs = [
-    'oosten',
-    'zuidoosten',
-    'zuiden',
-    'zuidwesten',
-    'westen',
-    'noordwesten',
-    'noorden',
-    'noordoosten',
-  ];
-  return dirs[((Math.round(a / 45) % 8) + 8) % 8];
+  asEach(witnesses, () => {
+    computeAvail();
+    store.uiDirty = true;
+    store.notePos = [cx, cy];
+    toast(
+      placed
+        ? `Inslag! Rond de krater ligt nu nieuwe ${names.join(' en ')}${isUnl(cx, cy) ? '' : ' (buiten je gebied: breid uit om erbij te kunnen)'}.`
+        : 'Inslag! De meteoriet viel op een kale plek.',
+      'good',
+    );
+    note(`Meteoriet ingeslagen: nieuwe ${RES[NODES[NI[main]].res].n.toLowerCase()}.`, 'good');
+  });
 }
 
 // Hoogte en positie van de vallende vuurbal, voor de weergave (null als er niets valt)

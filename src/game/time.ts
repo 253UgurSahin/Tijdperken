@@ -2,8 +2,9 @@
 import { DAYLEN } from '../config';
 import { difficulty } from '../data/difficulty';
 import { seasonIndex } from '../data/modifiers';
-import { raidSize, spawnRaid } from './military';
+import { forMe, raidSize, spawnRaid } from './military';
 import { dayPace, hasRule } from './mods';
+import { eachPlayer } from './players';
 import { G } from './state';
 import { bossComesTonight, bossFled } from './bosses';
 import { isCharging } from './finale';
@@ -43,22 +44,34 @@ export const raidNight = (day = G.day): boolean =>
 function crossed(p: number, c: number, h: number): boolean {
   return p <= c ? p < h && c >= h : p < h || c >= h;
 }
+/** De klok loopt door, voor iedereen tegelijk. */
 export function advanceClock(dt: number): void {
-  const p = G.clock;
+  const before = G.clock;
   G.clock = (G.clock + (dt * 24 * dayPace()) / DAYLEN) % 24;
-  const c = G.clock;
-  if (crossed(p, c, 6)) {
-    G.day++;
-    const sn = season();
-    if (G.day > 1 && sn !== season(G.day - 1)) {
-      toast(
-        `${sn.n} begint.${sn.n === 'Winter' ? ' Akkers en struiken leveren veel minder.' : sn.n === 'Zomer' ? ' Oogsten gaan sneller.' : ''}`,
-        'age',
-      );
-    } else note(`Dag ${G.day} breekt aan.`);
-    G.rain = Math.random() < (sn.n === 'Herfst' ? 0.45 : sn.n === 'Lente' ? 0.35 : 0.2) ? 1 : 0;
+  const now = G.clock;
+  if (crossed(before, now, 6)) newDay();
+  eachPlayer(() => clockMoments(before, now));
+}
+
+/** Zes uur 's ochtends: een nieuwe dag, en het weer van vandaag. */
+function newDay(): void {
+  G.day++;
+  const today = season(),
+    newSeason = G.day > 1 && today !== season(G.day - 1);
+  const rainChance = today.n === 'Herfst' ? 0.45 : today.n === 'Lente' ? 0.35 : 0.2;
+  G.rain = Math.random() < rainChance ? 1 : 0;
+  let effect = '';
+  if (today.n === 'Winter') effect = ' Akkers en struiken leveren veel minder.';
+  if (today.n === 'Zomer') effect = ' Oogsten gaan sneller.';
+  eachPlayer(() => {
+    if (newSeason) toast(`${today.n} begint.${effect}`, 'age');
+    else note(`Dag ${G.day} breekt aan.`);
     if (G.rain) note('Het regent vandaag.');
-  }
+  });
+}
+
+/** Wat er voor een speler gebeurt als de klok langs een vast uur gaat: waarschuwingen, aanvallen en de ochtend. */
+function clockMoments(p: number, c: number): void {
   if (crossed(p, c, 18.3)) {
     if (G.day === 1)
       toast('De avond valt. Buiten het licht gaan dorpelingen naar huis. Kampvuren houden ze aan het werk.');
@@ -68,34 +81,36 @@ export function advanceClock(dt: number): void {
   if (crossed(p, c, 21) && raidNight()) spawnRaid();
   // Spelregel Dubbele aanvallen: rond middernacht komt een tweede golf (de dag telt pas om 6 uur verder)
   if (crossed(p, c, 0.5) && raidNight() && hasRule('raidsX2')) spawnRaid();
-  if (crossed(p, c, 6.3)) {
-    // Het is ochtend en het stamhuis staat nog: de aanval van vannacht is doorstaan.
-    // We kijken naar de aanval die echt begon (niet naar het rooster): de vredige modus kan intussen zijn omgezet.
-    if (G.stats.raidDay === G.day - 1 && !G.over) {
-      G.stats.survived++;
-      // Een klein feestje: de nacht is doorstaan
-      toast(
-        `Nacht doorstaan! (${G.stats.survived} ${G.stats.survived === 1 ? 'aanval' : 'aanvallen'} afgeslagen)`,
-        'good',
-      );
-      sfx('done');
-      out.screenEffect('win');
-    }
-    let n = 0,
-      boss = null;
-    // (Soldaten van rivalen niet: die gaan pas naar huis als hun eigen aanval voorbij is, zie game/rivals.ts)
-    for (const f of G.foes)
-      if (!f.camp && !f.rival && !f.retreat) {
-        f.retreat = true;
-        n++;
-        if (f.boss) boss = f;
-      }
-    if (n) {
-      toast('De aanvallers trekken zich terug.', 'good');
-      sfx('raidend');
-    }
-    if (boss) bossFled(boss); // de kampioen vlucht mee (zie game/bosses.ts)
+  if (crossed(p, c, 6.3)) morning();
+}
+
+/** Het is licht: wie de nacht doorstond, viert dat, en de aanvallers gaan weg. */
+function morning(): void {
+  // We kijken naar de aanval die echt begon (niet naar het rooster): de vredige modus kan intussen zijn omgezet.
+  if (G.stats.raidDay === G.day - 1 && !G.over) {
+    G.stats.survived++;
+    // Een klein feestje: de nacht is doorstaan
+    toast(
+      `Nacht doorstaan! (${G.stats.survived} ${G.stats.survived === 1 ? 'aanval' : 'aanvallen'} afgeslagen)`,
+      'good',
+    );
+    sfx('done');
+    out.screenEffect('win');
   }
+  let n = 0,
+    boss = null;
+  // (Soldaten van rivalen niet: die gaan pas naar huis als hun eigen aanval voorbij is, zie game/rivals.ts)
+  for (const f of G.foes)
+    if (!f.camp && !f.rival && !f.retreat && forMe(f)) {
+      f.retreat = true;
+      n++;
+      if (f.boss) boss = f;
+    }
+  if (n) {
+    toast('De aanvallers trekken zich terug.', 'good');
+    sfx('raidend');
+  }
+  if (boss) bossFled(boss); // de kampioen vlucht mee (zie game/bosses.ts)
 }
 // De waarschuwing voor de aanval van vannacht. Met de radio weet je ook hoe groot hij wordt.
 // Tijdens de finale komen ze uit meer richtingen en gaan ze op de sterrenpoort af (zie game/finale.ts).

@@ -1,9 +1,9 @@
 // Gebeurtenissen in het spel: wanneer ze komen, wat een keuze doet, vervolgen en tijdelijke bonussen.
 // Ook de reizende handelaar. Welke gebeurtenissen er zijn, staat in data/events.ts.
 import { weightedPick } from '../util/random';
-import type { Buff, Building, GameEvent, Offer, Tile } from '../types';
+import type { Buff, Building, GameEvent, Offer } from '../types';
 import { store } from '../core/store';
-import { DAYLEN, H, W } from '../config';
+import { DAYLEN, W } from '../config';
 import { B } from '../data/buildings';
 import { difficulty } from '../data/difficulty';
 import {
@@ -31,13 +31,13 @@ import { built } from './chapters';
 import { has, pay } from './economy';
 import { spawnUnit, spawnVillager } from './entities';
 import { burst } from './fx';
-import { spawnRaid } from './military';
+import { landEdge, spawnRaid } from './military';
 import { dayPace, hasRule } from './mods';
 import { G, placeName } from './state';
 import { isNight, raidNight, season } from './time';
 import { bMaxHp } from './upgrades';
 import { dist } from '../util/math';
-import { inb, isUnl, node, nodeLists, walkable } from '../world/world';
+import { inb, isUnl, node, nodeLists } from '../world/world';
 import { note, out, sfx, toast } from './signals';
 import { redraw } from '../core/redraw';
 
@@ -324,19 +324,14 @@ function scheduleFollowUp(def: EventDef, follow: { k: string | string[]; days: n
 
 // Een groepje vijanden dat nu meteen aanvalt, vanaf de rand van je gebied
 function spawnBand(n: number, type: number): void {
-  const edge: Tile[] = [];
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
-      if (!walkable(x, y)) continue;
-      if (!isUnl(x - 1, y) || !isUnl(x + 1, y) || !isUnl(x, y - 1) || !isUnl(x, y + 1)) edge.push([x, y]);
-    }
+  const edge = landEdge();
   if (!edge.length) return;
   const anchor = edge[(Math.random() * edge.length) | 0],
     near = edge.filter(e => dist(e[0], e[1], anchor[0], anchor[1]) < 7),
     scale = difficulty(G.diff).raidHp;
   for (let k = 0; k < n; k++) {
     const e = near[(Math.random() * near.length) | 0];
-    G.spawnQ.push({ type, x: e[0] + 0.5, y: e[1] + 0.5, scale, at: G.t + k * 0.7 });
+    G.spawnQ.push({ type, x: e[0] + 0.5, y: e[1] + 0.5, scale, at: G.t + k * 0.7, pl: G.nr });
   }
   store.notePos = [anchor[0], anchor[1]];
   out.raidPing(anchor[0], anchor[1], []);

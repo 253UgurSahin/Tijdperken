@@ -5,10 +5,16 @@ import { charmFrom, charmOfHome, farmBoostOf } from '../data/charm';
 import { G } from './state';
 import { floater } from './fx';
 import { out } from './signals';
+import { ownPerPlayer } from './perplayer';
 
 // Per gebouwnummer: de sfeer van een huis, en hoeveel sneller een akker oogst
-const homeCharm = new Map<number, number>();
-const farmBoost = new Map<number, number>();
+let homeCharm = new Map<number, number>(),
+  farmBoost = new Map<number, number>();
+ownPerPlayer({
+  fresh: () => ({ homeCharm: new Map<number, number>(), farmBoost: new Map<number, number>() }),
+  take: () => ({ homeCharm, farmBoost }),
+  put: own => ({ homeCharm, farmBoost } = own),
+});
 
 /** Een afgebouwd gebouw dat sfeer geeft of neemt, of akkers helpt. */
 const affects = (b: Building): boolean => b.done && (!!B[b.type].charm || !!B[b.type].aura);

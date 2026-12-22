@@ -1,6 +1,8 @@
 // Bevelen voor soldaten: lopen, aanvallen, stoppen, hun houding en groepen.
-import type { Camp, Foe, RivalBuilding, Unit } from '../../types';
+import type { Target, Unit } from '../../types';
 import { formationMove, setGroup } from '../army';
+import { fairTarget } from '../diplomacy';
+import { opponents } from '../players';
 import { orderRivalAttack, rbById } from '../rivals';
 import { G } from '../state';
 import type { CommandArgs } from './shapes';
@@ -11,13 +13,23 @@ function soldiers(ids: number[]): Unit[] {
   return G.us.filter(u => wanted.has(u.id));
 }
 
-/** Zoek op waar een aanval op gericht is. Is het er niet meer, dan null. */
-function findTarget({ kind, id }: CommandArgs<'attack'>): Foe | Camp | RivalBuilding | null {
+/** Zoek op waar een aanval op gericht is. Is het er niet meer, dan niets. */
+function findTarget({ kind, id }: CommandArgs<'attack'>): Target | undefined {
   // Soldaten van een bondgenoot die jou helpen, val je niet aan
-  if (kind === 'foe') return G.foes.find(f => f.id === id && !f.dead && !f.helper) || null;
-  if (kind === 'camp') return G.camps.find(c => c.id === id && c.alive) || null;
-  if (kind === 'rival') return rbById.get(id) || null;
-  return null;
+  if (kind === 'foe') return G.foes.find(f => f.id === id && !f.dead && (!f.helper || fairTarget(f)));
+  if (kind === 'camp') return G.camps.find(c => c.id === id && c.alive);
+  if (kind === 'rival') return rbById.get(id);
+  // Iets van een andere speler: alleen als die je tegenstander is
+  for (const other of opponents()) {
+    const found =
+      kind === 'unit'
+        ? other.us.find(u => u.id === id)
+        : kind === 'villager'
+          ? other.vs.find(v => v.id === id && !v.hidden)
+          : other.bs.find(b => b.id === id);
+    if (found) return found;
+  }
+  return undefined;
 }
 
 export const armyCommands = {

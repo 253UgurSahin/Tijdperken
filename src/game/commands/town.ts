@@ -6,7 +6,7 @@ import { MARKET_RES, RES } from '../../data/resources';
 import { canMake } from '../../data/succession';
 import { TK } from '../../data/tech';
 import { UNITS } from '../../data/units';
-import { bmap, inb, road } from '../../world/world';
+import { bmap, isUnl, road } from '../../world/world';
 import { ageUp } from '../age';
 import { demolish } from '../demolish';
 import { gain, has, pay } from '../economy';
@@ -50,7 +50,7 @@ export const townCommands = {
   roadRemove({ i }: CommandArgs<'roadRemove'>): void {
     const x = i % W,
       y = (i / W) | 0;
-    if (!inb(x, y) || !road[i] || bmap[i]) return;
+    if (!isUnl(x, y) || !road[i] || bmap[i]) return;
     road[i] = 0;
     markRoadsChanged();
     burst(x + 0.5, y + 0.5, '#8a7a62');

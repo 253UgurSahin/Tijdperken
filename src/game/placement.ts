@@ -14,6 +14,7 @@ import { G, bById } from './state';
 import { mul } from './bonus';
 import { ruleAllowsBuilding } from './mods';
 import { roadTier } from './upgrades';
+import { NOBODY, playerOnLand } from './players';
 import { landOwner } from './rivals';
 import { canDemolish, wonderBlocked } from './wonders';
 import {
@@ -49,6 +50,8 @@ export function canBuyChunk(cx: number, cy: number): boolean {
   if (cx < 0 || cy < 0 || cx >= CN || cy >= CN || G.unl[cy * CN + cx]) return false;
   // Land van een rivaal kun je niet kopen: dat moet je veroveren (verwoest zijn stamhuis)
   if (landOwner(cy * CN + cx)) return false;
+  // Land van een andere speler ook niet
+  if (playerOnLand(cy * CN + cx) !== NOBODY) return false;
   return [
     [1, 0],
     [-1, 0],
@@ -257,13 +260,14 @@ export function demolishLine(a: Tile, b: Tile): number {
   let n = 0;
   for (const [x, y] of lineTiles(a, b)) {
     const i = y * W + x;
+    if (!isUnl(x, y)) continue; // buiten je eigen land blijf je er met je handen af
     if (road[i]) {
       road[i] = 0;
       n++;
       continue;
     }
     const bld = bById.get(bmap[i]);
-    if (bld && B[bld.type].wall && canDemolish(bld)) {
+    if (bld && bld.owner === G.nr && B[bld.type].wall && canDemolish(bld)) {
       demolish(bld);
       n++;
     }

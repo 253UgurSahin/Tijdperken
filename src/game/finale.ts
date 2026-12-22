@@ -6,13 +6,14 @@ import { FINALE_RAID_MUL, FINALE_SIDES, chargeHours, nightsLeft, resetCharge } f
 import { attackSize, homeGuard } from '../data/rivals';
 import { VICTORY } from '../data/victories';
 import { burst, floater, fxRing } from './fx';
-import { raidSize } from './military';
+import { forMe, raidSize } from './military';
 import { dayPace } from './mods';
 import { launchAttack, rivalArmy, rivalUnitsFor, spawnRivalUnit } from './rivals';
 import { G } from './state';
 import { bMaxHp } from './upgrades';
 import { checkVictory } from './victory';
 import { note, out, sfx, toast } from './signals';
+import { noteMates, tellOpponents } from './tell';
 
 /** Laadt de poort nu op? Dan komen er elke nacht grotere aanvallen (zie game/time.ts en game/military.ts). */
 export const isCharging = (): boolean => !!(G && G.finale && !G.finale.done && G.finale.need > 0);
@@ -73,6 +74,13 @@ export function startFinale(gate: Building): void {
   }
   sfx('finale');
   out.finaleFlash(); // een lichtflits in de wereld (zie render/finalefx.ts)
+  const at: [number, number] = [gate.x + 1, gate.y + 1];
+  noteMates(`De sterrenpoort van ${G.name} laadt op. Help hem ${nights} nachten heel te houden!`, 'age', at);
+  tellOpponents(
+    `De sterrenpoort van ${G.name} laadt op! Verwoest hem binnen ${nights} nachten, anders winnen ze.`,
+    'bad',
+    at,
+  );
   store.uiDirty = true;
 }
 
@@ -128,7 +136,7 @@ function gateOpens(): void {
   G.finale!.hours = G.finale!.need;
   let fled = 0;
   for (const f of G.foes) {
-    if (f.camp || f.retreat) continue;
+    if (f.camp || f.retreat || !forMe(f)) continue;
     if (f.rival && f.mode !== 'march' && f.mode !== 'raid') continue; // thuis of al op weg naar huis
     // Soldaten van rivalen gaan naar huis zodra hun aanvalstijd om is (zie game/rivals.ts)
     if (f.rival) f.until = G.t;

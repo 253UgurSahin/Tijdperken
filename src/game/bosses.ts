@@ -5,7 +5,8 @@ import { BOSS_DMG, BOSS_HP, bossForAge, bossName, bossReady, bossStartDay } from
 import type { BossDef } from '../data/bosses';
 import { burst, floater, fxRing } from './fx';
 import { hasRule } from './mods';
-import { isPracticeRaid } from './military';
+import { forMe, isPracticeRaid } from './military';
+import { asPlayer, isOpponent } from './players';
 import { G } from './state';
 import { note, out, sfx, toast } from './signals';
 
@@ -32,7 +33,7 @@ const pendingBoss = (): BossDef | null => (G && G.boss && !G.peaceful ? bossForA
 
 /** De kampioen die nu in het veld staat (en niet vlucht), of null. */
 export const liveBoss = (): Foe | null =>
-  G ? G.foes.find(f => f.boss && !f.dead && !f.retreat) || null : null;
+  G ? G.foes.find(f => f.boss && !f.dead && !f.retreat && forMe(f)) || null : null;
 
 /**
  * Komt de kampioen mee met de aanval van dag `raidDay`, aanval nummer `raidNumber`? Alleen als hij er nog
@@ -41,7 +42,7 @@ export const liveBoss = (): Foe | null =>
  */
 export function bossComesTonight(raidDay = G.day, raidNumber = G.raids + 1): BossDef | null {
   const boss = pendingBoss();
-  if (!boss || !G.boss || liveBoss() || G.spawnQ.some(s => s.boss)) return null;
+  if (!boss || !G.boss || liveBoss() || G.spawnQ.some(s => s.boss && (s.pl ?? 0) === G.nr)) return null;
   return bossReady(G.boss, raidDay, isPracticeRaid(raidNumber)) ? boss : null;
 }
 
@@ -65,12 +66,19 @@ export function makeBoss(f: Foe, age: number): void {
   store.uiDirty = true;
 }
 
-/** De kampioen is verslagen: je mag een extra zegening kiezen, en hij komt niet meer terug. */
+/**
+ * De kampioen is verslagen: een extra zegening om te kiezen, en hij komt niet meer terug. Hielp een teamgenoot,
+ * dan is de beloning voor wie werd aangevallen. Versloeg een tegenstander hem, dan is die voor de tegenstander.
+ */
 export function bossDefeated(f: Foe): void {
   const boss = bossForAge(f.boss);
   if (!boss) return;
+  const attacked = G.players[f.pl ?? G.nr];
   // Alleen deze kampioen is weg; kwam er intussen een nieuw tijdperk, dan wacht die kampioen nog
-  if (G.boss && G.boss.age === f.boss) G.boss = null;
+  if (attacked.boss && attacked.boss.age === f.boss) attacked.boss = null;
+  asPlayer(isOpponent(attacked.nr) || attacked.over ? G : attacked, () => rewardFor(f, boss));
+}
+function rewardFor(f: Foe, boss: BossDef): void {
   G.stats.bosses = (G.stats.bosses || 0) + 1;
   out.hitStop(0.4); // even stilstaan bij de klap (zie main.ts)
   out.shake(0.6);

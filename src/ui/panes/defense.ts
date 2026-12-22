@@ -1,7 +1,7 @@
 // Paneel "Leger".
 import type { Foe } from '../../types';
 import { store } from '../../core/store';
-import { CX, CY, DAYLEN } from '../../config';
+import { DAYLEN } from '../../config';
 import { B } from '../../data/buildings';
 import { FOES, UNITS } from '../../data/units';
 import { bossForAge, bossName } from '../../data/bosses';
@@ -139,7 +139,9 @@ $('#defense').addEventListener('click', e => {
     give({ c: 'repair' });
   } else if (t.dataset.act === 'army') selectArmy();
   else if (t.dataset.act === 'camps') {
-    const c = G.camps.filter(c => c.alive).sort((a, b) => dist(a.x, a.y, CX, CY) - dist(b.x, b.y, CX, CY))[0];
+    // Het kamp dat het dichtst bij je dorp ligt
+    const { x, y } = G.home;
+    const c = G.camps.filter(c => c.alive).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y))[0];
     if (c) {
       centerOn(c.x + 1, c.y + 1);
       clearSel();
