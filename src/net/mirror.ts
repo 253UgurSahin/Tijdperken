@@ -4,8 +4,9 @@
 // er nu voor staat. Wie later binnenkomt (of even weg was), krijgt eerst alles wat de anderen al weten.
 import type { GameOpts, GameState, LogEntry, PlayerSetup, VTarget } from '../types';
 import { W } from '../config';
-import { allBuildings, allUnits, allVillagers, asPlayer, teamPlayers } from '../game/players';
+import { allBuildings, allUnits, allVillagers, asEach, asPlayer, teamPlayers } from '../game/players';
 import { G } from '../game/state';
+import { bMaxHp } from '../game/upgrades';
 import { packZeros, toBase64 } from '../util/pack';
 import { amt, node, road } from '../world/world';
 import { roundPlace, type Place } from './frame';
@@ -16,6 +17,8 @@ type Wire = unknown;
 
 /** Wat er in de wereld veranderd is: voor alle spelers hetzelfde bericht. */
 export interface News {
+  /** Wanneer de server dit bericht maakte (ms, op zijn eigen klok): zo speelt de browser het op tijd af. */
+  a?: number;
   /** Speltijd en uur van de dag. */
   t: number;
   c: number;
@@ -156,6 +159,13 @@ function listOf(kind: Kind): Thing[] {
   }
 }
 
+/** Reken voor elk gebouw uit hoeveel levens het hooguit heeft: dat hangt af van de bonussen van zijn eigenaar. */
+function countFullHp(): void {
+  asEach(G.players, () => {
+    for (const b of G.bs) b.mhp = bMaxHp(b);
+  });
+}
+
 /** De spiegel van de hele wereld, voor alle spelers samen. */
 export class Mirror {
   private beat = 0;
@@ -175,6 +185,7 @@ export class Mirror {
     if (w.length) news.w = w;
     const rows: Wire[][] = [],
       gone: number[] = [];
+    if (this.beat % 5 === 1) countFullHp();
     KINDS.forEach((kind, n) => this.compareKind(kind, n, rows, gone));
     if (rows.length) news.e = rows;
     if (gone.length) news.d = gone;

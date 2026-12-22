@@ -11,19 +11,22 @@ export const QUICK_AGE = 2;
 /** Zoveel wereldwonderen moet je tegelijk hebben voor de overwinning "Wonderen". */
 export const WONDER_GOAL = 4;
 const LAST_AGE = AGES.length - 1;
+/** Samen spelen met meer teams: je wint ook als alle andere teams verslagen zijn. */
+export const LAST_TEAM = 'lastteam';
 
 /*
  * Feiten (`f`) die de doelen gebruiken, zoals game/victory.ts ze verzamelt:
  * age (tijdperk), day (dag), stargate (sterrenpoort af en opgeladen), charging (sterrenpoort laadt op),
  * charge (hoe vol, 0 tot 1), stargateBusy (sterrenpoort neergezet),
  * campsLeft (kampen die nog over zijn), wonders (wereldwonderen die nu van jou zijn),
- * rivals (rivalen in dit spel), rivalsBeaten (rivalen verslagen).
+ * rivals (rivalen in dit spel), rivalsBeaten (rivalen verslagen),
+ * otherTeams (andere teams in dit spel), otherTeamsLeft (andere teams die er nog zijn).
  *
  * Elke manier om te winnen:
  * - k: vaste sleutel (wordt bewaard in G.opts.victories), n: naam, d: wat je moet doen, g: pictogram
  * - len: hoe lang een spel ongeveer duurt
  * - on: staat standaard aan bij een nieuwe wereld
- * - soon: komt later; nog niet te kiezen en nergens te zien
+ * - always: hoort er altijd bij als er meer teams zijn; daarom staat hij niet tussen de keuzes
  * - needsRivals: alleen te kiezen als er minstens één rivaal meedoet
  * - full: een volledige overwinning; alleen die telt voor prestaties als "win een spel"
  * - frac(f): hoe ver je bent, van 0 tot 1 (1 = gewonnen); text(f): hetzelfde in een paar woorden
@@ -42,6 +45,9 @@ export interface VictoryFacts {
   wonders?: number;
   rivals?: number;
   rivalsBeaten?: number;
+  /** Samen spelen: de andere teams, en hoeveel daarvan er nog overeind staan. */
+  otherTeams?: number;
+  otherTeamsLeft?: number;
   /** Naam van je stad en van je tijdperk: alleen voor het verhaal op het eindscherm. */
   place?: string;
   ageName?: string;
@@ -61,7 +67,7 @@ export interface VictoryDef {
   g: string;
   len: string;
   on?: boolean;
-  soon?: boolean;
+  always?: boolean;
   needsRivals?: boolean;
   full?: boolean;
   frac: (f: VictoryFacts) => number;
@@ -172,6 +178,22 @@ export const VICTORIES: VictoryDef[] = [
       story: f => `${f.place} bezat ${WONDER_GOAL} wereldwonderen na ${days(f.day)}.`,
     },
   },
+  {
+    k: LAST_TEAM,
+    n: 'Laatste team',
+    d: 'Versla alle andere teams',
+    g: '⚔',
+    len: 'Tot het laatste stamhuis',
+    always: true,
+    full: true,
+    frac: f => (f.otherTeams! > 0 ? 1 - f.otherTeamsLeft! / f.otherTeams! : 0),
+    text: f => (f.otherTeamsLeft! > 0 ? `nog ${f.otherTeamsLeft} te gaan` : 'klaar'),
+    end: {
+      eyebrow: 'Alle andere teams verslagen',
+      title: 'Als laatste overeind.',
+      story: f => `Na ${days(f.day)} staat alleen het stamhuis van ${f.place} er nog.`,
+    },
+  },
 ];
 
 // Elke nieuwe dag begint na een doorstane nacht: op dag 31 heb je er 30 achter de rug
@@ -184,15 +206,15 @@ const ageWord = (n: number) => `nog ${n} ${n === 1 ? 'tijdperk' : 'tijdperken'}`
 /** Overwinning op sleutel, zoals VICTORY.survive. */
 export const VICTORY: Record<string, VictoryDef> = Object.fromEntries(VICTORIES.map(v => [v.k, v]));
 
-/** De overwinningen die je nu al kunt kiezen (zonder die van later). */
-export const SELECTABLE_VICTORIES = VICTORIES.filter(v => !v.soon);
+/** De overwinningen die je kunt kiezen (zonder wat er altijd bij hoort). */
+export const SELECTABLE_VICTORIES = VICTORIES.filter(v => !v.always);
 
 /** Wat standaard aan staat bij een nieuwe wereld. */
 export const DEFAULT_VICTORIES = SELECTABLE_VICTORIES.filter(v => v.on).map(v => v.k);
 
 /** Kun je deze overwinning kiezen met zoveel rivalen? (Verovering vraagt minstens één rivaal.) */
 export const victoryAllowed = (v: VictoryDef, rivals = 0): boolean =>
-  !v.soon && (!v.needsRivals || rivals > 0);
+  !v.always && (!v.needsRivals || rivals > 0);
 
 /**
  * Een nette lijst gekozen overwinningen: alleen bestaande en kiesbare, elk één keer, in vaste volgorde.

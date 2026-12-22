@@ -1,0 +1,317 @@
+/* Samen spelen in het titelscherm (zie ui/lobby.ts): een spel maken of meedoen, en de wachtkamer. */
+#title .tw.lb {
+  width: min(620px, 100%);
+}
+#title .tw.lb.room {
+  width: min(960px, 100%);
+}
+.lbintro {
+  margin: -4px 0 0;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.lb input {
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--well);
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-sm);
+}
+.lb input::placeholder {
+  color: var(--ink-4);
+}
+.lbname input {
+  width: 100%;
+  height: 44px;
+  font-size: 16px;
+}
+.lbproblem:empty {
+  display: none;
+}
+
+/* ---- De deur: maken of meedoen ---- */
+.lbdoors {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 24px;
+}
+.lbdoors .mbtn {
+  width: 100%;
+}
+.lb .seedrow {
+  display: flex;
+  gap: 8px;
+}
+.lb .seedrow input {
+  flex: 1;
+  width: 100%;
+  text-transform: uppercase;
+}
+#lbCode {
+  height: 44px;
+  font-size: 18px;
+  letter-spacing: 0.2em;
+}
+#lbCode::placeholder {
+  letter-spacing: normal;
+  text-transform: none;
+}
+.lbagain,
+.lbseats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+.lbknown {
+  position: relative;
+}
+.lbknown > button:first-child,
+.lbseats button {
+  width: 100%;
+  padding: 10px 36px 10px 12px;
+  text-align: left;
+}
+.lbknown b {
+  display: block;
+  font-family: var(--f-code);
+  letter-spacing: 0.12em;
+}
+.lbknown small {
+  color: var(--ink-3);
+}
+.lbknown .x {
+  position: absolute;
+  top: 8px;
+  right: 6px;
+  min-height: 0;
+  padding: 6px;
+}
+
+/* ---- Even wachten ---- */
+.lbwait {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  padding: 40px 0;
+  text-align: center;
+}
+.lbspin {
+  width: 44px;
+  height: 44px;
+  border: 4px solid var(--rule-2);
+  border-top-color: var(--acc);
+  border-radius: 50%;
+  animation: lbspin 0.9s linear infinite;
+}
+@keyframes lbspin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+/* ---- De wachtkamer ---- */
+.lbhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.lbinvite {
+  display: grid;
+  grid-template-columns: auto auto;
+  column-gap: 12px;
+  align-items: center;
+  padding: 8px 14px;
+  text-align: left;
+  border-color: var(--acc-edge);
+}
+.lbinvite small {
+  grid-column: 1;
+  color: var(--ink-3);
+}
+.lbinvite b {
+  grid-column: 1;
+  font-family: var(--f-code);
+  font-size: 20px;
+  letter-spacing: 0.18em;
+  color: var(--acc-ink);
+}
+.lbinvite .ico {
+  grid-area: 1 / 2 / 3 / 3;
+  width: 22px;
+  height: 22px;
+}
+/* Een gekleurde stip: de kleur van een speler (--p) */
+.lbdot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--p);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
+}
+.lbplayers {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lbplayers li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 5px 10px;
+  background: var(--well);
+  border-left: 3px solid var(--p);
+  border-radius: var(--r-sm);
+}
+.lbplayers li.me {
+  background: var(--paper-hi);
+}
+.lbplayers b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.lbplayers em {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.lbplayers em.ok {
+  color: var(--good);
+}
+.lbplayers em .ico {
+  width: 14px;
+  height: 14px;
+}
+.lbplayers .x {
+  min-height: 0;
+  padding: 5px;
+}
+.lbteam {
+  padding: 2px 8px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  border: 1px solid var(--rule-2);
+  border-radius: 99px;
+}
+.lbme {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.lbme input {
+  flex: 1;
+  width: 120px;
+}
+.lbcols {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.lbcol,
+.lbcol:hover:not(:disabled),
+.lbcol:active:not(:disabled) {
+  width: 24px;
+  min-height: 24px;
+  height: 24px;
+  padding: 0;
+  background: var(--p);
+  border: 2px solid transparent;
+  border-radius: 50%;
+}
+.lbcol.on {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.lbcol:disabled {
+  opacity: 0.18;
+}
+.lbme ~ .rivseg {
+  margin-top: 8px;
+}
+.lbsaid {
+  height: 92px;
+  overflow-y: auto;
+  padding: 8px 10px;
+  background: var(--well);
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+}
+.lbsaid p {
+  margin: 0 0 3px;
+  overflow-wrap: anywhere;
+}
+.lbsaid b,
+#talkLog b {
+  color: var(--p);
+}
+.lbsaid .lbquiet {
+  color: var(--ink-4);
+}
+.lbchat input {
+  width: 100%;
+  border-radius: 0 0 var(--r-sm) var(--r-sm);
+}
+
+/* De wereld: het kaartje met de keuzes ernaast */
+.lbworld {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: 16px;
+}
+.lbworld .ngmap {
+  width: 100%;
+  padding: 4px;
+  rotate: none;
+}
+.lbworld .seg {
+  margin-bottom: 8px;
+}
+.lbtwo {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 16px;
+}
+.lbvics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.vic.lbvic {
+  align-items: center;
+  padding: 7px 10px;
+}
+/* Wie het spel niet maakte, kijkt mee: de keuzes zijn goed te lezen, maar niet aan te klikken */
+.lbview button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.lbview button.on:disabled {
+  opacity: 1;
+}
+
+@media (max-width: 760px) {
+  .lbdoors,
+  .lbtwo {
+    grid-template-columns: 1fr;
+  }
+  .lbhead {
+    flex-wrap: wrap;
+  }
+  .lbme {
+    flex-wrap: wrap;
+  }
+}

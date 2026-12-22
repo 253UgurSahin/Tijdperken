@@ -71,12 +71,15 @@ export function startReplica(start: WorldStart, nr: number): void {
   Object.assign(clocks, { caches: 0, avail: 0, history: 0 });
 }
 
-/** De eerste berichten zijn binnen: alles uitrekenen wat het scherm nodig heeft, en dan mag het beeld aan. */
-export function replicaReady(): void {
+/**
+ * Het eerste bericht is binnen: alles uitrekenen wat het scherm nodig heeft, en dan mag het beeld aan.
+ * `fresh`: je begint net (en komt niet terug na een korte storing).
+ */
+export function replicaReady(fresh = true): void {
   for (const e of moving()) forgetPath(e);
   recount();
   computeAvail();
-  out.worldReady(true);
+  out.worldReady(fresh);
 }
 
 // ---- Wat er veranderde ----

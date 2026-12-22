@@ -18,13 +18,13 @@ import { PLACES } from '../data/names';
 import { DEFAULT_PEOPLE, PEOPLE, isPeopleUnlocked } from '../data/peoples';
 import { SELECTABLE_VICTORIES, VICTORY, cleanVictories, victoryAllowed } from '../data/victories';
 import { DEFAULT_RIVALS, MAX_RIVALS, PERSONALITY, RIVAL, cleanRivalCount, rivalLineup } from '../data/rivals';
-import { pickRivalSites, type RivalSite } from '../world/rivalsites';
+import { pickRivalSites } from '../world/rivalsites';
 import { G } from '../game/state';
 import { esc } from './format';
 import { ico } from './glyphs';
 import { bannerHTML, peoplePickHTML, playerProfile, showPeoplePicker } from './peoples';
 import { cleanCode, codeFromSeed, randomSeed, seedFromCode } from '../util/seedcode';
-import { BIOME, generateWorld, type GeneratedWorld } from '../world/generate';
+import { paintWorldMap } from './worldmap';
 
 /** De keuzes op het nieuw-spelscherm: volk, moeilijkheid, kaart en grootte, doelen, rivalen en zaadcode. */
 export interface NewGameDraft {
@@ -86,7 +86,7 @@ export function newGameDraft(keepCode = false): NewGameDraft {
 // ---- Onderdelen van het scherm ----
 
 /** Kopje boven een onderdeel, met eventueel een korte toelichting rechts. */
-const label = (text: string, note = '') =>
+export const label = (text: string, note = '') =>
   `<div class="ngl">${text}${note ? `<span>${note}</span>` : ''}</div>`;
 
 function diffHTML(draft: NewGameDraft) {
@@ -254,99 +254,30 @@ function setupHTML(draft: NewGameDraft, warning: string) {
 
 // ---- Kaartje van de wereld ----
 
-// Kleuren per landschap, zoals de grond in het spel (iets feller, want het kaartje is klein)
-const COLORS: Record<number, number[]> = {
-  [BIOME.BEACH]: [196, 176, 124],
-  [BIOME.GRASS]: [104, 136, 64],
-  [BIOME.FOREST]: [60, 92, 46],
-  [BIOME.HILLS]: [128, 122, 80],
-  [BIOME.MOUNTAIN]: [146, 140, 132],
-  [BIOME.DESERT]: [214, 186, 128],
-  [BIOME.SALT]: [222, 222, 212],
-};
-// Een paar kaartjes onthouden, zodat heen en weer klikken tussen kaartsoorten meteen werkt.
-// Per kaartje ook waar de rivalen wonen (dezelfde plekken als in het spel, zie world/rivalsites.ts).
-const previews = new Map<string, ImageData>(),
-  rivalSpots = new Map<string, RivalSite[]>();
-let previewTimer = 0;
-
-/** Plaatje van een wereld van n bij n tegels: kleur per landschap, met schaduw zodat je de bergen ziet. */
-function worldImage(world: GeneratedWorld, n: number) {
-  const img = new ImageData(n, n);
-  const { biome, elev, levels } = world;
-  for (let y = 0; y < n; y++)
-    for (let x = 0; x < n; x++) {
-      const i = y * n + x;
-      let c: number[];
-      if (biome[i] === BIOME.WATER) {
-        const deep = Math.min(1, Math.max(0, (levels.sea - elev[i]) / (levels.sea - levels.deep)));
-        c = [70 - deep * 26, 112 - deep * 34, 128 - deep * 24];
-      } else {
-        // Licht van linksboven: een helling naar het licht toe is lichter
-        const up = elev[Math.max(0, y - 1) * n + Math.max(0, x - 1)];
-        const shade = 1 + Math.max(-0.25, Math.min(0.25, (elev[i] - up) * 9));
-        c = COLORS[biome[i]].map(v => v * shade);
-      }
-      img.data.set([c[0], c[1], c[2], 255], i * 4);
-    }
-  return img;
-}
-
-/** Teken het kaartje bij de huidige zaadcode, kaartsoort en grootte. Een nieuwe wereld maken duurt even. */
+/** Teken het kaartje bij de huidige zaadcode, kaartsoort en grootte, met jouw startplek en die van de rivalen. */
 function paintPreview(el: HTMLElement, draft: NewGameDraft) {
   const canvas = el.querySelector<HTMLCanvasElement>('.ngmap canvas');
-  const seed = seedFromCode(draft.code);
-  if (!canvas || seed === null) return;
-  const n = draft.size,
-    key = `${seed}:${draft.map}:${n}`;
-  const img = previews.get(key);
-  // Het canvas staat altijd in het vak .ngmap (zie atlasHTML)
-  canvas.parentElement!.classList.toggle('busy', !img);
-  if (img) {
-    const ctx = canvas.getContext('2d')!;
-    ctx.putImageData(img, 0, 0);
-    // Ringen en stippen even groot op het scherm, hoe groot de kaart ook is
-    const k = n / NORMAL_SIZE;
-    // Je startplek: een ring in het midden
-    ctx.lineWidth = 5 * k;
-    ctx.strokeStyle = '#2b2520';
-    ctx.fillStyle = '#fcf7ec';
-    ctx.beginPath();
-    ctx.arc(n / 2, n / 2, 8 * k, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    // De rivalen: een stip in hun eigen kleur
-    const lineup = rivalLineup(seed);
-    (rivalSpots.get(key) || []).slice(0, draft.rivals).forEach((spot, i) => {
-      ctx.fillStyle = RIVAL[lineup[i].k].c;
-      ctx.beginPath();
-      ctx.arc(spot.x + 1, spot.y + 1, 7 * k, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    });
-    return;
-  }
-  clearTimeout(previewTimer);
-  // Pas na een korte pauze: wie een code typt, wil niet bij elke letter wachten
-  previewTimer = window.setTimeout(() => {
+  const chosen = () => {
+    const seed = seedFromCode(draft.code);
+    return seed === null ? null : { seed, map: draft.map, size: draft.size };
+  };
+  const choice = chosen();
+  if (!canvas || !choice) return;
+  const { seed, size } = choice,
+    lineup = rivalLineup(seed);
+  paintWorldMap(
+    canvas,
+    choice,
+    ter => [
+      { x: size / 2, y: size / 2, colour: '#fcf7ec', big: true },
+      // (dezelfde plekken als in het spel, zie world/rivalsites.ts)
+      ...pickRivalSites(ter, size, size, seed)
+        .slice(0, draft.rivals)
+        .map((spot, i) => ({ x: spot.x + 1, y: spot.y + 1, colour: RIVAL[lineup[i].k].c, big: false })),
+    ],
     // Niet meer nodig als je het scherm al verliet of de code intussen niet meer klopt
-    const now = seedFromCode(draft.code);
-    if (now === null || el.hidden || !el.querySelector('.ngmap canvas')) return;
-    const size = draft.size,
-      nowKey = `${now}:${draft.map}:${size}`;
-    if (!previews.has(nowKey)) {
-      const world = generateWorld(now, size, size, draft.map);
-      previews.set(nowKey, worldImage(world, size));
-      rivalSpots.set(nowKey, pickRivalSites(world.ter, size, size, now));
-    }
-    if (previews.size > 12) {
-      // Er staan er meer dan 12 in, dus er is zeker een oudste
-      const oldest = previews.keys().next().value!;
-      previews.delete(oldest);
-      rivalSpots.delete(oldest);
-    }
-    paintPreview(el, draft);
-  }, 280);
+    () => (el.hidden || !el.querySelector('.ngmap canvas') ? null : chosen()),
+  );
 }
 
 // ---- Het scherm zelf ----

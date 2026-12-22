@@ -4,7 +4,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  { ignores: ['dist/**', 'dist-artifact/**', 'node_modules/**'] },
+  { ignores: ['dist/**', 'dist-artifact/**', 'dist-server/**', 'node_modules/**'] },
   js.configs.recommended,
   tseslint.configs.recommended,
   {
@@ -20,7 +20,10 @@ export default defineConfig(
       '@typescript-eslint/no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none' }],
     },
   },
-  { files: ['tests/**/*.ts', '*.config.*'], languageOptions: { globals: { ...globals.node } } },
+  {
+    files: ['server/**/*.ts', 'tests/**/*.ts', '*.config.*'],
+    languageOptions: { globals: { ...globals.node } },
+  },
   {
     // De spelregels draaien ook op de server, dus zonder scherm, geluid of browser. Wat een speler moet zien of
     // horen, melden ze via src/game/signals.ts; wat een speler doet, komt binnen via src/game/commands.

@@ -3,8 +3,9 @@ import * as T3 from 'three';
 import { store } from '../core/store';
 import { W } from '../config';
 import { B } from '../data/buildings';
+import { allBuildings } from '../game/players';
 import { G } from '../game/state';
-import { bMaxHp } from '../game/upgrades';
+import { fullHp } from '../game/upgrades';
 import { bmap, road } from '../world/world';
 import { COLLAPSE_TIME, RUIN_LIFE, collapseAt, damageTier, rubbleLayout, tiltSign } from '../util/collapse';
 import { hash2 } from '../util/random';
@@ -239,9 +240,9 @@ const timers = new Map<number, Smoker>();
 function pickSmokers() {
   const range = camDist() * 1.2;
   nearby.length = 0;
-  for (const b of G.bs) {
+  for (const b of allBuildings()) {
     if (!b.done || B[b.type].wall) continue;
-    const tier = damageTier(b.hp, bMaxHp(b));
+    const tier = damageTier(b.hp, fullHp(b));
     if (!tier) continue;
     const s = B[b.type].size,
       cx = b.x + s / 2,

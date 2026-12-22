@@ -152,11 +152,11 @@ describe('manieren om te winnen', () => {
     // Snel spel: gewonnen bij de IJzertijd (tijdperk 3)
     expect(reachedVictory(['quick'], facts({ age: 1 }))).toBeNull();
     expect(reachedVictory(['quick'], facts({ age: 2 }))).toBe('quick');
-    expect(VICTORY.conquest.soon).toBeFalsy();
-    expect(VICTORY.wonders.soon).toBeFalsy();
+    expect(VICTORY.conquest.always).toBeFalsy();
+    expect(VICTORY.wonders.always).toBeFalsy();
     expect(DEFAULT_VICTORIES).toEqual(['stargate']);
-    // Alleen de sterrenpoort telt als volledige overwinning voor prestaties
-    expect(VICTORIES.filter(v => v.full).map(v => v.k)).toEqual(['stargate']);
+    // Alleen de sterrenpoort en het laatste team tellen als volledige overwinning voor prestaties
+    expect(VICTORIES.filter(v => v.full).map(v => v.k)).toEqual(['stargate', 'lastteam']);
   });
 
   it('verovering kan alleen met rivalen, en is gewonnen als ze allemaal verslagen zijn', () => {

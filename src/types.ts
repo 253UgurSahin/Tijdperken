@@ -177,6 +177,8 @@ export interface Building extends Hittable {
   /** Nummer van de speler van wie dit is (alleen spelen: altijd 0). Ook bij dorpelingen en soldaten. */
   owner: number;
   type: string;
+  /** Samen spelen: de meeste levens van dit gebouw, zoals de server het uitrekent (zie fullHp in game/upgrades.ts). */
+  mhp?: number;
   done: boolean;
   /** Bouwvoortgang (seconden werk) en totale bouwtijd. */
   prog: number;

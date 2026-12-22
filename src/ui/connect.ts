@@ -20,7 +20,7 @@ import { onAgeChange, showNewAge } from './age';
 import { showDealResult } from './diplomacy';
 import { showFinaleBanner } from './finale';
 import { flyToBar } from './flyres';
-import { hallHit, screenEffect, setSpeed, showToast, toast } from './hud';
+import { hallHit, menuSpeed, screenEffect, showToast, toast } from './hud';
 import { rate } from './resources';
 import { endGame } from './results';
 
@@ -69,7 +69,7 @@ function showWorld(fresh: boolean): void {
   if (fresh) G.practice = games === 0;
   else G.practice ??= games <= 1;
   onAgeChange();
-  setSpeed(1);
+  menuSpeed(1);
 }
 
 connectSignals({

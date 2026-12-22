@@ -2,6 +2,7 @@
 // bouwen zij dat van jou weer op. Pas als alle stamhuizen van een team tegelijk weg zijn, ligt dat team eruit.
 import type { Building, GameState } from '../types';
 import { B } from '../data/buildings';
+import { LAST_TEAM } from '../data/victories';
 import { CN, W } from '../config';
 import { bmap, passable, setBlk } from '../world/world';
 import { computeAvail } from './caches';
@@ -103,7 +104,7 @@ function teamFell(team: number, side: number): void {
     });
   // Is er nog maar één team over (en waren het er meer), dan heeft dat gewonnen
   const left = livingTeams();
-  if (left.length === 1) asPlayer(teamPlayers(left[0])[0], () => winWith('lastteam'));
+  if (left.length === 1) asPlayer(teamPlayers(left[0])[0], () => winWith(LAST_TEAM));
 }
 
 /** Het dorp van wie aan de beurt is stort in: gebouwen, volk en leger verdwijnen en het land is weer vrij. */

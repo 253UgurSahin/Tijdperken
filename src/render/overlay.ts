@@ -13,7 +13,7 @@ import { canBuyChunk, chunkCost } from '../game/placement';
 import { rbById } from '../game/rivals';
 import { G } from '../game/state';
 import { sel } from '../core/sel';
-import { bMaxHp } from '../game/upgrades';
+import { fullHp } from '../game/upgrades';
 import { drag, hoverChunk } from '../input/input';
 import { proj, pxu, t2s } from './camera';
 import { rbRec } from './rivals3d';
@@ -25,6 +25,8 @@ import { roadLinked } from '../game/roads';
 import { canPlace } from '../game/placement';
 import { ghostPos } from '../input/placing';
 import { mouse } from '../input/input';
+import { drawPings } from './pings';
+import { allBuildings, allUnits, allVillagers } from '../game/players';
 import { ghostRoadPlan, roadPlanIsAuto } from './ghost';
 
 function obar(x: number, y: number, w: number, f: number, col: string) {
@@ -217,26 +219,27 @@ export function drawOverlay() {
   c.setTransform(DPR, 0, 0, DPR, 0, 0);
   c.clearRect(0, 0, VW, VH);
   const z = pxu();
-  for (const b of G.bs) {
-    const r = bRec.get(b.id);
+  for (const b of allBuildings()) {
+    const r = bRec.get(b.id),
+      mine = b.owner === G.nr;
     if (!r) continue;
     const d = B[b.type],
       s = d.size,
       [sx, sy, sz] = proj(b.x + s / 2, r.h * (b.done ? 1 : 0.6) + 0.25, b.y + s / 2);
     if (sz > 1 || sx < -50 || sy < -50 || sx > VW + 50 || sy > VH + 50) continue;
     // Niet aan de weg: een oranje wegbordje. Ver uitgezoomd alleen bij het gekozen gebouw (anders te druk).
-    if (needsRoad(d) && !b.roadFree && (z >= 9 || sel.b === b.id) && !roadLinked(b))
+    if (mine && needsRoad(d) && !b.roadFree && (z >= 9 || sel.b === b.id) && !roadLinked(b))
       roadBadge(sx - 16, sy - 14);
     if (!b.done) {
       obar(sx, sy, Math.min(60, s * z * 0.8), b.prog / b.bt, '#e2b92c');
       continue;
     }
-    const mh = bMaxHp(b);
+    const mh = fullHp(b);
     if ((SET.hp && !d.wall) || b.hp < mh)
       obar(sx, sy, Math.min(52, s * z * 0.7), b.hp / mh, b.hp / mh > 0.4 ? '#7fd36a' : '#e3584a');
     // Geen pijltjes "kan verbeterd worden" meer boven gebouwen: dat werd een zee van pijltjes.
     // Verbeteren zie je in het paneel van het gekozen gebouw en in het paneel Verbeteren.
-    if (d.conv && b.starved && b.on) {
+    if (mine && d.conv && b.starved && b.on) {
       c.fillStyle = '#fff';
       c.beginPath();
       c.arc(sx + 14, sy - 12, 8, 0, TAU);
@@ -254,8 +257,8 @@ export function drawOverlay() {
     obar(sx, sy, Math.min(52, s * z * 0.7), b.hp / b.mhp, '#e3584a');
   }
   const ents = [
-    ...G.vs.filter(v => !v.hidden && (v.hp < v.mhp || sel.vs.has(v.id))),
-    ...G.us.filter(u => u.hp < u.mhp || sel.us.has(u.id) || SET.hp),
+    ...allVillagers().filter(v => !v.hidden && (v.hp < v.mhp || sel.vs.has(v.id))),
+    ...allUnits().filter(u => u.hp < u.mhp || sel.us.has(u.id) || SET.hp),
     ...G.foes.filter(f => f.hp < f.mhp && !f.retreat && !f.boss),
   ];
   for (const e of ents) {
@@ -266,7 +269,7 @@ export function drawOverlay() {
   }
   // Veteranen: gouden streepjes boven hun hoofd, één per rang (zie game/army.ts). Ver uitgezoomd alleen
   // bij wie je geselecteerd hebt, anders wordt het een rommeltje.
-  for (const u of G.us) {
+  for (const u of allUnits()) {
     if (!u.kills) continue; // de meeste soldaten hebben nog niets verslagen: snel overslaan
     const rank = unitRank(u);
     if (rank && (z > 14 || sel.us.has(u.id))) rankChevrons(u, rank);
@@ -278,6 +281,7 @@ export function drawOverlay() {
       if (sz < 1) otext(sx, sy, e.txt, e.col, 13, Math.min(1, (e.life / e.max) * 2));
     }
   if (store.expandMode) expandLabels();
+  drawPings(c);
   roadPlanLabel();
   if (store.raidPing) {
     // Waar de aanval begint; tijdens de finale ook waar de groepen uit de andere richtingen komen (raidPing.more)

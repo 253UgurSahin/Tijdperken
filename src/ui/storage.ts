@@ -1,6 +1,7 @@
 // Opslaan en laden in de browser: drie eigen plekken en één automatische (zie data/saveslots.ts).
 import type { GameState } from '../types';
 import { SET } from '../core/settings';
+import { store } from '../core/store';
 import { W } from '../config';
 import {
   AUTO_SLOT,
@@ -47,7 +48,7 @@ export function loadText(text: string): boolean {
 // zo weet "Verder spelen" of het dit spel kan voortzetten of de nieuwste opslag moet laden.
 let liveGame: GameState | null = null;
 /** Draait er een spel dat je kunt voortzetten (geladen of opgeslagen, en niet verloren)? */
-export const isLiveGame = (): boolean => !!G && liveGame === G && !G.over;
+export const isLiveGame = (): boolean => !!G && !store.online && liveGame === G && !G.over;
 
 // Browsers noemen een volle opslag elk anders
 const isQuotaError = (e: unknown): boolean =>
@@ -255,9 +256,12 @@ function claimTab(): void {
 
 // Een volle opslag melden we één keer, niet elke minuut opnieuw (tot opslaan weer lukt)
 let autoSaveWarned = false;
-/** Automatisch opslaan: elke minuut, als je het tabblad verlaat, en voor je naar het hoofdmenu gaat. */
+/**
+ * Automatisch opslaan: elke minuut, als je het tabblad verlaat, en voor je naar het hoofdmenu gaat.
+ * (Samen spelen bewaart de server; je eigen spel op de automatische plek blijft dan gewoon staan.)
+ */
 export function save(): boolean {
-  if (otherTab) return false;
+  if (otherTab || store.online) return false;
   claimTab();
   const error = saveToSlot(AUTO_SLOT);
   const line = $('#saved').lastChild!; // de tekst achter het bolletje (zie index.html)
@@ -287,6 +291,7 @@ export function load(): boolean {
  * Alleen als daar echt dit spel staat: een ander spel op die plek blijft bewaard.
  */
 export function wipe(): void {
+  if (store.online) return; // (dit spel staat op de server; je eigen spel hier blijft bewaard)
   if (sameGame(readIndex()[AUTO_SLOT], currentMeta())) deleteSlot(AUTO_SLOT);
 }
 // Je verlaat het tabblad: bewaren (alleen tijdens het spelen, niet op het titelscherm)
