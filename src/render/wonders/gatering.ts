@@ -14,15 +14,15 @@ import { AGE_SIGNS } from './gatesigns';
  * De hoogte van het midden van de ring, hoe breed de vaste ring aan de binnen- en buitenkant is, en hoeveel hoger dan breed
  * hij is. De camera kijkt schuin van boven: een zuivere cirkel lijkt dan een liggende vijver, deze ovaal een staande poort.
  */
-export const RING = { y: 1.78, inner: 0.8, outer: 1.08, tall: 1.25 };
+export const RING = { y: 1.83, inner: 0.8, outer: 1.08, tall: 1.3 };
 const STANDING = { standing: true, tall: RING.tall, at: [0, RING.y, 0] as const };
 /**
  * Lichte platen, donker staal en bijna zwart: tinten van dezelfde kleur (zie forge.ts). Ze zijn wat lichter dan ze lijken,
  * want bij het samenvoegen wordt alles wat dicht op elkaar zit een kwart donkerder (zie bakeColours in kit.ts).
  */
-export const TONE = { light: 1.36, steel: 0.86, dark: 0.56, black: 0.3 };
+export const TONE = { light: 1.42, steel: 0.98, dark: 0.58, black: 0.3 };
 /** Warm messing voor randen en bouten. */
-export const BRASS = painted('#cf9f58', C.metal);
+export const BRASS = painted('#dcae66', C.metal);
 
 /** Eén sluiting per tijdperk. */
 export const LOCKS = AGE_SIGNS.length;
@@ -97,12 +97,12 @@ const LOCK = {
     [0.05, 1.2],
     [-0.05, 1.2],
   ],
-  // Wat er gloeit: een streep onder het teken en een blokje bovenop
+  // Wat er gloeit onder het teken: een dunne streep
   bar: [
-    [-0.044, 0.872],
-    [0.044, 0.872],
-    [0.053, 0.905],
-    [-0.053, 0.905],
+    [-0.045, 0.876],
+    [0.045, 0.876],
+    [0.048, 0.888],
+    [-0.048, 0.888],
   ],
 } satisfies Record<string, Outline>;
 /** Hoe ver de sluitingen naar voren steken, waar het teken zit (vanaf het midden) en hoe groot het is. */

@@ -89,7 +89,7 @@ const NEAR_LIGHT = pureLight(NEAR_WEB),
 /** Alles aan de poort wat vast gloeit: groeven, tekens op de draaiende ring en strips langs de trap. */
 export const GATE_GLOW = mat('#4b3a86', { e: '#8f6dff', ei: 1.25 }) as T3.MeshStandardMaterial;
 /** De sluitingen die al opgeladen zijn: warm goud, zodat ze opvallen tussen het paars. */
-export const LOCK_GLOW = mat('#c9a45c', { e: '#ffcf80', ei: 1.35 }) as T3.MeshStandardMaterial;
+export const LOCK_GLOW = mat('#4a2c08', { e: '#ffa62e', ei: 1.7 }) as T3.MeshStandardMaterial;
 
 /**
  * Laat het licht een stukje verder stromen. `power` is hoe sterk de poort is: 0 = net begonnen met opladen, 1 = vol,

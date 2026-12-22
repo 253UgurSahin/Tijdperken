@@ -171,15 +171,15 @@ function claw(j: Joined, side: 1 | -1): void {
     ];
     return outline.map(([r, w]) => at(Math.cos(angle) * r, Math.sin(angle) * r, w));
   });
-  loft(j, sections, TONE.steel * 1.15);
+  loft(j, sections, TONE.light);
   // De steunbeer: van de punt van het plein recht omhoog tegen de hoorn aan, met een lichte plaat erop
   const fin: Outline = [
     [0.88, 0.1],
     [1.3, 0.1],
     [1.355, 0.36],
-    [1.345, 1.9],
-    [1.29, 2.02],
-    [1.245, 1.9],
+    [1.345, 1.94],
+    [1.29, 2.08],
+    [1.245, 1.94],
   ];
   slab(j, upright, fin, -0.095, 0.095, TONE.dark, detail ? 0.012 : 0);
   const plate: Outline = [
@@ -290,12 +290,14 @@ function wiring(j: Joined): void {
       front = Math.sign(z);
     cable(j, [x, 0.7, z], [side * 1.3, 1.62, front * 0.09], 0.14, 0.016);
     cable(j, [x, 0.66, z], [side * 1.18, 1.02, front * 0.1], 0.12, 0.016);
+    // Een dikke leiding schuin over de treden naar de ring, en een korte naar de voet van de klauw
     tube(
       j,
       [
-        [x + side * 0.02, 0.11, z],
-        [side * 0.93, 0.11, front * 0.4],
-        [side * 0.93, 0.24, front * 0.33],
+        [x, 0.13, z],
+        [side * 0.52, 0.405, front * 0.33],
+        [side * 0.36, 0.405, front * 0.22],
+        [side * 0.22, 0.405, front * 0.1],
       ],
       0.026,
       TONE.steel,
@@ -303,11 +305,11 @@ function wiring(j: Joined): void {
     tube(
       j,
       [
-        [x, 0.1, z],
-        [side * 0.57, 0.1, front * 0.8],
-        [side * 0.45, 0.18, front * 0.72],
+        [x + side * 0.02, 0.1, z],
+        [side * 0.95, 0.1, front * 0.38],
+        [side * 0.95, 0.24, front * 0.3],
       ],
-      0.02,
+      0.022,
       TONE.dark,
     );
   }
@@ -372,8 +374,10 @@ function glowing(j: Joined): void {
     beam(j, [x, PLAZA + 0.074, from], [x, DECK + 0.074, to], 0.022, openBar());
   for (const [x, z] of PYLONS)
     for (let k = 0; k < 4; k++) {
-      const a = (k / 4) * TAU + Math.atan2(z, x);
-      j.add(GB, x + Math.cos(a) * 0.047, PLAZA + 0.16, z + Math.sin(a) * 0.047, 0.016, 0.34, 0.02, -a);
+      const a = (k / 4) * TAU + Math.atan2(z, x),
+        at = (r: number, y: number): Spot => [x + Math.cos(a) * r, PLAZA + y, z + Math.sin(a) * r];
+      // (schuin, want de schacht wordt naar boven toe smaller)
+      beam(j, at(0.056, 0.17), at(0.045, 0.52), 0.022, openBar());
     }
   // Een gloeiende rug op de voor- en achterkant van elke hoorn
   const STEPS = detail ? 16 : 6;

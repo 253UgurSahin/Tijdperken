@@ -35,8 +35,14 @@ const STREAMS = tilePicture(64, (u, v) => {
     aside = (u - 0.5) * 2;
   return Math.exp(-aside * aside * 7) * (1 - aside ** 8) * (0.4 + 0.75 * wisp);
 });
-/** (dezelfde foto, maar hij schuift met een eigen snelheid) */
-const CORE_STREAMS = STREAMS.clone();
+/** De felle straal in het midden: smal en zacht, met golven die er snel doorheen omhoog schieten. */
+const CORE_STREAMS = tilePicture(32, (u, v) => {
+  const aside = (u - 0.5) * 2,
+    wave = 0.82 + 0.18 * Math.sin(v * Math.PI * 4);
+  return (
+    (0.75 * Math.exp(-aside * aside * 26) + 0.4 * Math.exp(-aside * aside * 6)) * (1 - aside ** 4) * wave
+  );
+});
 /** Een zachte ronde gloed. */
 const HALO = tilePicture(64, (u, v) => {
   const far = Math.hypot(u - 0.5, v - 0.5) * 2;
@@ -59,7 +65,7 @@ function column(light: readonly (readonly [number, number])[]): T3.BufferGeometr
   }
   return g.setAttribute('color', new T3.BufferAttribute(colours, 3));
 }
-/** De brede zuil komt zacht op vanaf het bordes; de felle straal begint meteen boven de bovenste sluiting. */
+/** De brede zuil komt zacht op vanaf het bordes; de felle straal begint vlak boven de bovenste sluiting. */
 const WIDE_COLUMN = column([
     [0, 0],
     [0.02, 0.35],
@@ -68,7 +74,9 @@ const WIDE_COLUMN = column([
     [1, 0.15],
   ]),
   THIN_COLUMN = column([
-    [0, 1],
+    [0, 0],
+    [0.004, 0.5],
+    [0.014, 1],
     [0.1, 0.9],
     [0.4, 0.6],
     [1, 0.2],
@@ -95,8 +103,11 @@ const glowing = (
 let sparkT = 0,
   lastTM = 0;
 
-/** Elk beeldje: het licht in de poorten stroomt, en zolang er een oplaadt (of open is) staat er een lichtzuil boven. */
-export function drawFinaleFx() {
+/**
+ * Elk beeldje: het licht in de poorten stroomt, en zolang er een oplaadt (of open is) staat er een lichtzuil boven.
+ * `dark` is hoe donker het is (0 = dag, 1 = nacht).
+ */
+export function drawFinaleFx(dark: number) {
   const dt = Math.min(0.1, store.TM - lastTM);
   lastTM = store.TM;
   STREAMS.offset.y = -((store.TM * 0.16) % 1);
@@ -106,12 +117,12 @@ export function drawFinaleFx() {
     ? Math.max(0, 1 - (performance.now() - store.finaleFlash) / 1600) * (SET.flash ? 1 : 0.25)
     : 0;
   let strongest = 0.7;
-  asEach(G.players, () => (strongest = Math.max(strongest, drawGateLight(dt, flash))));
+  asEach(G.players, () => (strongest = Math.max(strongest, drawGateLight(dt, flash, dark))));
   flowGate(store.TM, strongest + flash);
 }
 
 /** Alles rond de sterrenpoort van wie aan de beurt is. Geeft hoe sterk die poort nu is (0..1). */
-function drawGateLight(dt: number, flash: number): number {
+function drawGateLight(dt: number, flash: number, dark: number): number {
   const gate = G.bs.find(b => b.type === 'stargate' && b.done);
   if (!gate) return 0;
   const open = !!(G.finale && G.finale.done),
@@ -122,11 +133,19 @@ function drawGateLight(dt: number, flash: number): number {
     blinks = Math.sin(store.TM * 5) > 0 ? 1 : 0,
     model = bRec.get(gate.id)?.g;
   if (model) lightLocks(model, charging ? full + blinks : LOCKS);
-  if (!charging && !open) return 0.7;
 
   const x = gate.x + 1,
-    z = gate.y + 1,
-    turn = viewYaw(),
+    z = gate.y + 1;
+  // In het donker valt het paarse licht ook op de grond rondom
+  if (dark > 0.02) {
+    const ground = glowing('gateground', FLAT, HALO, '#7a55ff', dark * (0.85 + flash));
+    ground.position.set(x, 0.06, z);
+    ground.rotation.x = -Math.PI / 2;
+    ground.scale.setScalar(3);
+  }
+  if (!charging && !open) return 0.7;
+
+  const turn = viewYaw(),
     pulse = 0.5 + Math.sin(store.TM * (2 + charge * 4)) * 0.5,
     boost = (open ? 1.35 : 1) + flash;
   const wide = glowing(
@@ -145,13 +164,13 @@ function drawGateLight(dt: number, flash: number): number {
     THIN_COLUMN,
     CORE_STREAMS,
     '#e2d6ff',
-    (0.32 + charge * 0.42 + pulse * 0.08) * boost,
+    (0.4 + charge * 0.45 + pulse * 0.1) * boost,
   );
   core.position.set(x, top, z);
-  core.scale.set(0.3 + charge * 0.3, TALL, 1);
+  core.scale.set(0.36 + charge * 0.34, TALL, 1);
   core.rotation.y = turn;
   // Een ster van licht waar de straal uit de bovenste sluiting komt, en een gloed achter de hele ring
-  const star = glowing('gatestar', FLAT, HALO, '#efe6ff', (0.6 + charge * 0.3 + pulse * 0.1) * boost);
+  const star = glowing('gatestar', FLAT, HALO, '#efe6ff', (0.4 + charge * 0.25 + pulse * 0.1) * boost);
   star.position.set(x, top + 0.12, z);
   star.quaternion.copy(CAM3.quaternion);
   star.scale.setScalar(0.42 + charge * 0.3 + pulse * 0.06);
@@ -172,7 +191,7 @@ function sparks(x: number, z: number, count: number): void {
       const a = Math.random() * Math.PI * 2,
         r = 0.3 + Math.random() * 0.9;
       const [sx, sz] = [x + Math.cos(a) * r, z + Math.sin(a) * r];
-      emit(LAYER.glow, sx, 0.4, sz, 0, 2 + Math.random() * 2, 0, 2.2, 0.06, 0.01, 0xcbb8ff, 0.9);
+      emit(LAYER.glow, sx, 0.4, sz, 0, 2 + Math.random() * 2, 0, 2.2, 0.045, 0.01, 0xcbb8ff, 0.9);
       continue;
     }
     // (het model staat een achtste slag gedraaid, zie stargate.ts)
@@ -189,7 +208,7 @@ function sparks(x: number, z: number, count: number): void {
       0.55 + Math.random() * 0.3,
       -sz * drift,
       1.3,
-      0.05,
+      0.038,
       0.01,
       0xe6dcff,
       0.9,
