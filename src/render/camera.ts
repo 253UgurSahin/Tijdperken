@@ -85,10 +85,11 @@ export function updateCamera() {
   sun.target.position.set(fit.cx, 0, fit.cz);
   sun.target.updateMatrixWorld();
   snapShadow(fit.halfW, fit.halfH);
-  // Zachte nevel in de verte. Hoe lager de camera kijkt, hoe verder weg hij pas begint: anders wordt het
-  // dorp zelf al wazig zodra je inzoomt.
+  // Zachte nevel in de verte. Hoe lager de camera kijkt, hoe verder weg hij pas begint: anders wordt het dorp zelf al
+  // wazig zodra je inzoomt. Ook als hij steiler kijkt schuift de nevel weg: recht van boven (2D) is er geen verte, en
+  // zou anders de hele kaart in de mist liggen.
   const fog = S3.fog as T3.Fog;
-  fog.near = d * (0.95 + (0.9 - p) * 1.2);
+  fog.near = d * (0.95 + Math.abs(0.9 - p) * 1.2);
   fog.far = reach;
 }
 // ---- Het vak van de schaduwkaart ----

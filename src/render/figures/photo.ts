@@ -33,8 +33,8 @@ interface Shot {
   middle?: [number, number, number];
   half?: number;
 }
-const PERSON: Shot = { angle: 0.42, tilt: 0.36, middle: [0, 1.5, 0.03], half: 0.43 },
-  RIDER: Shot = { angle: 0.1, tilt: 0.3, middle: [0, 1.88, 0.36], half: 0.8 },
+const PERSON: Shot = { angle: 0.42, tilt: 0.36, middle: [0, 1.54, 0.03], half: 0.47 },
+  RIDER: Shot = { angle: 0.1, tilt: 0.3, middle: [0, 1.92, 0.36], half: 0.84 },
   WHOLE: Shot = { angle: -0.1, tilt: 0.14 };
 
 // ---- Wie er poseert ----

@@ -1,4 +1,6 @@
 // Maakt van de twee plaatjes van een materiaal de gegevens voor de videokaart, met alle verkleinde versies erbij.
+import { MATERIALS } from '../data/materials';
+import { STYLE } from './style';
 
 /** Een plaatje als losse kleurgetallen (rood, groen, blauw, dekking), zoals een canvas het teruggeeft. */
 export interface Pixels {
@@ -19,6 +21,8 @@ export interface PackedMaterial {
   detail: Uint8Array[];
 }
 
+/** Het midden tussen zwart (0) en wit (255): het gemiddelde van elke foto. */
+const GREY = 127.5;
 const clampByte = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : Math.round(v));
 
 /** Halveert een plaatje: elke vier pixels worden er één, met hun gemiddelde. */
@@ -40,8 +44,10 @@ function halve(from: Float32Array, size: number, channels: number): Float32Array
  * `colour` is het kleurplaatje (maat bij maat). `quads` is twee keer zo breed en hoog en heeft vier grijze vakken:
  * linksboven de helling opzij, rechtsboven de helling omhoog, linksonder de ruwheid, rechtsonder de hoogte
  * (zie scripts/textures/maak_texturen.py).
+ * `photo`: hoeveel je van de foto ziet (de rest wordt het gemiddelde grijs, dus de kleur blijft gelijk). `relief`: hoe
+ * diep de bobbels zijn.
  */
-export function packMaterial(colour: Pixels, quads: Pixels): PackedMaterial {
+export function packMaterial(colour: Pixels, quads: Pixels, photo = 1, relief = 1): PackedMaterial {
   const size = colour.width,
     n = size * size;
   if (colour.height !== size || quads.width !== size * 2 || quads.height !== size * 2)
@@ -54,12 +60,10 @@ export function packMaterial(colour: Pixels, quads: Pixels): PackedMaterial {
     for (let x = 0; x < size; x++) {
       const i = (y * size + x) * 4,
         q = y * row + x * 4;
-      shade[i] = colour.data[i];
-      shade[i + 1] = colour.data[i + 1];
-      shade[i + 2] = colour.data[i + 2];
+      for (let c = 0; c < 3; c++) shade[i + c] = GREY + (colour.data[i + c] - GREY) * photo;
       shade[i + 3] = quads.data[q + size * row + size * 4];
-      const nx = quads.data[q] / 127.5 - 1,
-        ny = quads.data[q + size * 4] / 127.5 - 1;
+      const nx = (quads.data[q] / GREY - 1) * relief,
+        ny = (quads.data[q + size * 4] / GREY - 1) * relief;
       slope[i] = nx;
       slope[i + 1] = ny;
       slope[i + 2] = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
@@ -89,3 +93,7 @@ export function packMaterial(colour: Pixels, quads: Pixels): PackedMaterial {
   }
   return out;
 }
+
+/** Pak het materiaal met dit laagnummer in, zo rustig als in de lijst met materialen staat. */
+export const packLayer = (layer: number, colour: Pixels, quads: Pixels): PackedMaterial =>
+  packMaterial(colour, quads, MATERIALS[layer].photo, STYLE.relief);

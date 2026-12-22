@@ -28,47 +28,48 @@ interface SeasonLook {
   snow: number;
   litter: number;
 }
-// Kleuren van echt blad: veel doffer dan je denkt. Naaldbomen blijven het hele jaar bijna hetzelfde.
+// De kleuren van het blad: iets frisser dan in het echt, dat oogt vriendelijker. Naaldbomen blijven het hele jaar bijna
+// hetzelfde.
 const NEEDLES = {
-  pine: ['#36503a', '#3f5839'],
-  pineTall: ['#334c36', '#3b5438'],
-  scots: ['#496041', '#556846'],
+  pine: ['#3d5f38', '#486a3a'],
+  pineTall: ['#395a35', '#436438'],
+  scots: ['#55733f', '#617c45'],
 } as const;
 // (in de winter een stuk donkerder en grijzer: anders lijken ze felgroen naast al die sneeuw)
 const WINTER_NEEDLES = {
-  pine: ['#26342c', '#2c3a2f'],
-  pineTall: ['#24322a', '#2a372c'],
-  scots: ['#333e30', '#3b4533'],
+  pine: ['#2e4234', '#354a37'],
+  pineTall: ['#2b3f32', '#324635'],
+  scots: ['#3d4c38', '#47543b'],
 } as const;
 const SPRING_LEAVES = {
   ...NEEDLES,
-  oak: ['#5c7632', '#4f7033'],
-  oakWide: ['#547033', '#627b38'],
-  birch: ['#759044', '#66853f'],
-  birchPair: ['#6f8b40', '#7d964a'],
-  poplar: ['#627f3e', '#6f8a46'],
-  apple: ['#627c3c', '#59763a'],
-  bush: ['#527036', '#5c783c'],
+  oak: ['#6a9237', '#5b8a38'],
+  oakWide: ['#618a38', '#70963d'],
+  birch: ['#86ab4b', '#769f45'],
+  birchPair: ['#80a647', '#90b152'],
+  poplar: ['#729b45', '#80a64d'],
+  apple: ['#719843', '#679141'],
+  bush: ['#5f893c', '#6b9543'],
 } as const;
 const SUMMER_LEAVES = {
   ...NEEDLES,
-  oak: ['#46622d', '#3e5c2e'],
-  oakWide: ['#415d2d', '#4c6833'],
-  birch: ['#5f7c38', '#527236'],
-  birchPair: ['#5a7737', '#66813e'],
-  poplar: ['#4f6e36', '#59773b'],
-  apple: ['#4e6b34', '#476632'],
-  bush: ['#446131', '#4d6a37'],
+  oak: ['#527a32', '#497333'],
+  oakWide: ['#4c7432', '#587f38'],
+  birch: ['#6d943f', '#5f883c'],
+  birchPair: ['#678e3e', '#759a46'],
+  poplar: ['#5b863d', '#678f42'],
+  apple: ['#5b833b', '#537e38'],
+  bush: ['#507637', '#5a803d'],
 } as const;
 const AUTUMN_LEAVES = {
   ...NEEDLES,
-  oak: ['#855a30', '#716a34'],
-  oakWide: ['#8b5c33', '#785633'],
-  birch: ['#ac8f3a', '#938640'],
-  birchPair: ['#b2943e', '#a08038'],
-  poplar: ['#a9933e', '#8d8644'],
-  apple: ['#8c4c33', '#8a6b38'],
-  bush: ['#7c4a2c', '#6d6030'],
+  oak: ['#9c6433', '#837a38'],
+  oakWide: ['#a36636', '#8d6438'],
+  birch: ['#c9a640', '#ab9c48'],
+  birchPair: ['#cfac44', '#b99540'],
+  poplar: ['#c5aa45', '#a49c4c'],
+  apple: ['#a55536', '#a27c3e'],
+  bush: ['#90532f', '#7f7036'],
 } as const;
 // Lente, zomer, herfst en winter (in de volgorde van seasonIndex)
 const SPRING = 0,

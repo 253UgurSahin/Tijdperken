@@ -420,7 +420,7 @@ const BEAM_LAYERS: [string, number, string | 0, number][] = [
 // berekent zelf waar hij nu is, uit de tijd en de plek van de camera. Zo kost het per beeldje geen rekenwerk
 // en hoeft er niets nieuws naar de videokaart: alleen een paar getallen (uniforms) hieronder.
 /** Hoeveel druppels en vlokken per kwaliteitsstand (een eigen stand telt als 'Hoog'). */
-const RAIN_DROPS: Record<string, number> = { low: 600, mid: 900, high: 1500 },
+const RAIN_DROPS: Record<string, number> = { low: 400, mid: 600, high: 900 },
   SNOW_FLAKES: Record<string, number> = { low: 600, mid: 1000, high: 1400 };
 const countFor = (table: Record<string, number>) => table[store.quality || 'high'] ?? table.high;
 /** Getallen die regen en sneeuw delen; drawRain zet ze elk beeldje. */
@@ -475,7 +475,8 @@ function weatherSeeds(n: number): Float32Array {
   return s;
 }
 
-// Regen: elke druppel is een smal streepje (twee driehoeken), allemaal in één keer getekend (instancing)
+// Regen: elke druppel is een smal streepje (twee driehoeken), allemaal in één keer getekend (instancing). Hij is met
+// opzet dun en bijna doorzichtig: je ziet dat het regent, maar het dorp erachter blijft goed te volgen.
 function makeRain() {
   const n = RAIN_DROPS.high;
   const g = new T3.InstancedBufferGeometry();
@@ -489,7 +490,7 @@ function makeRain() {
   const m = new T3.MeshBasicMaterial({
     color: '#d6e4f0',
     transparent: true,
-    opacity: 0.6,
+    opacity: 0.28,
     depthWrite: false,
   });
   m.onBeforeCompile = sh => {
@@ -510,7 +511,7 @@ function makeRain() {
         vec3 head = weatherSpot( 1.3 * ( 1.0 + seed.w * 0.3 ), fall );
         vec3 wind = vec3( -0.16, 1.0, 0.16 );
         head.xz += wind.xz * head.y;
-        vec3 tail = head + wind * 0.68 * uScale;
+        vec3 tail = head + wind * 0.5 * uScale;
         vec4 mvHead = modelViewMatrix * vec4( head, 1.0 );
         vec4 mvTail = modelViewMatrix * vec4( tail, 1.0 );
         vec4 mvPosition = mix( mvHead, mvTail, position.y );

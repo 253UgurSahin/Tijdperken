@@ -9,6 +9,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { CornerPass } from './corners';
 import { CAM3, R3, S3 } from './scene';
 import { setOutlineEnabled } from './outline';
+import { STYLE } from './style';
 import { LIGHT_GLSL } from './truelight';
 
 // Kleurcorrectie. Op "hoog" komt hier echt licht binnen (feller dan wit kan ook): dan maakt de film er eerst
@@ -66,10 +67,12 @@ const GradeShader = {
       // of echt gekleurd is (ramen, lampen, vuur, teamkleuren, de groene selectiering) blijft zoals het is.
       if (uNight > 0.0) {
         float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b));
-        float keep = max(smoothstep(0.5, 0.85, hi), smoothstep(0.08, 0.25, c.r - c.b));
+        float keep = max(smoothstep(0.5, 0.85, hi), smoothstep(0.16, 0.36, c.r - c.b));
         // Blad is overdag het felste groen, maar in het maanlicht niet: dat telt niet als echt gekleurd
         float leaf = smoothstep(0.02, 0.1, min(c.g - c.b, c.g - c.r));
-        keep = max(keep, smoothstep(0.09, 0.15, hi - lo) * (1.0 - 0.85 * leaf));
+        // (en een zandpad of een houten muur is wel bruin, maar geeft geen licht)
+        float earth = smoothstep(0.02, 0.06, min(c.r - c.g, c.g - c.b));
+        keep = max(keep, smoothstep(0.09, 0.15, hi - lo) * (1.0 - 0.85 * max(leaf, earth)));
         vec3 moon = vec3(l) * vec3(0.78, 0.9, 1.2) + vec3(0.0, 0.006, 0.022);
         c = mix(c, moon, uNight * (0.55 + 0.08 * leaf) * (1.0 - keep));
       }
@@ -178,7 +181,7 @@ class GlowPass extends UnrealBloomPass {
 }
 
 /** Hoe sterk hoeken en randen donkerder worden (zie corners.ts). */
-const CORNER_STRENGTH = 0.85;
+const CORNER_STRENGTH = STYLE.corners;
 // Een zwart plaatje van 1 pixel: wat de kleurcorrectie als gloed leest als de gloed uit staat
 const NO_GLOW = new T3.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
 NO_GLOW.needsUpdate = true;

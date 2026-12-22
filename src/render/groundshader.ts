@@ -24,10 +24,10 @@ const layer = (name: MaterialName) => num(LAYER[name]);
  * helemaal deze kleur).
  */
 const OWN_COLOUR: Partial<Record<MaterialName, readonly [number, number, number, number]>> = {
-  gras: [0.36, 0.42, 0.19, 0.3],
-  wei: [0.5, 0.48, 0.28, 0.55],
-  bos: [0.3, 0.25, 0.16, 0.6],
-  aarde: [0.47, 0.39, 0.29, 1],
+  gras: [0.4, 0.5, 0.2, 0.35],
+  wei: [0.52, 0.54, 0.27, 0.5],
+  bos: [0.34, 0.36, 0.19, 0.6],
+  aarde: [0.58, 0.47, 0.33, 1],
   grind: [0.52, 0.49, 0.44, 0.9],
   kei: [0.57, 0.545, 0.5, 1],
   tegel: [0.62, 0.605, 0.57, 1],
@@ -302,18 +302,18 @@ const WEATHER_COLOUR = `
   // Regen: de grond wordt donker en nat (aarde en steen meer dan gras), alleen bovenop
   float rainWet = uRainWet * flatness;
   float bare = max(max(hardW, dirtW), 1.0 - max(grassW, leafW));
-  col *= 1.0 - rainWet * mix(0.09, 0.26, bare);
+  col *= 1.0 - rainWet * mix(0.06, 0.18, bare);
   float puddle = 0.0;
   #ifdef FINE_DETAIL
     if (rainWet > 0.001) {
-      // Plassen in de kuiltjes van kale grond, wegen en paadjes
+      // Kleine plassen, alleen in de diepste kuiltjes van kale grond, wegen en paadjes
       float hollow = texture2D(uDetail, wp * 0.23 + vec2(0.13, 0.71)).a * 0.7 + macro * 0.2 + tpHeight * 0.1;
-      puddle = rainWet * bare * (1.0 - smoothstep(0.43, 0.45, hollow));
-      float rim = rainWet * bare * (1.0 - smoothstep(0.45, 0.5, hollow)) - puddle;
+      puddle = rainWet * bare * (1.0 - smoothstep(0.37, 0.4, hollow));
+      float rim = rainWet * bare * (1.0 - smoothstep(0.4, 0.47, hollow)) - puddle;
       // Hoe schuiner je kijkt, hoe meer lucht een plas spiegelt: daarom lichter naar de horizon toe
       float skyward = 1.0 - normalize(cameraPosition - vWPos).y;
-      col *= 1.0 - rim * 0.25;
-      col = mix(col, vec3(0.42, 0.47, 0.53) * (0.9 + skyward * skyward * 0.6), puddle * 0.8);
+      col *= 1.0 - rim * 0.18;
+      col = mix(col, vec3(0.45, 0.48, 0.5) * (0.9 + skyward * skyward * 0.6), puddle * 0.6);
       tpLean *= 1.0 - puddle;
     }
   #endif

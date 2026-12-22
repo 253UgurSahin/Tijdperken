@@ -1,4 +1,5 @@
 // Van een houding (waar staan de voeten, hoe buigt de rug, wat doen de handen) naar de stand van elk bot.
+import { STYLE } from '../style';
 import { ARM_DIR, BONE_SLOTS, FORE_ARM, HUMAN, JOINT, UPPER_ARM, mirror } from './rig';
 import {
   add,
@@ -288,6 +289,7 @@ function solveArm(
     boneTurn(finger, thumb, restDir, [0, 0, 1]),
     arm.end,
     restWrist,
+    STYLE.handSize,
   );
 }
 
@@ -363,7 +365,7 @@ export function solveHuman(stance: Stance, held: Holding, out: Float32Array, off
   writeBone(out, offset, HUMAN.spine, spine.turn, spine.at, JOINT.spine);
   writeBone(out, offset, HUMAN.chest, chest.turn, chest.at, JOINT.chest);
   writeBone(out, offset, HUMAN.neck, neck.turn, neck.at, JOINT.neck);
-  writeBone(out, offset, HUMAN.head, headTurn, head, JOINT.head);
+  writeBone(out, offset, HUMAN.head, headTurn, head, JOINT.head, STYLE.headSize);
 
   // Dingen in de hand en op de rug. Wat aan de borst vastzit, beweegt met de borst mee.
   const place = (at: V3, up: V3, face: V3, onChest: boolean): Place => {

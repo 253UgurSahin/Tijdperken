@@ -128,7 +128,7 @@ export function bench(g: T3.Object3D, x: number, y: number, z: number, ry = 0, c
 /** De koopwaar op een kraam: per soort een kleur en hoe groot elk stuk is. */
 const WARES = {
   apples: ['#8f3f30', 0.021],
-  cabbages: ['#74843f', 0.034],
+  cabbages: ['#7d9448', 0.034],
   bread: ['#a97d48', 0.03],
   onions: ['#a57a4c', 0.018],
   cheese: ['#c4a14e', 0.036],

@@ -1,5 +1,6 @@
 // Echt licht: de videokaart rekent met lichtsterktes, en pas op het laatst maken we daar schermkleuren van.
 import * as T3 from 'three';
+import { STYLE } from './style';
 
 /*
  * Een kleur als '#8a6a44' is gemaakt voor een scherm: half zo grijs is daar niet half zoveel licht. Tel je zon,
@@ -28,8 +29,8 @@ const FILM_IN = [
 const FILM_LOW = -12.47393,
   FILM_HIGH = 4.026069,
   CURVE = [15.5, -40.14, 31.96, -6.868, 0.4298, 0.1191, -0.00232];
-/** Hoe licht de foto is, hoeveel contrast hij krijgt en hoe kleurig hij is. */
-const FILM = { exposure: 1.0, contrast: 1.22, colour: 1.24 };
+/** Hoe licht het beeld is, hoeveel contrast het krijgt en hoe kleurig het is. */
+const FILM = { exposure: STYLE.brightness, contrast: STYLE.contrast, colour: STYLE.colour };
 
 const glsl = (v: number) => v.toFixed(8);
 /** GLSL: lichtsterkte → schermkleur (0..1). Dezelfde rekensom als filmColour hieronder. */
@@ -93,6 +94,9 @@ function patch(source: string, find: string, put: string): string {
   return source.replace(find, put);
 }
 chunk.common += '\n' + LIGHT_GLSL;
+// De schaduwkaart is een plaatje met dieptes. Die moet elke videokaart nauwkeurig lezen ('highp'), anders krijgen vlakken
+// strepen: sommige kaarten, zoals die in een Mac, ronden plaatjes grof af als je dat er niet bij zegt.
+chunk.shadowmap_pars_fragment = chunk.shadowmap_pars_fragment.replaceAll('sampler2D', 'highp sampler2D');
 // Belichte materialen: de eigen kleur en het eigen licht omrekenen, vlak voor de lampen worden opgeteld
 const LIT =
   'diffuseColor.rgb = tpLight(diffuseColor.rgb);\ntotalEmissiveRadiance = tpLight(totalEmissiveRadiance);\n';

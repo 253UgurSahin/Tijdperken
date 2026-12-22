@@ -1,5 +1,6 @@
 // Hoe de videokaart echte bomen tekent: blad met gaatjes, wind, seizoenen, bloesem en sneeuw.
 import * as T3 from 'three';
+import { STYLE } from './style';
 import { ATLAS_SIZE, CELL, CELLS_WIDE, TREE_ATLAS } from './treeatlas';
 import { REAL_TREES } from './treeshapes';
 import { WIND_GUST, addSnow } from './weather';
@@ -42,6 +43,9 @@ export const LEAF_COLOURS: Record<string, LeafColours> = Object.fromEntries(
 );
 
 const n = (v: number) => v.toFixed(1);
+/** Hoe licht een blaadje is: van diep in de boom tot buiten in de zon. */
+const LIGHTEST = 1.1,
+  DARKEST = LIGHTEST - 0.76 * STYLE.leafShadow;
 /**
  * De vertex-shader, voor de boom zelf en voor zijn schaduw: kiest het plaatje bij elk kaartje en laat de boom wiegen.
  * leaf = het vak van het plaatje, wat het is (zie PART in treeshapes.ts), een eigen toevalsgetal en hoe licht het is.
@@ -150,7 +154,7 @@ function treeMaterial(kind: string): T3.Material {
           vec3 leafCol = mix(uLeafOne, uLeafTwo, vLeafLook.w) * (0.9 + 0.2 * fract(vLeafLook.w * 9.7));
           if (vLeafLook.x < 0.5) leafCol = uBark;
           else if (vLeafLook.x > 2.5) leafCol = vec3(0.62, 0.07, 0.06);
-          diffuseColor.rgb = leafTex.rgb * mix(2.0 * leafCol, vec3(1.0), vLeafLook.z) * mix(0.34, 1.1, vLeafLook.y);`,
+          diffuseColor.rgb = leafTex.rgb * mix(2.0 * leafCol, vec3(1.0), vLeafLook.z) * mix(${DARKEST.toFixed(3)}, ${n(LIGHTEST)}, vLeafLook.y);`,
         )
         // Beide kanten van een kaartje krijgen het licht van de ronde kruin (dus niet omkeren aan de achterkant)
         .replace(

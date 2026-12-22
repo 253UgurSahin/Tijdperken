@@ -168,7 +168,8 @@ src/
                       speler doet komt binnen via commands/, wat hij hoort of ziet gaat eruit via signals.ts
   net/                samen spelen: wat er over de lijn gaat (draait in de browser en op de server)
   online/             samen spelen: de verbinding vanuit de browser, en de wereld van de server volgen
-  render/             three.js-wereld: camera, modellen, terrein, effecten, minikaart
+  render/             three.js-wereld: camera, modellen, terrein, effecten, minikaart (hoe echt of hoe getekend het
+                      eruitziet stel je in style.ts in)
   input/              muis, toetsenbord, selectie en opdrachten
   audio/              geluidseffecten en muziek (Web Audio, zonder bestanden)
   ui/                 HUD-panelen, menu's, coach en tooltips

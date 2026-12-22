@@ -1,7 +1,7 @@
 // Laadt de echte materialen (steen, hout, gras, ...) en zet ze op de videokaart.
 import * as T3 from 'three';
 import { MATERIALS } from '../data/materials';
-import { packMaterial, type PackedMaterial, type Pixels } from './matpack';
+import { packLayer, type PackedMaterial, type Pixels } from './matpack';
 import PackWorker from './matpack.worker?worker&inline';
 
 /*
@@ -129,8 +129,8 @@ type Unpack = (layer: number, colour: Blob, quads: Blob) => Promise<PackedMateri
  * verbiedt), dan doen we het hier: dat geeft hooguit een paar kleine haperingen tijdens het laden.
  */
 function startUnpacker(): { run: Unpack; stop: () => void } {
-  const here: Unpack = async (_layer, colour, quads) =>
-    packMaterial(await pixelsOf(colour), await pixelsOf(quads));
+  const here: Unpack = async (layer, colour, quads) =>
+    packLayer(layer, await pixelsOf(colour), await pixelsOf(quads));
   let worker: Worker | null = null;
   const jobs = new Map<
     number,

@@ -25,6 +25,22 @@ describe('de lijst met materialen', () => {
   });
 });
 
+describe('hoeveel je van de foto ziet', () => {
+  it('ligt voor elk materiaal tussen niets en alles', () => {
+    for (const { name, photo } of MATERIALS) {
+      expect(photo, name).toBeGreaterThan(0);
+      expect(photo, name).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('is op gras en aarde minder dan op muren en daken: de grond moet rustig zijn', () => {
+    const photo = (name: keyof typeof LAYER) => MATERIALS[LAYER[name]].photo;
+    for (const soil of ['gras', 'wei', 'bos', 'aarde'] as const)
+      for (const wall of ['baksteen', 'planken', 'riet', 'dakpan'] as const)
+        expect(photo(soil)).toBeLessThan(photo(wall));
+  });
+});
+
 describe('een materiaal inpakken voor de videokaart', () => {
   // Een plaatje van 2 bij 2 in één kleur, en vier vakken van 2 bij 2: vlak, vlak, ruwheid 102, hoogte 200
   const plain = (size: number, value: (x: number, y: number) => number) => {
@@ -52,6 +68,22 @@ describe('een materiaal inpakken voor de videokaart', () => {
     expect(Math.abs(nx - 127)).toBeLessThanOrEqual(1);
     expect(Math.abs(ny - 127)).toBeLessThanOrEqual(1);
     expect(Math.abs(rough - 102)).toBeLessThanOrEqual(1);
+  });
+
+  it('maakt een foto rustiger zonder de kleur te veranderen', () => {
+    const stripes = plain(2, x => (x ? 178 : 78));
+    const [large, small] = packMaterial(stripes, quads, 0.5).colour;
+    expect([large[0], large[4]]).toEqual([103, 153]); // half zoveel verschil tussen donker en licht
+    expect(small[0]).toBe(128); // en gemiddeld precies even licht
+  });
+
+  it('maakt bobbels minder diep', () => {
+    // Het vak linksboven is de helling opzij: hier zo scheef als het kan
+    const slanted = plain(4, (x, y) => (x < 2 && y < 2 ? 255 : 127.5));
+    const grey = plain(2, () => 128);
+    expect(packMaterial(grey, slanted).detail[0][0]).toBe(255);
+    expect(packMaterial(grey, slanted, 1, 0.5).detail[0][0]).toBe(191);
+    expect(packMaterial(grey, slanted, 1, 0).detail[0][0]).toBe(128);
   });
 
   it('weigert plaatjes die niet bij elkaar passen', () => {

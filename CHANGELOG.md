@@ -3,6 +3,18 @@
 Alle wijzigingen uit de "wereldwijde hit"-ronde (analyse → bugfixes → techniek → gameplay → polish), in gewone
 taal. Per bug: wat er misging, hoe het is opgelost en hoe dat is gecontroleerd. Nieuwste bovenaan.
 
+## Versie 2.0.1 (december 2026)
+
+Het beeld is rustiger en vriendelijker: iets minder foto, iets meer spel.
+
+- **Geen streepjes meer bij het inzoomen.** Op sommige computers (zoals een Mac) kreeg de grond op Hoog donkere strepen
+  en een vieze zweem. De videokaart rondde daar de diepte van het beeld te grof af. Nagemaakt, opgelost en nagemeten.
+- **Geen mist meer in 2D.** Recht van boven lag er over de hele kaart een grijze waas. Die is nu bij elke zoomstand weg.
+- **Rustigere regen:** minder, dunnere en meer doorzichtige druppels, en kleine plasjes in plaats van grote.
+- **Minder realistisch:** je ziet minder korrels in gras en aarde, de bosgrond en de paden zijn lichter, bladeren zijn
+  frisser en schaduwen zachter. Mensen hebben een iets groter hoofd en iets grotere handen: zo herken je ze beter.
+- Hoe echt of hoe getekend het spel eruitziet, stel je nu op één plek in: `src/render/style.ts`.
+
 ## Versie 2.0.0 (december 2026)
 
 Je kunt nu samen spelen met vrienden, en het hele spel is opnieuw getekend: realistisch, met echte materialen,

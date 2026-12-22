@@ -22,8 +22,10 @@ const VERTEX = `varying vec2 vUv;
   void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
 // Het tussenplaatje: rood = hoeveel licht er bij kan, groen en blauw = de afstand tot de camera
+// ('highp' is hier nodig: zonder dat rondt een aantal videokaarten, zoals die in een Mac, de diepte grof af. Dan denkt
+// deze stap overal hoeken te zien: de grond werd donker en kreeg streepjes zodra je inzoomde.)
 const FIND_CORNERS = `
-  uniform sampler2D tDepth;
+  uniform highp sampler2D tDepth;
   uniform vec2 uTexel;  // maat van één pixel van het volle beeld
   uniform vec2 uView;   // hoe breed en hoog het beeld is op één tegel afstand
   uniform vec2 uRange;  // de dichtste en verste afstand die de camera ziet
@@ -60,7 +62,7 @@ const FIND_CORNERS = `
 
 // Vervagen, maar niet over randen heen: alleen pixels die ongeveer even ver weg zijn tellen mee
 const BLUR = `
-  uniform sampler2D tCorners;
+  uniform highp sampler2D tCorners;
   uniform vec2 uStep;
   varying vec2 vUv;
   float farOf(vec4 c) { return (c.g * 255.0 + c.b) / 255.0 * ${FAR.toFixed(1)}; }

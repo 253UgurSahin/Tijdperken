@@ -1,5 +1,5 @@
 // Achtergrondtaak: pakt de plaatjes van een materiaal uit en maakt ze klaar, zonder dat het spel even stilstaat.
-import { packMaterial, type Pixels } from './matpack';
+import { packLayer, type Pixels } from './matpack';
 
 /** Een vraag van het spel: maak van deze twee bestanden één materiaal. */
 export interface PackRequest {
@@ -26,7 +26,7 @@ const mailbox = self as unknown as {
 mailbox.onmessage = async e => {
   const { layer, colour, quads } = e.data;
   try {
-    const packed = packMaterial(await pixelsOf(colour), await pixelsOf(quads));
+    const packed = packLayer(layer, await pixelsOf(colour), await pixelsOf(quads));
     // De getallen zelf verhuizen mee in plaats van gekopieerd te worden: dat kost geen tijd
     mailbox.postMessage(
       { layer, packed },

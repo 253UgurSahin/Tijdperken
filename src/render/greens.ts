@@ -268,7 +268,7 @@ export function cropRows(
     (mk(joined(`${name}-${part}`, fill), mat(colour), g, 0, y, 0, 1, 1, 1).castShadow = false);
   if (!grain) {
     // Een krop: een krans van brede bladeren
-    field('blad', '#6b8140', j =>
+    field('blad', '#76983f', j =>
       each(0.15, 1, (x, z, i) => {
         for (let k = 0; k < 9; k++)
           blade(

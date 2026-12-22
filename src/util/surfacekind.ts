@@ -67,13 +67,13 @@ export const PAINT = {
   corrugated: '#80868a',
   bronze: '#a5793f',
   glass: '#6fa7c4',
-  soil: '#6a523a',
-  field: '#5f4a33',
+  soil: '#866a4b',
+  field: '#775d41',
   paving: '#9d968a',
   cobble: '#8b857b',
   gravel: '#98907f',
   asphalt: '#66666a',
-  grass: '#74843f',
+  grass: '#789241',
   sand: '#c0a97a',
   rock: '#8f887c',
   rubble: '#786f63',
@@ -81,8 +81,8 @@ export const PAINT = {
   water: '#2f453f',
   solar: '#33455f',
   /** Blad van struiken en bomen. */
-  leaf: '#5f7434',
-  leafdark: '#46582a',
+  leaf: '#698a38',
+  leafdark: '#4f6d30',
   /** Zaagvlakken en vers gezaagde planken. */
   cutwood: '#a88a62',
   /** Oude, bijna zwarte balken in een vakwerkmuur. */

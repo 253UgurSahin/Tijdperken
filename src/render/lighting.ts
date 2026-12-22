@@ -19,6 +19,7 @@ import { S3, SUN_DIR, cam, hemi, sun } from './scene';
 import { keepsLight, setBloomDarkness, setGradeTime } from './post';
 import { toLight, toScreen } from './truelight';
 import { sunDirAt } from '../util/sunpath';
+import { STYLE } from './style';
 import { setSkyShine } from './surface';
 
 // Alle lichtkleuren hieronder zijn echte lichtsterktes (zie truelight.ts), geen schermkleuren.
@@ -42,10 +43,11 @@ const DAWN = new T3.Color(1.0, 0.68, 0.42),
   FOGDUSK = new T3.Color('#d9a67f'),
   // Bewolkt (regen of sneeuw): lucht en nevel trekken grijs
   OVERCAST = new T3.Color('#bcc4cc');
-// Hoe sterk zon, maan en lucht schijnen. Zon tegen lucht is ongeveer 4 op 1, zoals op een heldere dag buiten.
-const SUN_POWER = 2.75,
+// Hoe sterk zon, maan en lucht schijnen. Buiten is de zon op een heldere dag ongeveer 4 keer zo sterk als de lucht; hier
+// is de lucht wat sterker (zie style.ts), zodat je ook in de schaduw goed ziet wat er gebeurt.
+const SUN_POWER = 2.6,
   MOON_POWER = 0.62,
-  SKY_POWER = 0.76,
+  SKY_POWER = 0.76 * STYLE.shadowLight,
   SKY_POWER_NIGHT = 0.52;
 /** De lucht is aan de kant van de zon lichter dan aan de andere kant: zo ver helt het licht van de lucht daarheen. */
 const SKY_LEAN = 0.3;
