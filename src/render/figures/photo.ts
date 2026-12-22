@@ -100,7 +100,8 @@ function fighter(e: Fighter): Role {
 
 /** Zelfde figuren, maar iets lichter en altijd met alle fijne patronen (ook op lage beeldkwaliteit). */
 let material: T3.MeshStandardMaterial | null = null;
-function photoMaterial(): T3.MeshStandardMaterial {
+/** Het materiaal van de figuren op de foto (apart, want op een foto staan de fijne patronen altijd aan). */
+export function photoMaterial(): T3.MeshStandardMaterial {
   material ??= makeFigureMaterial({
     uPoses: FIGURE_UNIFORMS.uPoses,
     uFine: { value: 1 },

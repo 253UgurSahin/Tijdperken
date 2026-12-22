@@ -57,6 +57,87 @@ function sheet(name: string, w: number, hung: Hung, columns: number, rows: numbe
   return shape;
 }
 
+/**
+ * Een schuin zonnezeil van w breed en d diep, met banen in twee kleuren en puntjes langs de voorkant. (x, y, z) is het
+ * midden van de voorrand; naar achteren loopt het `rise` omhoog. Het hangt in het midden een beetje door.
+ */
+export function awning(
+  g: T3.Object3D,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  d: number,
+  rise: number,
+  colours: readonly [string, string],
+  ry = 0,
+): void {
+  if (!detail) {
+    const board = bx(g, w, 0.015, Math.hypot(d, rise), colours[0], x, y + rise / 2, z, ry);
+    board.position.set(x - (Math.sin(ry) * d) / 2, y + rise / 2, z - (Math.cos(ry) * d) / 2);
+    board.rotation.set(Math.atan2(rise, d), ry, 0, 'YXZ');
+    return;
+  }
+  const stripes = Math.max(3, Math.round(w / 0.1)) | 1; // (oneven: zo hebben beide zijkanten dezelfde kleur)
+  colours.forEach((c, which) => {
+    const name = `zeil${w.toFixed(2)}x${d.toFixed(2)}x${rise.toFixed(2)}-${which}`;
+    let shape = SHEETS.get(name);
+    if (!shape) {
+      shape = awningStripes(w, d, rise, stripes, which);
+      SHEETS.set(name, shape);
+    }
+    mk(shape, M_(c), g, x, y, z, 1, 1, 1, ry);
+  });
+}
+
+/** De banen van één kleur (de even of de oneven banen) van een zonnezeil, van boven en van onder. */
+function awningStripes(w: number, d: number, rise: number, stripes: number, which: number) {
+  const spots: number[] = [],
+    normals: number[] = [],
+    sway: number[] = [];
+  const DEEP = 4, // stukjes van achter naar voren
+    slope = Math.hypot(d, rise);
+  const put = (corner: number[], normal: number[], loose: number) => {
+    spots.push(...corner);
+    normals.push(...normal);
+    sway.push(loose, 1);
+  };
+  const face = (a: number[], b: number[], c: number[], normal: number[], loose: number[]) => {
+    put(a, normal, loose[0]);
+    put(b, normal, loose[1]);
+    put(c, normal, loose[2]);
+    // De onderkant: dezelfde driehoek andersom
+    const back = normal.map(v => -v);
+    put(a, back, -loose[0]);
+    put(c, back, -loose[2]);
+    put(b, back, -loose[1]);
+  };
+  for (let i = which; i < stripes; i += 2) {
+    const x0 = -w / 2 + (w * i) / stripes,
+      x1 = x0 + w / stripes;
+    const at = (x: number, k: number) => {
+      const v = k / DEEP,
+        sag = 0.03 * Math.sin(Math.PI * v) * (0.6 + 0.4 * Math.cos((x / w) * Math.PI));
+      return [x, rise * (1 - v) - sag, -d * (1 - v)];
+    };
+    const up = [0, d / slope, rise / slope];
+    for (let k = 0; k < DEEP; k++) {
+      face(at(x0, k), at(x0, k + 1), at(x1, k + 1), up, [1e-4, 1e-4, 1e-4]);
+      face(at(x0, k), at(x1, k + 1), at(x1, k), up, [1e-4, 1e-4, 1e-4]);
+    }
+    // De franje: een afhangend lapje met een punt
+    const mid = (x0 + x1) / 2;
+    face([x0, 0, 0], [x0, -0.03, 0], [x1, -0.03, 0], [0, 0, 1], [1e-4, 0.05, 0.05]);
+    face([x0, 0, 0], [x1, -0.03, 0], [x1, 0, 0], [0, 0, 1], [1e-4, 0.05, 1e-4]);
+    face([x0, -0.03, 0], [mid, -0.06, 0], [x1, -0.03, 0], [0, 0, 1], [0.05, 0.1, 0.05]);
+  }
+  const shape = new T3.BufferGeometry();
+  shape.setAttribute('position', new T3.Float32BufferAttribute(spots, 3));
+  shape.setAttribute('normal', new T3.Float32BufferAttribute(normals, 3));
+  shape.setAttribute('sway', new T3.Float32BufferAttribute(sway, 2));
+  return shape;
+}
+
 /** De baan langs de stok en de zoom van een vlag of vaandel: ongebleekt linnen. */
 const LINEN = '#d9ceb2';
 
@@ -109,8 +190,8 @@ export function teamBanner(g: T3.Object3D, size: number): void {
   banner(g, -at, h - 0.03, at + 0.018, 0.15, 0.32);
 }
 
-/** Vanaf dit getal is een oppervlak doek (zie SURFACE in util/surfacekind.ts). */
-const IS_CLOTH = (SURFACE.cloth - 0.5).toFixed(1);
+/** Is dit hoekpunt doek? (surf.w is het soort oppervlak, zie SURFACE in util/surfacekind.ts) */
+const IS_CLOTH = `abs(surf.w - ${SURFACE.cloth}.0) < 0.5`;
 /** De waarden die de golven nodig hebben. */
 export const CLOTH_UNIFORMS = { uWind: WIND };
 /**
@@ -120,7 +201,7 @@ export const CLOTH_UNIFORMS = { uWind: WIND };
  */
 export const CLOTH_WAVE = `
   float clothPush = 0.0;
-  if (surf.w > ${IS_CLOTH}) {
+  if (${IS_CLOTH}) {
     float loose = abs(surf.x), side = surf.x < 0.0 ? -1.0 : 1.0;
     bool hangs = surf.z < -1.5;
     float when = dot(modelMatrix[3].xz, vec2(1.3, 2.1)) + dot(position.xz, vec2(0.9, 1.4));
@@ -140,5 +221,5 @@ export const CLOTH_WAVE = `
  */
 export const CLOTH_SHADOW = `
   #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-    if (surf.w > ${IS_CLOTH}) vDirectionalShadowCoord[0].z -= 0.0015;
+    if (${IS_CLOTH}) vDirectionalShadowCoord[0].z -= 0.0015;
   #endif`;

@@ -11,7 +11,6 @@ import {
   bx,
   cy,
   disposeMerged,
-  fireFlicker,
   gCyl,
   mat,
   mergeStatic,
@@ -22,7 +21,7 @@ import {
 } from './kit';
 import { aimTurrets, findTurrets, type TurretState } from './turrets';
 import { holdStill, setMoving } from './still';
-import { makeBuilding, makeCamp, wallMask } from './models';
+import { lookOf, makeBuilding, makeCamp, wallMask } from './models';
 import { LEGEND_SPARK } from './legendmodels';
 import { homeGradeOf } from './homes';
 import { hideNode, nodesNeedUpdate, rebuildNodes } from './nodes';
@@ -338,7 +337,6 @@ function startFireFrame() {
   fireView.dark = darkness();
   fireView.near = !isFar();
   fireView.range = camDist() * 1.2;
-  fireFlicker(store.TM);
 }
 /**
  * Een levend vuur: de vlam wiegt en draait, een open vuur geeft opstijgende vonken en een dun sliertje rook,
@@ -588,7 +586,7 @@ export function syncBuildings() {
     const key =
       b.type +
       '|' +
-      (b.type === 'townhall' ? age : '') +
+      lookOf(b.type, age) +
       '|' +
       (b.done ? 1 : 0) +
       '|' +

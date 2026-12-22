@@ -1,13 +1,14 @@
-// Laadt de echte materialen (steen, hout, gras, ...) als het spel al loopt, en laat ze zacht in beeld komen.
+// Laadt de echte materialen (steen, hout, gras, ...) en zet ze op de videokaart.
 import * as T3 from 'three';
 import { MATERIALS } from '../data/materials';
 import { packMaterial, type PackedMaterial, type Pixels } from './matpack';
 import PackWorker from './matpack.worker?worker&inline';
 
 /*
- * Het spel begint meteen, met patronen die de videokaart zelf uitrekent (zie surface.ts). Ondertussen komen de foto's
- * binnen. Een achtergrondtaak pakt ze uit en elk beeldje gaat er hooguit één materiaal naar de videokaart, zodat er niets
- * hapert. Zijn ze er allemaal, dan lopen de echte materialen in een tel of wat over de patronen heen.
+ * Het laadscherm wacht er een paar tellen op (zie waitForWorld in main.ts). Duurt het langer, dan begint het spel vast,
+ * met patronen die de videokaart zelf uitrekent (zie surface.ts). Een achtergrondtaak pakt de foto's uit en elk beeldje
+ * gaat er hooguit één materiaal naar de videokaart, zodat er niets hapert. Zijn ze er allemaal, dan lopen de echte
+ * materialen in een tel of wat over de patronen heen.
  * Lukt het laden niet (geen internet, een los bestand zonder de map textures), dan blijven de patronen gewoon staan.
  */
 
@@ -66,7 +67,7 @@ export function setMaterialsOn(on: boolean, renderer: T3.WebGLRenderer): void {
 }
 
 /** Zo ver zijn we met laden (voor controles in de browser). */
-export const materialProgress = { asked: 0, ready: 0, failed: false };
+export const materialProgress = { asked: 0, ready: 0, failed: false, trouble: false };
 
 let started = false,
   allLayers = false;
@@ -82,8 +83,7 @@ function loadMaterials(): void {
   if (started || !canUseMaterials()) return;
   started = true;
   R3.domElement.addEventListener('webglcontextrestored', startOver, { once: true });
-  // Even wachten: eerst moet het spel zelf in beeld staan
-  setTimeout(() => void loadAll(), 600);
+  void loadAll();
 }
 
 async function loadAll(): Promise<void> {
@@ -116,6 +116,7 @@ async function fetchFile(url: string, triesLeft = 3): Promise<Blob> {
     if (!answer.ok) throw new Error(url + ': ' + answer.status);
     return await answer.blob();
   } catch (err) {
+    materialProgress.trouble = true; // (het laadscherm wacht dan niet langer op de foto's)
     if (triesLeft <= 1) throw err;
     await new Promise(wake => setTimeout(wake, 2500));
     return fetchFile(url, triesLeft - 1);
@@ -231,6 +232,16 @@ function fillLayer(
   });
 }
 
+/** Hoeveel van de echte materialen er al zijn (0..1). Doen ze niet mee of lukt het laden niet, dan is dat 1. */
+export const materialsLoaded = (): number =>
+  !inUse || materialProgress.trouble ? 1 : materialProgress.ready / MATERIALS.length;
+/** Tekent het spel nu met de echte materialen (op Middel en Hoog)? */
+export const usingMaterials = (): boolean => inUse;
+/** Zijn ze er allemaal voordat het spel begint, dan staan ze er meteen (en lopen ze niet eerst zacht in beeld). */
+export function showMaterialsNow(): void {
+  if (allLayers) MATERIAL_UNIFORMS.uTexMix.value = 1;
+}
+
 /** Elk beeldje: hooguit één materiaal naar de videokaart, en daarna zacht in beeld laten komen. dt in echte seconden. */
 export function stepMaterials(dt: number): void {
   if (allLayers) {
@@ -271,6 +282,6 @@ function startOver(): void {
   stacks = null;
   allLayers = started = false;
   waiting.length = 0;
-  Object.assign(materialProgress, { asked: 0, ready: 0, failed: false });
+  Object.assign(materialProgress, { asked: 0, ready: 0, failed: false, trouble: false });
   loadMaterials();
 }

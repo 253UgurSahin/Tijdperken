@@ -67,7 +67,14 @@ function updateOutlines() {
   setOutlined(selected, hovered);
 }
 
+/** Eén beeldje van de wereld. */
 export function render() {
+  prepareFrame();
+  renderFrame();
+  drawOverlay();
+}
+/** Zet alles klaar voor het volgende beeldje, nog zonder te tekenen. */
+export function prepareFrame() {
   applyPendingResize();
   store.TM = performance.now() / 1000;
   animateWater(store.TM);
@@ -168,6 +175,4 @@ export function render() {
       }
   poolsEnd();
   updateOutlines();
-  renderFrame();
-  drawOverlay();
 }

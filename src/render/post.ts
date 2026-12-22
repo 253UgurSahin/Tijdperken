@@ -297,6 +297,15 @@ function linkGlow() {
   grade!.uniforms.uBloom.value = on.bloom ? 1 : 0;
 }
 
+/** De shaders van de nabewerking die nu aan staan, om ze vooraf klaar te maken (zie warmup.ts). */
+export function postMaterials(): T3.Material[] {
+  if (!composer) return [];
+  const glow = on.bloom
+    ? [bloom!.materialHighPassFilter, ...bloom!.separableBlurMaterials, bloom!.compositeMaterial]
+    : [];
+  return [...(corners?.materials ?? []), ...glow, grade!.material];
+}
+
 /** Hoe de nabewerking nu tekent (voor gpustats.ts): soort kleuren, monsters per pixel en de maat in pixels. */
 export function postTargetInfo(): {
   type: 'HalfFloat' | 'UnsignedByte';

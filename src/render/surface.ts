@@ -104,6 +104,7 @@ export const SURFACE_VERTEX = `vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;
 export const SURFACE_FRAGMENT_PARS = `varying vec3 vWp;
 varying vec4 vSurf;
 uniform sampler2D uGrain;
+uniform float uWind;
 ${MATERIAL_PARS}
 // Een vast toevalsgetal (0..1) bij een vakje: elke steen, plank of dakpan zijn eigen tint
 float tpHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -113,13 +114,14 @@ float tpDeep(float perPixel) { return clamp(1.3 - perPixel * 16.0, 0.0, 1.0); }`
 
 /**
  * De kleur van het oppervlak (na color_fragment). Zet ook klaar voor verderop: snowGrain (de grillige rand van
- * de sneeuw), tpRelief (hoe hoog het oppervlak hier ligt, in tegels: voegen en naden liggen dieper), tpMetal, en
- * tpReal (hoe ver het echte materiaal al in beeld is) met zijn helling en ruwheid in tpBump.
+ * de sneeuw), tpRelief (hoe hoog het oppervlak hier ligt, in tegels: voegen en naden liggen dieper), tpMetal, tpWater,
+ * en tpReal (hoe ver het echte materiaal al in beeld is) met zijn helling en ruwheid in tpBump.
  */
 export const SURFACE_COLOUR = `
   float snowGrain = 0.0;
   float tpRelief = 0.0;
   float tpMetal = 0.0;
+  float tpWater = 0.0;
   float tpReal = 0.0;
   vec3 tpBump = vec3(0.5, 0.5, 1.0);
   {
@@ -192,6 +194,11 @@ export const SURFACE_COLOUR = `
       // Metaal: glad (bijna geen korrel) en spiegelend; dat laatste regelen we verderop
       tone = 1.0 + (grain - 0.6) * 0.1 * fade;
       tpMetal = 1.0;
+    } else if (kind == ${S.water}.0) {
+      // Water: geen korrel, en geen sneeuw die blijft liggen; het glimmen en rimpelen regelen we verderop
+      tone = 1.0;
+      snowGrain = -2.0;
+      tpWater = 1.0;
     }
     vec3 skin = vec3(tone);
     #ifdef TP_TEX
@@ -241,4 +248,13 @@ export const SURFACE_RELIEF = `
         metalnessFactor = mix(metalnessFactor, 0.55 * tpMetal, tpReal);
       }
     #endif
+    if (tpWater > 0.5) {
+      // Kleine rimpels die langzaam door elkaar lopen: daarin breekt het beeld van de lucht en de zon
+      vec2 at = vWp.xz * 9.0;
+      vec2 ripple = vec2(cos(at.x * 1.3 + at.y * 0.7 + uWind * 1.9) + cos(at.y * 2.3 - at.x * 0.4 - uWind * 1.3),
+        sin(at.y * 1.1 - at.x * 0.6 + uWind * 1.6) + cos(at.x * 2.1 + uWind * 1.1)) * 0.045;
+      normal = normalize((viewMatrix * vec4(ripple.x, 1.0, ripple.y, 0.0)).xyz);
+      roughnessFactor = 0.1;
+      metalnessFactor = 0.12;
+    }
   }`;

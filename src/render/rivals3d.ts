@@ -8,7 +8,7 @@ import { G } from '../game/state';
 import { disposeMerged, flagpole, isMesh, mergeStatic, paint } from './kit';
 import { aimTurrets, findTurrets, type TurretState } from './turrets';
 import { holdStill, setMoving } from './still';
-import { makeBuilding } from './models';
+import { lookOf, makeBuilding } from './models';
 import { LAYER, puff } from './particles';
 import { S3 } from './scene';
 import { buildingsFar, changedAt, fireFx, fireSpots, scaffold, seenOrShading, type FireSpot } from './sync';
@@ -57,7 +57,7 @@ export function syncRivalBuildings() {
     for (const b of rival.bs) {
       seen.add(b.id);
       // Een nieuw model als het gebouw af is, of hun stamhuis met een nieuw tijdperk meegroeit
-      const key = `${b.type}|${b.type === 'townhall' ? rival.age : ''}|${b.done ? 1 : 0}`;
+      const key = `${b.type}|${lookOf(b.type, rival.age)}|${b.done ? 1 : 0}`;
       let r = rbRec.get(b.id);
       if (!r || r.key !== key) {
         if (r) {

@@ -58,6 +58,13 @@ function smoothEdges(shader: T3.Shader): void {
 }
 const fillStrength = { value: 0.24 };
 
+/** Het gekleurde vlak over alle tegels die in het bereik liggen. */
+export function coverageMaterial(map: T3.Texture): T3.MeshBasicMaterial {
+  const material = new T3.MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false });
+  material.onBeforeCompile = smoothEdges;
+  material.customProgramCacheKey = () => 'coverage-area';
+  return material;
+}
 function makePlane(): void {
   if (plane) {
     S3.remove(plane);
@@ -73,10 +80,7 @@ function makePlane(): void {
   tex.minFilter = T3.LinearFilter;
   const geo = new T3.PlaneGeometry(W, H);
   geo.rotateX(-Math.PI / 2);
-  const material = new T3.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false });
-  material.onBeforeCompile = smoothEdges;
-  material.customProgramCacheKey = () => 'coverage-area';
-  plane = new T3.Mesh(geo, material);
+  plane = new T3.Mesh(geo, coverageMaterial(tex));
   plane.position.set(W / 2, 0.035, H / 2);
   plane.renderOrder = 3;
   plane.frustumCulled = false;

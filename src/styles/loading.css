@@ -1,0 +1,57 @@
+/* Het laadscherm: de naam van het spel met een balkje, tot de wereld klaar is (zie core/loading.ts). */
+#loading {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 24px;
+  color: #e9e2d2;
+  background: radial-gradient(circle at 50% 40%, #26312c, #0f1412 75%);
+  font-family: var(--sans, system-ui, sans-serif);
+  text-align: center;
+  transition: opacity 0.5s ease;
+}
+#loading[hidden] {
+  display: none;
+}
+#loading.gone {
+  opacity: 0;
+  pointer-events: none;
+}
+#loading b {
+  font-size: clamp(28px, 5vw, 44px);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+#loading p {
+  max-width: 34em;
+  margin: 0;
+  color: #b9b3a4;
+  font-size: 15px;
+  line-height: 1.5;
+}
+#loading .track {
+  width: min(260px, 60vw);
+  height: 4px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 2px;
+}
+#loadingBar {
+  display: block;
+  width: 4%;
+  height: 100%;
+  background: #d6a656;
+  border-radius: inherit;
+  transition: width 0.25s ease;
+}
+/* Het lukt niet in deze browser: alleen de uitleg, geen balk die nooit vol raakt */
+#loading.stuck .track {
+  display: none;
+}
+#loading.stuck p {
+  color: #f0d9a8;
+}
