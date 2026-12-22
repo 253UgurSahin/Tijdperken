@@ -1,5 +1,5 @@
 // De wereldboom: een reusachtige oude stam met wortels, takken, lantaarns en runenstenen. Het echte blad komt uit
-// render/legends/treecrown.ts; op lage kwaliteit en op plaatjes staat er een eenvoudige kruin (het losse deel CROWN).
+// render/legends/treecrown.ts; op plaatjes en zolang hij verschijnt staat er een eenvoudige kruin (het losse deel CROWN).
 import { TAU } from '../../config';
 import { skinAlong, type Station } from './curve';
 import { defineFigure } from './draw';

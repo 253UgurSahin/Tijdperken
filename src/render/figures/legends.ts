@@ -6,7 +6,7 @@ import { darkness } from '../../game/time';
 import { store } from '../../core/store';
 import { sel } from '../../core/sel';
 import type { Building } from '../../types';
-import { crownDetail, makeCrown, realLeaves } from '../legends/treecrown';
+import { crownDetail, makeCrown } from '../legends/treecrown';
 import { LAYER, emit, puff } from '../particles';
 import { S3 } from '../scene';
 import { clip, pointOn } from './bake';
@@ -138,10 +138,10 @@ function liveDragon(r: Role, id: number): void {
   }
 }
 
-/** De wereldboom: echt blad als dat kan, anders de eenvoudige kruin; en vuurvliegjes die opstijgen. */
+/** De wereldboom: echt blad (en de eenvoudige kruin zolang hij nog verschijnt), en vuurvliegjes die opstijgen. */
 function liveTree(being: Being, id: number, depth: number): void {
   const r = being.role,
-    real = realLeaves() && r.shown > 0.99;
+    real = r.shown > 0.99;
   play(r, 'treeStand', frame.time / TREE_TIME + id * 0.31, 0);
   for (const a of r.actors) a.parts = real ? 0 : 1 << (CROWN - 1);
   if (real) {
@@ -151,7 +151,7 @@ function liveTree(being: Being, id: number, depth: number): void {
       being.crown.rotation.y = r.angle;
       S3.add(being.crown);
     }
-    crownDetail(being.crown, depth < 16 ? 0 : 1);
+    crownDetail(being.crown, depth < 16);
   }
   if (being.crown) being.crown.visible = real;
   if (Math.random() < frame.dt * 2.5) {

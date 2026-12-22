@@ -3,7 +3,6 @@ import * as T3 from 'three';
 import { LEAF_BALLS } from '../figures/treerig';
 import { METRE } from '../figures/rig';
 import { usingMaterials } from '../matload';
-import { treesReady } from '../treeatlas';
 import { TREE_MATERIALS, treeShadow } from '../treelook';
 import { giantCrown } from '../treeshapes';
 
@@ -23,9 +22,6 @@ const shapeFor = (lod: number): T3.BufferGeometry =>
     lod ? 0.62 : 0.4,
   ));
 
-/** Kan het echte blad getekend worden? (Niet op lage kwaliteit, en niet zolang het plaatje nog laadt.) */
-export const realLeaves = (): boolean => usingMaterials() && treesReady();
-
 /** Een kruin voor één boom. Hij is er één uit een reeks: dan is zijn shader dezelfde als die van het bos. */
 export function makeCrown(): T3.InstancedMesh {
   const m = new T3.InstancedMesh(shapeFor(0), TREE_MATERIALS[KIND], 1);
@@ -36,7 +32,7 @@ export function makeCrown(): T3.InstancedMesh {
   m.frustumCulled = false; // (figures/legends.ts zet hem alleen aan als de boom in beeld is)
   return m;
 }
-/** Kies hoeveel detail de kruin krijgt (0 = dichtbij). */
-export function crownDetail(m: T3.InstancedMesh, lod: number): void {
-  m.geometry = shapeFor(lod);
+/** Van dichtbij krijgt de kruin meer plukjes blad (op lage kwaliteit niet). */
+export function crownDetail(m: T3.InstancedMesh, near: boolean): void {
+  m.geometry = shapeFor(near && usingMaterials() ? 0 : 1);
 }
