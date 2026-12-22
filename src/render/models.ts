@@ -5,12 +5,12 @@ import { TAU, W } from '../config';
 import { B } from '../data/buildings';
 import { bById } from '../game/state';
 import {
+  teamBanner,
   bx,
   C,
   chim,
   cn,
   crenel,
-  curb,
   cy,
   CYANM,
   detail,
@@ -1500,11 +1500,6 @@ function banner(g: T3.Object3D, x: number, y: number, z: number) {
   bx(g, 0.16, 0.05, 0.022, '#e9d9a6', x, y + 0.31, z);
 }
 
-// Ondergrond per soort gebouw, zodat je ze ook van ver uit elkaar houdt:
-// wonen = lichte klinkers, economie = aangestampte aarde, leger = grijze steen
-const PLATE: Record<string, string> = { home: '#c4ad84', eco: '#8a7454', mil: '#5f6672' };
-const NO_PLATE = new Set(['farm', 'oilpump', 'campfire', 'lantern', 'streetlamp', 'road', 'townhall']);
-
 /**
  * Maak het model van een gebouw (van jou of een rivaal); zonder b (null) voor een voorbeeld of pictogram.
  * `fine` = false geeft de grove versie zonder kleine details, voor ver uitgezoomd (zie sync.ts).
@@ -1522,12 +1517,9 @@ export function makeBuilding(
   if (b) g.userData.seed = b.id;
   if (d.wall) makeWall(g, type, b ? wallMask(b) : 0);
   else {
-    if (PLATE[d.cat] && !NO_PLATE.has(type)) {
-      bx(g, d.size * 0.97, 0.03, d.size * 0.97, PLATE[d.cat]);
-      curb(g, d.size * 0.97, PLATE[d.cat]);
-    }
     (MODELS[type] || MODELS.storage)(g, age, b);
     if (b) props(g, d.size, d.cat, b.id);
+    if (paint.mark && d.cat !== 'deco' && d.cat !== 'light' && !d.road) teamBanner(g, d.size);
   }
   setDetail(true);
   return mergeStatic(g);
