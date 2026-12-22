@@ -31,25 +31,33 @@ function solid(g: T3.Object3D, name: string, material: T3.Material, fill: (j: Jo
 
 // ---- Het voetstuk ----
 
-/** Een lichtstreep op een liggend vlak, van a naar b ([x, z]), op hoogte y. Hij kan naar het eind smaller worden. */
-function glowLine(
+type Flat = readonly [number, number];
+/**
+ * Een lichtstreep van a naar b op een vlak. `place` zegt waar een punt van dat vlak in de ruimte ligt. De streep is w0
+ * breed en kan naar het eind smaller worden (w1).
+ */
+function stroke(
   j: Joined,
-  a: readonly [number, number],
-  b: readonly [number, number],
-  y: number,
+  a: Flat,
+  b: Flat,
+  place: (p: number, q: number) => OnWall,
   w0: number,
   w1 = w0,
 ): void {
-  const [dx, dz] = [b[0] - a[0], b[1] - a[1]],
-    long = Math.hypot(dx, dz) || 1,
-    [sx, sz] = [(-dz / long) * 0.5, (dx / long) * 0.5];
+  const [dp, dq] = [b[0] - a[0], b[1] - a[1]],
+    long = Math.hypot(dp, dq) || 1,
+    [sp, sq] = [(-dq / long) * 0.5, (dp / long) * 0.5];
   quad(
     j,
-    [a[0] + sx * w0, y, a[1] + sz * w0],
-    [b[0] + sx * w1, y, b[1] + sz * w1],
-    [b[0] - sx * w1, y, b[1] - sz * w1],
-    [a[0] - sx * w0, y, a[1] - sz * w0],
+    place(a[0] + sp * w0, a[1] + sq * w0),
+    place(b[0] + sp * w1, b[1] + sq * w1),
+    place(b[0] - sp * w1, b[1] - sq * w1),
+    place(a[0] - sp * w0, a[1] - sq * w0),
   );
+}
+/** Een lichtstreep op een liggend vlak, van a naar b ([x, z]), op hoogte y. */
+function glowLine(j: Joined, a: Flat, b: Flat, y: number, w0: number, w1 = w0): void {
+  stroke(j, a, b, (x, z) => [x, y, z], w0, w1);
 }
 
 /** Een kring van runen op hoogte y, met de voet naar het midden. */
@@ -302,14 +310,22 @@ function band(j: Joined, r: number, half: number): void {
     });
   }
 }
-/** De gravures in een ring: een maatverdeling zoals op een sterrenkijker, met runen ertussen. */
+/** De gravures in een ring: een maatverdeling zoals op een sterrenkijker, met om de twaalfde slag een rune ertussen. */
 function engraving(j: Joined, r: number, half: number): void {
   const MARKS = detail ? 72 : 24;
   for (let k = 0; k < MARKS; k++) {
     const a = (k / MARKS) * TAU,
-      tall = k % 6 === 0 ? 1.16 : k % 3 === 0 ? 0.42 : 0.24,
+      tall = k % 6 === 0 ? 1.16 : 0.24,
       thin = (k % 6 === 0 ? 0.0065 : 0.0045) / r,
+      // De twaalf runen staan midden tussen de lange strepen, met de voet naar de rand
+      rune = detail && k % 6 === 3 ? RUNES[Math.floor(k / 6) % RUNES.length] : [],
       at = (turn: number, z: number, out: number): OnWall => [Math.cos(turn) * out, Math.sin(turn) * out, z];
+    for (const [u0, v0, u1, v1] of rune) {
+      const size = half * 0.3,
+        spot = (u: number, v: number): Flat => [(v - 1.5) * size, (u - 1) * size * 1.15];
+      stroke(j, spot(u0, v0), spot(u1, v1), (z, side) => at(a + side / r, z, r + 0.004), 0.006);
+    }
+    if (rune.length) continue;
     for (const e of k % 6 ? [-1, 1] : [1]) {
       const [z0, z1] = [e * half * 0.58, e * half * (0.58 - tall)];
       const [low, high] = e > 0 ? [z1, z0] : [z0, z1];

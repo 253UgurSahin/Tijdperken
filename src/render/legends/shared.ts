@@ -20,6 +20,7 @@ export const SUNGLOW = mat('#fff0b8', { e: '#ffc94d', ei: 1.5 }),
   STAR = mat('#e6dcff', { e: '#8a6bff', ei: 1.7 }),
   STARCORE = mat('#ffffff', { e: '#d7ccff', ei: 2.2 }),
   RUBY = mat('#ff5a4a', { e: '#ff2a1a', ei: 1.2 });
+
 // ---- Hulpjes ----
 
 /**
