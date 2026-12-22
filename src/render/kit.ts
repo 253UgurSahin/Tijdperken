@@ -1186,6 +1186,14 @@ export function setLitLamps(lamps: readonly { x: number; y: number }[]): void {
   }
   LIT_LAMP_COUNT.value = count;
 }
+/** Materialen die zelf licht geven, en hoe sterk: overdag en midden in de nacht. */
+const NIGHT_LIGHTS: { material: T3.MeshStandardMaterial; day: number; night: number }[] = [];
+/** Laat dit materiaal meegloeien met het uur: overdag zwak, 's nachts sterk (zoals de wijzerplaat van een klokkentoren). */
+export function glowsAtNight<M extends T3.Material>(material: M, day: number, night: number): M {
+  // (alleen voor gewone materialen uit mat(): die hebben een gloeikleur)
+  NIGHT_LIGHTS.push({ material: material as unknown as T3.MeshStandardMaterial, day, night });
+  return material;
+}
 /**
  * Licht in de stad bij donker (dk: 0 = dag, 0.78 = nacht; clock: uur van de dag; age: tijdperk). Alleen
  * getallen erin, zodat de bouwdoos los blijft van de spelstand.
@@ -1199,6 +1207,8 @@ export function setCityNight(dk: number, clock: number, age: number): void {
   LAMP_DARK.value = dk;
   LAMP_BRIGHT.value = (dk / 0.78) * 1.5;
   BEACONM.emissiveIntensity = 1 + (dk / 0.78) * 0.8;
+  for (const { material, day, night } of NIGHT_LIGHTS)
+    material.emissiveIntensity = day + (night - day) * (dk / 0.78);
 }
 // Gloeiende materialen voor het Sterrentijdperk: paars sterrenmetaal en roze fusie
 export const VIOLETM = new T3.MeshStandardMaterial({

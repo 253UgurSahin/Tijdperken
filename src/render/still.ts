@@ -9,12 +9,12 @@ import type * as T3 from 'three';
  */
 
 /**
- * Beweegt dit onderdeel uit zichzelf? Vlam, pomp, draaiend, zwevend of slingerend deel, of geschut
- * (zie sync.ts en turrets.ts).
+ * Beweegt dit onderdeel uit zichzelf? Vlam, pomp, draaiend, zwevend of slingerend deel, wijzer van een klok, of
+ * geschut (zie sync.ts en turrets.ts).
  */
 function movesByItself(o: T3.Object3D): boolean {
   const u = o.userData;
-  return !!(u.fire || u.pump || u.spin || u.float || u.swing || u.turret);
+  return !!(u.fire || u.pump || u.spin || u.float || u.swing || u.hand || u.turret);
 }
 
 /** Zet alles in dit model stil, behalve de onderdelen die uit zichzelf bewegen. */
