@@ -8,7 +8,7 @@ import sys
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from materialen import materialen  # noqa: E402
+from materialen import BOOM_BRONNEN, materialen  # noqa: E402
 
 # Zo heten de kaarten bij ons, met ernaast de naam bij Poly Haven en bij ambientCG
 PH_KAARTEN = {'kleur': 'Diffuse', 'relief': 'nor_gl', 'ruw': 'Rough', 'ao': 'AO', 'hoogte': 'Displacement'}
@@ -52,6 +52,17 @@ def haal_ambientcg(naam, doelmap):
                         uit.write(z.read(bestand))
 
 
+def haal_blad(naam, doelmap):
+    """Een bladset: alle plaatjes gewoon uitpakken, want maak_bomen.py zoekt ze onder hun eigen naam."""
+    pakket = os.path.join(doelmap, 'pakket.zip')
+    haal(f'https://ambientcg.com/get?file={naam}_1K-JPG.zip', pakket)
+    with zipfile.ZipFile(pakket) as z:
+        for bestand in z.namelist():
+            if bestand.endswith('.jpg'):
+                with open(os.path.join(doelmap, os.path.basename(bestand)), 'wb') as uit:
+                    uit.write(z.read(bestand))
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit('Gebruik: python3 haal_bronnen.py <map voor de downloads>')
@@ -65,6 +76,11 @@ def main():
         os.makedirs(doelmap, exist_ok=True)
         (haal_polyhaven if bron == 'ph' else haal_ambientcg)(naam, doelmap)
         print(bron, naam, sorted(b for b in os.listdir(doelmap) if b.endswith(('.jpg', '.png'))))
+    for naam in BOOM_BRONNEN:
+        doelmap = os.path.join(sys.argv[1], f'acg-{naam}')
+        os.makedirs(doelmap, exist_ok=True)
+        haal_blad(naam, doelmap)
+        print('blad', naam)
 
 
 main()
