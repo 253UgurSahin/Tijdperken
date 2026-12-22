@@ -55,7 +55,7 @@ export const LEVELS: Record<string, QualityLevel> = {
     scatter: 0, // geen grassprieten en steentjes
     fine: false, // eenvoudiger grond, water, bomen en bergen
     materials: false, // niets extra te laden
-    lushTrees: 0,
+    lushTrees: 13, // alleen als je flink inzoomt (zoom 2,1): dan staan er maar een paar bomen in beeld
     fineBuildings: 10.5, // alleen als je flink inzoomt (zoom 2,6)
     lamps: 0, // een nacht kost dan net zoveel als een dag
     carts: CART_CAP.low,
@@ -158,7 +158,7 @@ function customLevel(): QualityLevel {
     scatter: g.shadows ? 1 : 0.5,
     fine: (g.scale || 1) >= 0.8,
     materials: (g.scale || 1) >= 0.8,
-    lushTrees: (g.scale || 1) >= 0.8 ? (g.shadows ? 25 : 16) : 0,
+    lushTrees: (g.scale || 1) >= 0.8 ? (g.shadows ? 25 : 16) : 13,
     fineBuildings: g.shadows ? 40 : 19,
     lamps: g.shadows ? 6 : 3,
     carts: CART_CAP.mid,
@@ -195,7 +195,7 @@ function apply(name: string, later?: boolean) {
   setScatterDensity(L.scatter);
   setFineDetail(L.fine, !!L.richGround);
   setBuildingDetail(L.fineBuildings);
-  setNodeDetail(L.fine, L.lushTrees, L.materials && R3.capabilities.isWebGL2);
+  setNodeDetail(L.fine, L.lushTrees);
   setLampLimit(L.lamps);
   setCartLimit(L.carts);
   if (later) requestResize();

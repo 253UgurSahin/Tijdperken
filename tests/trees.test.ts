@@ -2,13 +2,17 @@
 import type { BufferAttribute } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CELLS_WIDE } from '../src/render/treeatlas';
-import { PART, REAL_TREES, treeShapes } from '../src/render/treeshapes';
+import { PART, REAL_TREES, treeShape } from '../src/render/treeshapes';
 
 const triangles = (g: { attributes: Record<string, { count: number }> }) => g.attributes.position.count / 3;
 
 describe('echte bomen', () => {
   for (const kind of REAL_TREES) {
-    const shapes = treeShapes(kind);
+    const shapes = {
+      close: treeShape(kind, 'close'),
+      near: treeShape(kind, 'near'),
+      far: treeShape(kind, 'far'),
+    };
 
     it(kind + ' wordt lichter naarmate hij verder weg staat', () => {
       expect(triangles(shapes.close)).toBeLessThan(900);

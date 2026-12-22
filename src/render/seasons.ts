@@ -6,7 +6,6 @@ import { store } from '../core/store';
 import { seasonBlend, seasonIndex } from '../data/modifiers';
 import { hasRule } from '../game/mods';
 import { G } from '../game/state';
-import { FOL } from './nodes';
 import { setScatterLook } from './scatter';
 import { TMAT } from './terrain';
 import { BARE, BLOSSOM, LEAF_COLOURS } from './treelook';
@@ -14,9 +13,7 @@ import { LEAF_LITTER, RAIN_WET, SNOW_COVER, stepWetGround } from './weather';
 
 /** Hoe één seizoen eruitziet. */
 interface SeasonLook {
-  /** Kleur van het blad per soort boom (zie FOL in nodes.ts). */
-  leaves: Record<string, string>;
-  /** Hetzelfde voor de echte bomen (zie treelook.ts): twee kleuren, waar elke boom iets tussenin krijgt. */
+  /** De kleur van het blad per soort boom (zie treelook.ts): twee kleuren, waar elke boom iets tussenin krijgt. */
   trees: Record<string, readonly [string, string]>;
   /** Hoeveel blad er van de bomen gevallen is (0..1). */
   bare: number;
@@ -31,12 +28,17 @@ interface SeasonLook {
   snow: number;
   litter: number;
 }
-const GREEN = { oak: '#4a7034', birch: '#74944a', pine: '#365639', pine2: '#40613f', bush: '#48692f' };
 // Kleuren van echt blad: veel doffer dan je denkt. Naaldbomen blijven het hele jaar bijna hetzelfde.
 const NEEDLES = {
   pine: ['#36503a', '#3f5839'],
   pineTall: ['#334c36', '#3b5438'],
   scots: ['#496041', '#556846'],
+} as const;
+// (in de winter een stuk donkerder en grijzer: anders lijken ze felgroen naast al die sneeuw)
+const WINTER_NEEDLES = {
+  pine: ['#26342c', '#2c3a2f'],
+  pineTall: ['#24322a', '#2a372c'],
+  scots: ['#333e30', '#3b4533'],
 } as const;
 const SPRING_LEAVES = {
   ...NEEDLES,
@@ -73,7 +75,6 @@ const SPRING = 0,
   WINTER = 3;
 const LOOKS: SeasonLook[] = [
   {
-    leaves: GREEN,
     trees: SPRING_LEAVES,
     bare: 0,
     ground: '#ffffff',
@@ -84,7 +85,6 @@ const LOOKS: SeasonLook[] = [
     litter: 0,
   },
   {
-    leaves: GREEN,
     trees: SUMMER_LEAVES,
     bare: 0,
     ground: '#fff6dc',
@@ -95,7 +95,6 @@ const LOOKS: SeasonLook[] = [
     litter: 0,
   },
   {
-    leaves: { ...GREEN, oak: '#a0673a', birch: '#b39341' },
     trees: AUTUMN_LEAVES,
     bare: 0.12,
     ground: '#f2e6cc',
@@ -107,8 +106,7 @@ const LOOKS: SeasonLook[] = [
   },
   // Winter: kale eiken, berken en struiken (de kleur van hout, met sneeuw erop) en donkere naaldbomen
   {
-    leaves: { oak: '#8a8079', birch: '#b3aca4', pine: '#4d6a5a', pine2: '#5b7868', bush: '#7a7468' },
-    trees: AUTUMN_LEAVES,
+    trees: { ...AUTUMN_LEAVES, ...WINTER_NEEDLES },
     bare: 1,
     ground: '#e4ecf0',
     grass: '#ffffff',
@@ -120,7 +118,6 @@ const LOOKS: SeasonLook[] = [
 ];
 // Dezelfde kleuren als three.js-kleuren, één keer omgezet (om elk beeldje te mengen)
 const PALETTES = LOOKS.map(look => ({
-  leaves: Object.fromEntries(Object.entries(look.leaves).map(([k, c]) => [k, new T3.Color(c)])),
   trees: Object.fromEntries(
     Object.entries(look.trees).map(([k, [one, two]]) => [
       k,
@@ -158,7 +155,6 @@ export function applySeason(): void {
     pa = PALETTES[now],
     pb = PALETTES[next];
   // Kleuren: een mengsel van het seizoen van nu en dat van morgen (meestal t = 0: alleen dat van nu)
-  for (const k in FOL) FOL[k].color.copy(pa.leaves[k]).lerp(pb.leaves[k], t);
   for (const k in LEAF_COLOURS) {
     LEAF_COLOURS[k].one.copy(pa.trees[k].one).lerp(pb.trees[k].one, t);
     LEAF_COLOURS[k].two.copy(pa.trees[k].two).lerp(pb.trees[k].two, t);

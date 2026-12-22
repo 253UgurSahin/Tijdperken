@@ -5,6 +5,7 @@ import { H, TAU, W } from '../config';
 import { G } from '../game/state';
 import { hash2, vnoise } from '../util/random';
 import { camDist, s2t } from './camera';
+import { boulder } from './rocks';
 import { WIND } from './wind';
 import { S3, VH, VW, cam } from './scene';
 import { groundVersion } from './terrainlook';
@@ -24,46 +25,33 @@ function nextToWater(x: number, y: number): boolean {
   );
 }
 
-// Een plukje gras: een paar smalle sprieten in een waaier, onderaan donker en bovenaan licht.
-// De normalen wijzen omhoog, zodat het gras even licht is als de grond eronder.
-function tuftGeometry() {
-  const pos = [],
-    col = [],
-    blades = 7;
-  for (let b = 0; b < blades; b++) {
-    const a = (b / blades) * TAU + hash2(b, 3, 1) * 0.8,
-      lean = 0.25 + hash2(b, 4, 1) * 0.5,
-      h = 0.1 + hash2(b, 5, 1) * 0.1,
-      w = 0.018,
-      ox = Math.cos(a) * 0.035,
-      oz = Math.sin(a) * 0.035;
-    // Twee hoekpunten onderaan (dwars op de richting) en één punt bovenaan, naar buiten gebogen
-    const sx = -Math.sin(a) * w,
-      sz = Math.cos(a) * w;
-    pos.push(
-      ox - sx,
-      0,
-      oz - sz,
-      ox + sx,
-      0,
-      oz + sz,
-      ox + Math.cos(a) * h * lean,
-      h,
-      oz + Math.sin(a) * h * lean,
-    );
-    col.push(0.66, 0.68, 0.62, 0.66, 0.68, 0.62, 1.04, 1.06, 0.9);
-  }
-  const g = new T3.BufferGeometry();
+/** Van hoekpunten en hun kleuren naar een vorm. De normalen wijzen omhoog: zo is het even licht als de grond eronder. */
+function flatShape(pos: number[], col: number[]): T3.BufferGeometry {
+  const g = new T3.BufferGeometry(),
+    up = pos.map((_v, i) => (i % 3 === 1 ? 1 : 0));
   g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new T3.Float32BufferAttribute(col, 3));
-  g.setAttribute(
-    'normal',
-    new T3.Float32BufferAttribute(
-      pos.map((_v, i) => (i % 3 === 1 ? 1 : 0)),
-      3,
-    ),
-  );
+  g.setAttribute('normal', new T3.Float32BufferAttribute(up, 3));
   return g;
+}
+// Een plukje gras: losse, smalle sprieten door elkaar. Onderaan hebben ze de kleur van de grond en bovenaan zijn ze
+// lichter, zodat het plukje uit het gras op de grond lijkt te groeien.
+function tuftGeometry() {
+  const pos: number[] = [],
+    col: number[] = [];
+  for (let b = 0; b < 10; b++) {
+    const a = (b / 10) * TAU + hash2(b, 3, 1) * 1.6,
+      far = Math.sqrt(hash2(b, 6, 1)) * 0.075,
+      lean = 0.25 + hash2(b, 4, 1) * 0.75,
+      h = 0.06 + hash2(b, 5, 1) * 0.1,
+      [c, s] = [Math.cos(a), Math.sin(a)],
+      [x, z] = [c * far, s * far],
+      w = 0.011;
+    // Twee hoekpunten onderaan (dwars op de richting) en één punt bovenaan, naar buiten gebogen
+    pos.push(x + s * w, 0, z - c * w, x - s * w, 0, z + c * w, x + c * h * lean, h, z + s * h * lean);
+    col.push(0.82, 0.84, 0.76, 0.82, 0.84, 0.76, 1.22, 1.2, 1.02);
+  }
+  return flatShape(pos, col);
 }
 // Riet: hoge smalle bladeren die bovenaan ombuigen, met een paar bruine sigaren ertussen
 function reedGeometry() {
@@ -108,32 +96,38 @@ function reedGeometry() {
     corner(x, h, z, HIGH);
     for (let i = 0; i < at.count; i++) corner(at.getX(i), at.getY(i), at.getZ(i), CIGAR);
   }
-  const g = new T3.BufferGeometry();
-  g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new T3.Float32BufferAttribute(col, 3));
-  g.setAttribute(
-    'normal',
-    new T3.Float32BufferAttribute(
-      pos.map((_v, i) => (i % 3 === 1 ? 1 : 0)),
-      3,
-    ),
-  );
-  return g;
+  return flatShape(pos, col);
 }
-// Bloemetje: drie kleine blaadjes op een steeltje
+// Twee bloemetjes bij elkaar: een ster van zes blaadjes met een geel hartje, een beetje schuin
 function flowerGeometry() {
-  const g = new T3.OctahedronGeometry(0.028, 0);
-  g.scale(1, 0.55, 1);
-  g.translate(0, 0.13, 0);
-  return g;
+  const pos: number[] = [],
+    col: number[] = [];
+  for (const [x, y, z, r, tilt] of [
+    [0, 0.105, 0, 0.026, 0.25],
+    [0.07, 0.08, 0.045, 0.021, -0.3],
+  ]) {
+    const at = (a: number, far: number, up = 0) => [
+      x + Math.cos(a) * far,
+      y + up + Math.cos(a) * far * tilt,
+      z + Math.sin(a) * far,
+    ];
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * TAU;
+      pos.push(...at(a, 0), ...at(a + 0.42, r), ...at(a - 0.42, r));
+      col.push(0.8, 0.8, 0.75, 1, 1, 1, 1, 1, 1);
+    }
+    pos.push(
+      ...at(0, r * 0.36, 0.004),
+      ...at(TAU / 3, r * 0.36, 0.004),
+      ...at((TAU / 3) * 2, r * 0.36, 0.004),
+    );
+    for (let k = 0; k < 3; k++) col.push(0.95, 0.66, 0.12);
+  }
+  return flatShape(pos, col);
 }
+/** Een steentje: een klein, plat keitje dat half in de grond zit. */
 function pebbleGeometry() {
-  // Een platgedrukte achtvlak: van bovenaf een steentje, en maar 8 driehoekjes
-  const g = new T3.OctahedronGeometry(0.05, 0);
-  g.rotateY(0.4);
-  g.scale(1, 0.45, 0.8);
-  g.translate(0, 0.012, 0);
-  return g;
+  return boulder(4, 0).scale(0.055, 0.032, 0.042).translate(0, 0.006, 0);
 }
 
 // Gras wiegt mee met de wind (met vlagen), net als de bomen (zie nodes.ts). In de winter zakt het weg in de
@@ -166,7 +160,7 @@ function swaying(m: T3.MeshLambertMaterial, most = 0.8): T3.MeshLambertMaterial 
 }
 const TUFT_MAT = swaying(new T3.MeshLambertMaterial({ vertexColors: true, side: T3.DoubleSide }));
 const REED_MAT = swaying(new T3.MeshLambertMaterial({ vertexColors: true, side: T3.DoubleSide }), 0.35);
-const FLOWER_MAT = swaying(new T3.MeshLambertMaterial({ color: '#ffffff' }));
+const FLOWER_MAT = swaying(new T3.MeshLambertMaterial({ vertexColors: true, side: T3.DoubleSide }));
 const PEBBLE_MAT = new T3.MeshStandardMaterial({ color: '#ffffff', flatShading: true, roughness: 0.9 });
 
 // Hoeveel van elk per tegel, per landschap
@@ -316,6 +310,8 @@ export function updateScatter() {
         if (trodden && kind !== 'pebble') continue;
         let want = per[kind] * thin * busy;
         if (kind === 'tuft' && t === TER.ROCK) want *= 0.3;
+        // Bloemen staan bij elkaar in veldjes, met ertussen hier en daar een losse
+        if (kind === 'flower') want *= vnoise(x / 4, y / 4, 132) > 0.56 ? 2.6 : 0.3;
         // In de winter ligt de helft onder de sneeuw: dan steken er maar een paar sprieten uit
         if (kind === 'tuft') want *= 1 - 0.5 * straw;
         if (kind === 'flower') want *= flowerAmount;
@@ -329,7 +325,9 @@ export function updateScatter() {
           if (isPaved(x + h1, y + h2)) continue;
           _p.set(x + h1, 0, y + h2);
           _q.setFromAxisAngle(_up, h3 * TAU);
-          const sc = (0.7 + h3 * 0.6) * edge;
+          // Hoog gras staat in plukken bij elkaar; daartussen is het kort
+          const lush = kind === 'tuft' ? 0.5 + 1.1 * vnoise((x + h1) / 1.7, (y + h2) / 1.7, 133) ** 2 : 0.9,
+            sc = (0.7 + h3 * 0.6) * lush * edge;
           _s.set(sc, sc * (0.8 + h1 * 0.5), sc);
           _m.compose(_p, _q, _s);
           const m = KINDS[kind];
@@ -342,11 +340,11 @@ export function updateScatter() {
             if (straw) _c.lerp(STRAW, straw * 0.8);
           } else if (kind === 'tuft') {
             // (gras op de foto is doffer dan de kleur van het landschap; de plukjes horen daarbij te passen)
-            _c.setRGB((ground[g] / 255) * 0.88, (ground[g + 1] / 255) * 0.98, (ground[g + 2] / 255) * 0.8);
+            _c.setRGB((ground[g] / 255) * 0.98, ground[g + 1] / 255, (ground[g + 2] / 255) * 0.84);
             // Winter: dof strogele plukjes (elk net iets anders), die hier en daar uit de sneeuw steken
             if (straw) _c.lerp(_straw.copy(STRAW).multiplyScalar(0.9 + h2 * 0.2), straw);
           } else {
-            const grey = 0.55 + h2 * 0.35;
+            const grey = 0.36 + h2 * 0.24;
             _c.setRGB(grey * 1.02, grey * 0.98, grey * 0.92);
           }
           if (locked) _c.multiplyScalar(0.72);

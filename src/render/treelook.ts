@@ -91,9 +91,28 @@ varying vec4 vLeafLook;
 /** Het plaatje op deze plek. Van ver worden de verkleinde versies ijler: dat maken we goed, anders lijkt elke boom kaal. */
 vec4 leafTexel() {
   vec4 t = texture2D(uLeafMap, vLeafUv);
-  vec2 texels = fwidth(vLeafUv) * ${n(ATLAS_SIZE)};
-  t.a *= 1.0 + 0.2 * max(0.0, log2(max(max(texels.x, texels.y), 0.001)));
+  #if __VERSION__ >= 300
+    vec2 texels = fwidth(vLeafUv) * ${n(ATLAS_SIZE)};
+    t.a *= 1.0 + 0.2 * max(0.0, log2(max(max(texels.x, texels.y), 0.001)));
+  #endif
   return t;
+}
+/** Een kaartje dat je bijna van opzij ziet wordt een lange veeg: dat laten we verdwijnen. */
+float cardFacing(vec3 fromEye) {
+  #if __VERSION__ >= 300
+    vec3 side = normalize(cross(dFdx(fromEye), dFdy(fromEye)));
+    return smoothstep(0.1, 0.34, abs(dot(side, normalize(fromEye))));
+  #else
+    return 1.0;
+  #endif
+}
+/** Hoe breed de zachte rand van een blad is: ongeveer één pixel. (Oude videokaarten weten dat niet: een vaste maat.) */
+float leafRim(float a) {
+  #if __VERSION__ >= 300
+    return max(fwidth(a), 0.001);
+  #else
+    return 0.1;
+  #endif
 }
 `;
 
@@ -124,7 +143,8 @@ function treeMaterial(kind: string): T3.Material {
         .replace(
           '#include <map_fragment>',
           `vec4 leafTex = leafTexel();
-          float leafEdge = (leafTex.a - 0.42) / max(fwidth(leafTex.a), 0.001) + 0.5;
+          if (vLeafLook.x > 0.5) leafTex.a *= cardFacing(vViewPosition);
+          float leafEdge = (leafTex.a - 0.42) / leafRim(leafTex.a) + 0.5;
           if (leafEdge <= 0.0) discard;
           // Hout, blad en bessen elk hun eigen kleur; blad van boom tot boom net iets anders
           vec3 leafCol = mix(uLeafOne, uLeafTwo, vLeafLook.w) * (0.9 + 0.2 * fract(vLeafLook.w * 9.7));
