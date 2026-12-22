@@ -17,6 +17,7 @@ import {
   surfaceUniforms,
 } from './surface';
 import { unfold } from './unfold';
+import { CLOTH_SHADOW, CLOTH_UNIFORMS, CLOTH_WAVE } from './cloth';
 
 export { lampSwitchAt, litShares } from './nightclock';
 
@@ -93,10 +94,13 @@ VCMAT_HIT.emissiveIntensity = 0.6;
 // (een zwakke spiegeling van de lucht: genoeg voor metaal en een natte glans, zonder dat steen gaat glimmen)
 const VCMAT_B = useMaterials(reflectSky(VCMAT.clone(), 0.6));
 VCMAT_B.onBeforeCompile = shader => {
-  Object.assign(shader.uniforms, surfaceUniforms());
+  Object.assign(shader.uniforms, surfaceUniforms(), CLOTH_UNIFORMS);
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\n' + SURFACE_VERTEX_PARS)
-    .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n  ' + SURFACE_VERTEX);
+    .replace('#include <common>', '#include <common>\nuniform float uWind;\n' + SURFACE_VERTEX_PARS)
+    .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + CLOTH_WAVE)
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed += normal * clothPush;')
+    .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n  ' + SURFACE_VERTEX)
+    .replace('#include <shadowmap_vertex>', '#include <shadowmap_vertex>\n' + CLOTH_SHADOW);
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', '#include <common>\n' + SURFACE_FRAGMENT_PARS)
     .replace('#include <color_fragment>', '#include <color_fragment>' + SURFACE_COLOUR)
@@ -126,7 +130,7 @@ VCMAT_B.customProgramCacheKey = () => 'tp-building';
 // Voeg vaste delen met hetzelfde materiaal samen tot één mesh: veel sneller tekenen.
 export function mergeStatic(g: T3.Group): T3.Group {
   const parts = (g.children as SolidMesh[]).filter(
-    o => o.isMesh && o.material.userData && o.material.userData.vc && !o.userData.flag && !o.userData.lamp,
+    o => o.isMesh && o.material.userData && o.material.userData.vc && !o.userData.lamp,
   );
   mergeParts(g, parts, true);
   // Ook de andere vaste delen (ramen, glas, gloeiende stukken) per materiaal samen: één mesh per materiaal
@@ -444,6 +448,13 @@ function bakeSurface(
   placed: T3.BufferGeometry,
   seed: number,
 ): void {
+  const sway = mesh.geometry.getAttribute('sway') as T3.BufferAttribute | undefined;
+  if (sway) {
+    // Doek: hoe los elk punt hangt, en of het een vlag (-1) of een vaandel (-2) is; geen plaatje (zie cloth.ts)
+    for (let i = 0; i < sway.count; i++)
+      out.set([sway.getX(i), 0, NO_LAYER - sway.getY(i), SURFACE.cloth], (start + i) * 4);
+    return;
+  }
   const { kind, material } = surfaceOfPart(mesh.material.color, mesh.geometry, placed);
   const layer = material ? LAYER[material] : NO_LAYER,
     tiles = material ? MATERIALS[layer].tiles : 1,
@@ -976,26 +987,6 @@ const WHITE = new T3.Color('#ffffff');
 export const darker = (c: string) => tintOf(DARKER, c, colour => colour.multiplyScalar(0.8));
 const LIGHTER: Record<string, string> = {};
 export const lighter = (c: string) => tintOf(LIGHTER, c, colour => colour.lerp(WHITE, 0.22));
-export function flagpole(g: T3.Object3D, x: number, y: number, z: number, h = 0.7, c: Paint = paint.team) {
-  cy(g, 0.015, h, '#5d5348', x, y, z, 5);
-  const f = bx(g, 0.26, 0.15, 0.015, c, x + 0.13, y + h - 0.17, z);
-  // Van ver (het grove model) zie je een vlag niet wapperen: daar gaat hij op in de rest van het gebouw.
-  // Dichtbij wappert hij los; zijn eigen schaduwje is te klein om te zien en kost wel een tekenronde.
-  if (detail) {
-    f.userData.flag = 1;
-    f.castShadow = false;
-    sp(g, 0.025, C.bronze, x, y + h + 0.01, z);
-  }
-  return f;
-}
-/** Een vaandel in de kleur van het dorp op de hoek van een gebouw van `size` tegels: zo zie je van wie het is. */
-export function teamBanner(g: T3.Object3D, size: number): void {
-  const at = size * 0.44,
-    h = 0.62 + size * 0.12;
-  cy(g, 0.014, h, C.woodd, -at, 0, at, 5);
-  bx(g, 0.18, 0.02, 0.02, C.woodd, -at, h - 0.05, at + 0.012);
-  bx(g, 0.15, 0.3, 0.012, paint.team, -at, h - 0.36, at + 0.02);
-}
 export function crenel(g: T3.Object3D, w: number, d: number, y: number, c: Paint, n = 4) {
   for (let i = 0; i < n; i++) {
     const u = -w / 2 + (w * (i + 0.5)) / n;
@@ -1057,6 +1048,7 @@ export const C: Record<keyof typeof PAINT, string> = PAINT;
 // Daken, ramen en deuren staan in hun eigen bestand, maar horen bij de bouwdoos
 export { cn, gr, pr } from './roofs';
 export { door, windowAt, wins } from './openings';
+export { banner, flagpole, teamBanner } from './cloth';
 export const GLASS = new T3.MeshStandardMaterial({
   color: '#7ab3cf',
   roughness: 0.15,

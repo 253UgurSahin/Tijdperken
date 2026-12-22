@@ -5,16 +5,16 @@ import type * as T3 from 'three';
  * Waarom: three.js rekent normaal voor elk onderdeel in de wereld elk beeldje opnieuw uit waar het staat, ook
  * als het nooit beweegt. Een stad van een paar honderd gebouwen is duizenden onderdelen: dat rekenwerk was het
  * grootste eigen aandeel per beeldje. Een stilgezet onderdeel onthoudt zijn plek; alleen wat echt beweegt
- * (een vlam, een vlag, een wiek) rekent nog mee.
+ * (een vlam, een pomp, een wiek) rekent nog mee.
  */
 
 /**
- * Beweegt dit onderdeel uit zichzelf? Vlam, vlag, pomp, draaiend, zwevend of slingerend deel, of geschut
+ * Beweegt dit onderdeel uit zichzelf? Vlam, pomp, draaiend, zwevend of slingerend deel, of geschut
  * (zie sync.ts en turrets.ts).
  */
 function movesByItself(o: T3.Object3D): boolean {
   const u = o.userData;
-  return !!(u.fire || u.flag || u.pump || u.spin || u.float || u.swing || u.turret);
+  return !!(u.fire || u.pump || u.spin || u.float || u.swing || u.turret);
 }
 
 /** Zet alles in dit model stil, behalve de onderdelen die uit zichzelf bewegen. */

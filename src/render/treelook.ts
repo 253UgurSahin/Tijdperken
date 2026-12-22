@@ -3,9 +3,8 @@ import * as T3 from 'three';
 import { ATLAS_SIZE, CELL, CELLS_WIDE, TREE_ATLAS } from './treeatlas';
 import { REAL_TREES } from './treeshapes';
 import { WIND_GUST, addSnow } from './weather';
+import { WIND } from './wind';
 
-/** De tijd voor de wind (gezet door render.ts). */
-export const WIND = { value: 0 };
 /** Hoeveel lentebloesem er op de bomen staat, en hoeveel blad er al gevallen is (0..1); gezet door seasons.ts. */
 export const BLOSSOM = { value: 0 };
 export const BARE = { value: 0 };

@@ -5,7 +5,7 @@ import { store } from '../core/store';
 import { B } from '../data/buildings';
 import { RIVAL } from '../data/rivals';
 import { G } from '../game/state';
-import { disposeMerged, flagpole, isMesh, paint } from './kit';
+import { disposeMerged, flagpole, isMesh, mergeStatic, paint } from './kit';
 import { aimTurrets, findTurrets, type TurretState } from './turrets';
 import { holdStill, setMoving } from './still';
 import { makeBuilding } from './models';
@@ -29,7 +29,6 @@ interface RivalBuildingRec {
   key: string;
   h: number;
   s: number;
-  flags: T3.Object3D[];
   fires: T3.Object3D[];
   /** De vlammen van het fijne model met hun plek, voor vonken, rook en gloed (zie fireFx in sync.ts). */
   fireSpots: FireSpot[];
@@ -108,17 +107,17 @@ function buildModel(b: RivalBuilding, rival: Rival, key: string): RivalBuildingR
   tintTop(m, colour, h);
   tintTop(coarse, colour, h);
   // Hun eigen vlag op een hoek, zodat je van ver ziet van wie het is
-  flagpole(g, -s * 0.42, 0, -s * 0.42, Math.min(1.7, h * 0.55 + 0.5), colour);
+  const pole = new T3.Group();
+  flagpole(pole, -s * 0.42, 0, -s * 0.42, Math.min(1.7, h * 0.55 + 0.5), colour);
+  g.add(mergeStatic(pole));
   // In aanbouw: steigers, vloer en bouwmateriaal in de stijl van hun tijdperk
   if (!b.done) scaffold(g, s, Math.max(0.6, h * 0.85), rival.age, b.id);
   g.position.set(b.x + s / 2, 0, b.y + s / 2);
   g.updateMatrixWorld(true);
-  const flags: T3.Object3D[] = [],
-    fires: T3.Object3D[] = [],
+  const fires: T3.Object3D[] = [],
     spins: T3.Object3D[] = [];
   g.traverse(o => {
     o.userData.rbid = b.id;
-    if (o.userData.flag) flags.push(o);
     if (o.userData.fire) fires.push(o);
     if (o.userData.spin) spins.push(o);
   });
@@ -131,7 +130,6 @@ function buildModel(b: RivalBuilding, rival: Rival, key: string): RivalBuildingR
     key,
     h,
     s,
-    flags,
     fires,
     fireSpots: fireSpots(m),
     spins,
@@ -177,7 +175,6 @@ function animate(r: RivalBuildingRec, b: RivalBuilding) {
     setMoving(r.coarse, true);
     r.m.position.y = r.coarse.position.y = -r.h * (1 - (0.12 + 0.88 * p));
   }
-  for (const f of r.flags) f.rotation.y = Math.sin(store.TM * 2 + b.id) * 0.25;
   for (const f of r.fires) f.scale.set(1, 0.85 + Math.sin(store.TM * 13 + b.id) * 0.1, 1);
   if (b.done) for (const f of r.fireSpots) fireFx(f, b.id);
   // (userData.axis is 'x', 'y' of 'z')
