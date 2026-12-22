@@ -39,3 +39,4 @@ Deze lijst en de plaatjes worden gemaakt door `scripts/textures/maak_texturen.py
 | akker | [Poly Haven: farm_soil](https://polyhaven.com/a/farm_soil) |
 | zout | [Poly Haven: mud_cracked_dry_03](https://polyhaven.com/a/mud_cracked_dry_03) |
 | puin | [Poly Haven: rocks_ground_01](https://polyhaven.com/a/rocks_ground_01) |
+| bomen (gemaakt met `maak_bomen.py`) | [ambientCG: LeafSet002](https://ambientcg.com/view?id=LeafSet002), [ambientCG: LeafSet014](https://ambientcg.com/view?id=LeafSet014), [ambientCG: LeafSet016](https://ambientcg.com/view?id=LeafSet016), [ambientCG: LeafSet019](https://ambientcg.com/view?id=LeafSet019), [ambientCG: LeafSet024](https://ambientcg.com/view?id=LeafSet024), [ambientCG: Foliage001](https://ambientcg.com/view?id=Foliage001), [ambientCG: Foliage006](https://ambientcg.com/view?id=Foliage006), [ambientCG: Bark004](https://ambientcg.com/view?id=Bark004), [ambientCG: Bark012](https://ambientcg.com/view?id=Bark012) |

@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from materialen import materialen  # noqa: E402
+from materialen import BOOM_BRONNEN, materialen  # noqa: E402
 
 HELDER = np.array([0.2126, 0.7152, 0.0722])
 KWALITEIT_KLEUR = 80
@@ -129,6 +129,8 @@ def schrijf_bronnen(doel):
             bronnen.append(m['reliefVan'][:2])
         links = ', '.join(f'[{PAGINA[b][0]}: {i}]({PAGINA[b][1].format(i)})' for b, i in bronnen)
         regels.append(f"| {m['naam']} | {links} |")
+    links = ', '.join(f'[ambientCG: {i}]({PAGINA["acg"][1].format(i)})' for i in BOOM_BRONNEN)
+    regels.append(f'| bomen (gemaakt met `maak_bomen.py`) | {links} |')
     with open(os.path.join(doel, 'BRONNEN.md'), 'w') as f:
         f.write('\n'.join(regels) + '\n')
 
