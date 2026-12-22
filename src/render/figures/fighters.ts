@@ -3,6 +3,7 @@ import type { Foe, Target, Unit } from '../../types';
 import { store } from '../../core/store';
 import { B } from '../../data/buildings';
 import { unitRank } from '../../game/army';
+import { isCheering } from '../../game/joy';
 import { clip } from './bake';
 import { newActor, type Actor } from './draw';
 import type { Look } from './dress';
@@ -167,6 +168,7 @@ export function onFoot(uniform: Uniform): Act {
       const { angle, ready } = aimOf(r, e, reach, !!uniform.shot);
       facing(r, e, angle, 0.75);
       if (ready >= 0) play(r, moves.fight, ((r.hits % blows) + ready) / blows, 0.12);
+      else if (e.kind === 'u' && isCheering(e.owner)) play(r, 'shout', frame.time / 0.9 + pick01(e.id), 0.25);
       else play(r, moves.guard, ownTime(e), 0.3);
     },
     fall(r, age) {
