@@ -15,7 +15,6 @@ import {
   cy,
   CYANM,
   detail,
-  disposeMerged,
   door,
   flagpole,
   flame,
@@ -29,7 +28,6 @@ import {
   gTorus,
   mat,
   mergeStatic,
-  mergeWhole,
   mk,
   paint,
   PINKM,
@@ -38,12 +36,13 @@ import {
   setDetail,
   sp,
   stack,
+  VCMAT,
   VIOLETM,
   WIN,
   wins,
 } from './kit';
 import { bmap } from '../world/world';
-import { makeUnit } from './people';
+import { soldierStatue } from './figures/statue';
 import { WONDER_MODELS } from './wondermodels';
 import { LEGEND_MODELS } from './legendmodels';
 import { homeExtras, homeGradeOf } from './homes';
@@ -1309,13 +1308,14 @@ const MODELS: Record<string, ModelFn> = {
       bx(g, 0.05, 0.05, 0.71, geel, 0.9, y, 0.575);
     }
     bx(g, 0.2, 0.03, 0.65, C.dmetal, 0.32, 0.72, 0.575);
-    // De mech in de stelling is een stilstaand beeld: alle losse stukken (zo'n twintig) samen tot één vorm
-    const figure = makeUnit('mech', false),
-      m = mergeWhole(figure) || figure;
-    if (m !== figure) disposeMerged(figure); // de losse stukken zijn niet meer nodig
+    // De mech in de stelling is een stilstaand beeld van het figuur dat je straks kunt bouwen
+    const shape = soldierStatue('mech', parseInt(paint.team.slice(1), 16), detail ? 1 : 2);
+    shape.userData.merged = true; // (hoort bij dit ene gebouw, zie disposeMerged)
+    const m = new T3.Mesh(shape, VCMAT);
+    m.castShadow = m.receiveShadow = true;
     m.position.set(0.6, 0.05, 0.58);
     m.rotation.y = 0.6;
-    m.scale.setScalar(0.85);
+    m.scale.setScalar(0.9);
     g.add(m);
     for (const [x, z] of [
       [-0.8, 0.4],

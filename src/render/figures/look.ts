@@ -15,6 +15,8 @@ export const FIGURE_UNIFORMS = {
   uPoses: { value: null as T3.DataTexture | null },
   /** Fijne patronen (plooien, haren) aan of uit: uit op lage kwaliteit. */
   uFine: { value: 1 },
+  /** Hoeveel licht een figuur zelf geeft: zo blijven ze ook in de schaduw van bomen goed te volgen. */
+  uOwnLight: { value: 0.3 },
 };
 
 /*
@@ -127,6 +129,7 @@ const MAIN_VERTEX = `
 
 const FRAGMENT_PARS = `
 uniform float uFine;
+uniform float uOwnLight;
 // Zachte ruis: een vast toevalsgetal per hokje, vloeiend ertussen
 float figHash(vec3 p) {
   p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419));
@@ -310,15 +313,17 @@ const NORMALS = `
 
 const EMISSIVE = `
   #include <emissivemap_fragment>
-  // (figuren geven zelf een klein beetje licht: zo blijven ze ook in de schaduw van bomen goed te volgen)
-  totalEmissiveRadiance += diffuseColor.rgb * 0.3 + figGlow + (diffuseColor.rgb * 0.7 + vec3(0.05, 0.04, 0.02)) * vFlash;
+  totalEmissiveRadiance += diffuseColor.rgb * uOwnLight + figGlow + (diffuseColor.rgb * 0.7 + vec3(0.05, 0.04, 0.02)) * vFlash;
 `;
 
-/** Het materiaal van alle figuren (één voor allemaal: soort stof en kleur zitten in de hoekpunten). */
-export function makeFigureMaterial(): T3.MeshStandardMaterial {
+/**
+ * Het materiaal van alle figuren (één voor allemaal: soort stof en kleur zitten in de hoekpunten). Portretten
+ * hebben hun eigen `uniforms`: daar staan de fijne patronen altijd aan.
+ */
+export function makeFigureMaterial(uniforms = FIGURE_UNIFORMS): T3.MeshStandardMaterial {
   const m = reflectSky(new T3.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), 1);
   m.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, FIGURE_UNIFORMS);
+    Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>' + VERTEX_PARS + UNPACK + VARYINGS)
       .replace('#include <beginnormal_vertex>', MAIN_VERTEX)

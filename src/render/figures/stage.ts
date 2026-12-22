@@ -10,14 +10,14 @@ import { drawActor, newActor, type Actor, type Outline } from './draw';
 import type { Look } from './dress';
 import { FIGURE_UNIFORMS } from './look';
 import { MARK, mark } from './marks';
+import { METRE } from './rig';
 import type { Lod } from './shape';
 import { lerp, pick01, type V3 } from './vec';
 
 /** Een figuur uit de spelstand (alleen vijanden hebben een soort, een rivaal of een terugtocht). */
 export type Figure = Mobile & Partial<Pick<Foe, 'rival' | 'uk' | 'retreat' | 'type' | 'boss' | 'alpha'>>;
 
-/** Zo groot is één meter in de spelwereld: een mens van 1,75 m is ongeveer 0,55 tegel hoog. */
-export const METRE = 0.3125;
+export { METRE };
 
 /** Welke beweging er speelt, en de laatste houding van de vorige (voor een zachte overgang). */
 export interface Motion {
@@ -368,16 +368,12 @@ function readSeat(row: number, bone: number, at: V3): void {
   ride.z = lerp(along(rows, a + 8, at), along(rows, b + 8, at), part) - at[2];
 }
 
-/** Zet alle delen van het figuur klaar en teken ze. `depth` = afstand tot de camera (zie depthInView). */
-export function drawRole(r: Role, depth: number, outline: Outline, tall = 1.76): void {
-  if (!bakedOk()) return;
+/** Zet alle delen van een figuur op hun plek: zijn lijf, wat hij vasthoudt en wie er op of naast hem staat. */
+export function placeParts(r: Role): void {
   const m = METRE * r.look.size,
-    lod = chooseLod(r, (tall * m * pixelScale) / depth),
     blend = blendOf(r),
-    flash = Math.max(0, 1 - (frame.time - r.hitAt) / 0.12),
-    line = frame.outlines ? outline : 0;
+    flash = Math.max(0, 1 - (frame.time - r.hitAt) / 0.12);
   for (const a of r.actors) {
-    if (a.optional && !a.parts) continue; // (lege handen)
     a.x = r.x;
     a.y = r.lift * m;
     a.z = r.z;
@@ -388,7 +384,6 @@ export function drawRole(r: Role, depth: number, outline: Outline, tall = 1.76):
     a.size = m;
     a.flash = flash;
     a.shown = r.shown;
-    drawActor(a, lod, frame.shadows, line);
   }
   if (!r.mates.length) return;
   const sin = Math.sin(r.angle),
@@ -409,8 +404,18 @@ export function drawRole(r: Role, depth: number, outline: Outline, tall = 1.76):
     a.size = m;
     a.flash = flash;
     a.shown = r.shown;
-    drawActor(a, lod, frame.shadows, line);
   }
+}
+
+/** Zet het figuur klaar en teken het. `depth` = afstand tot de camera (zie depthInView). */
+export function drawRole(r: Role, depth: number, outline: Outline, tall = 1.76): void {
+  if (!bakedOk()) return;
+  const lod = chooseLod(r, (tall * METRE * r.look.size * pixelScale) / depth),
+    line = frame.outlines ? outline : 0;
+  placeParts(r);
+  // (lege handen hoeven we niet te tekenen)
+  for (const a of r.actors) if (a.parts || !a.optional) drawActor(a, lod, frame.shadows, line);
+  for (const mate of r.mates) drawActor(mate.actor, lod, frame.shadows, line);
 }
 
 /** Selectiering: verschijnt met een kort plopje en pulseert zacht. */

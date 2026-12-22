@@ -1,6 +1,9 @@
 // Het skelet van een mens: welke botten er zijn en waar de gewrichten zitten als hij stilstaat (in meters).
 import type { V3 } from './vec';
 
+/** Zo groot is één meter in de spelwereld: een mens van 1,75 m is ongeveer 0,55 tegel hoog. */
+export const METRE = 0.3125;
+
 /** Zoveel botten passen er per houding in de animatietabel (ook voor dieren en machines). */
 export const BONE_SLOTS = 24;
 

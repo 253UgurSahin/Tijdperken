@@ -260,6 +260,23 @@ function idle(r: Role, v: Villager): void {
   else play(r, 'idle', t / 11, 0.3);
 }
 
+/** Wat iemand met deze taak bij zich heeft als hij even stilstaat (null: niets). */
+export function toolOfJob(job: string): Gear | null {
+  if (job === 'auto') return null;
+  if (job === 'build') return 'hammer';
+  if (job === 'wood') return 'axe';
+  if (job === 'food') return 'basket';
+  if (job === 'oil') return 'can';
+  return job === 'sand' ? 'shovel' : 'pick';
+}
+/** Rustig staan met dat ding in de handen; `res` = de grondstof in de mand (voor de kleur). */
+export function restWith(r: Role, what: Gear | null, t: number, res: string): void {
+  const front = what === 'basket' || what === 'can';
+  play(r, !what ? 'idle' : front ? 'standFront' : what === 'hammer' ? 'standHammer' : 'standTool', t, 0.3);
+  r.actors[1].parts = what ? gearBit(what) : 0;
+  if (front) r.actors[1].clothA = loadColour(res);
+}
+
 /** Lopen met lege handen, met gereedschap, met vracht (op de schouder, voor de buik, ...) of in paniek. */
 const EMPTY: Pace = { slow: 'walk', middle: 'jog', fast: 'run' },
   TOOL: Pace = { slow: 'walkTool', middle: 'jogTool', fast: 'runTool' },

@@ -1,8 +1,8 @@
 // Controleert de figuren: gave vormen, voeten op de grond en bewegingen die netjes rondlopen.
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ROW_SIZE, clip, clipNames, poseRows } from '../src/render/figures/bake';
+import { ROW_SIZE, clip, clipNames, poseRows, rowAt } from '../src/render/figures/bake';
 import { bakeAllClips } from '../src/render/figures/clips';
-import { figureNames, figureShape } from '../src/render/figures/draw';
+import { figureNames, figureShape, newActor } from '../src/render/figures/draw';
 import { villagerLook } from '../src/render/figures/dress';
 import '../src/render/figures/gear';
 import '../src/render/figures/people';
@@ -15,6 +15,7 @@ import { riderOf } from '../src/render/figures/mounts';
 import { boneMoves } from '../src/render/figures/pose';
 import { BONE_SLOTS, HUMAN, JOINT, mirror } from '../src/render/figures/rig';
 import type { Lod } from '../src/render/figures/shape';
+import { sculpt } from '../src/render/figures/statue';
 import { fighterLook, uniformOf } from '../src/render/figures/uniforms';
 import { MACHINES } from '../src/render/figures/vehicles';
 import { BLOWS } from '../src/render/figures/fightclips';
@@ -22,6 +23,29 @@ import { UNITS } from '../src/data/units';
 
 beforeAll(() => {
   bakeAllClips();
+});
+
+describe('standbeelden', () => {
+  it('geven een figuur op ware grootte, met de voeten op de grond', () => {
+    const a = newActor(villagerLook(7, 3, 'wood').kind);
+    a.row = rowAt(clip('idle'), 0);
+    a.size = 1;
+    a.x = 2;
+    const g = sculpt(a, 1);
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox!;
+    expect(min.y).toBeGreaterThan(-0.03);
+    expect(min.y).toBeLessThan(0.03);
+    expect(max.y).toBeGreaterThan(1.65);
+    expect(max.y).toBeLessThan(2);
+    expect((min.x + max.x) / 2).toBeCloseTo(2, 0);
+  });
+  it('laten losse delen weg die het figuur niet draagt', () => {
+    const a = newActor(villagerLook(7, 3, 'wood').kind),
+      bare = sculpt(a, 2).attributes.position.count;
+    a.parts = 1;
+    expect(sculpt(a, 2).attributes.position.count).toBeGreaterThan(bare);
+  });
 });
 
 describe('vormen van figuren', () => {

@@ -130,6 +130,11 @@ function standing(): void {
   ]);
   humanClip('listen', { steps: 32, seconds: 8 }, {}, t => breathe(listen(t), t, 3));
 
+  // Stilstaan met iets in de handen
+  standWith('standTool', TOOL_ON_SHOULDER);
+  standWith('standHammer', HAMMER_IN_HAND);
+  standWith('standFront', IN_FRONT);
+
   // Juichen en feesten
   const armsUp = (h: number): Partial<Stance> => ({
     reachL: 1,
@@ -178,6 +183,17 @@ function standing(): void {
   humanClip('cower', { steps: 16, seconds: 0.9 }, {}, cower);
 }
 
+/** Rustig staan en rondkijken, met steeds hetzelfde in de handen. */
+function standWith(name: string, held: Partial<Stance>): void {
+  const look = keyed([
+    { t: 0, s: lean(1, { ...held, head: [2, 5, 0] }) },
+    { t: 0.28, s: lean(1, { ...held, head: [0, 30, 0] }) },
+    { t: 0.5, s: lean(-1, { ...held, head: [5, 4, 0] }) },
+    { t: 0.76, s: lean(-1, { ...held, head: [-1, -26, 0] }) },
+  ]);
+  humanClip(name, { steps: 30, seconds: 9 }, WITH_BODY, t => breathe(look(t), t, 3));
+}
+
 // ---- Lopen, rennen en dragen ----
 /** Beladen loop je met kortere, zwaardere passen. */
 const heavy = (g: Gait): Gait => ({
@@ -217,6 +233,15 @@ const TOOL_ON_SHOULDER: Partial<Stance> = {
   toolFace: [0, 0.55, 0.78],
   elbowR: 14,
 };
+/** Een hamer in de hand, met de kop omhoog. */
+const HAMMER_IN_HAND: Partial<Stance> = {
+  holdR: 1,
+  gripR: 0.05,
+  tool: [-0.25, 1.12, 0.27],
+  toolUp: [0.16, 0.94, 0.3],
+  toolFace: [0.45, -0.3, 0.84],
+  elbowR: 22,
+};
 /** Gereedschap schuin voor de borst, met twee handen (om mee te rennen). */
 const TOOL_ACROSS: Partial<Stance> = {
   holdR: 1,
@@ -230,19 +255,21 @@ const TOOL_ACROSS: Partial<Stance> = {
   elbowL: 34,
 };
 
+/** Handen en gereedschap bewegen mee met het bovenlijf. */
+const WITH_BODY: Holding = { toolOnChest: true, handsOnChest: true, leftOn: 'tool' };
+
 function walking(): void {
   humanClip('walk', { stride: WALK.stride, seconds: 1.1 }, {}, t => stepStance(WALK, t));
   humanClip('jog', { stride: JOG.stride, seconds: 0.7 }, {}, t => stepStance(JOG, t));
   humanClip('run', { stride: RUN.stride, seconds: 0.6 }, {}, t => stepStance(RUN, t));
-  const chest: Holding = { toolOnChest: true, handsOnChest: true, leftOn: 'tool' };
-  carrying(WALK, chest, 'walkTool', TOOL_ON_SHOULDER);
-  carrying(JOG, chest, 'jogTool', TOOL_ACROSS);
-  carrying(RUN, chest, 'runTool', TOOL_ACROSS);
-  carrying(heavy(WALK), chest, 'walkFront', IN_FRONT, -7);
-  carrying(heavy(JOG), chest, 'jogFront', IN_FRONT, -10);
-  carrying(heavy(WALK), chest, 'walkShoulder', ON_SHOULDER);
+  carrying(WALK, WITH_BODY, 'walkTool', TOOL_ON_SHOULDER);
+  carrying(JOG, WITH_BODY, 'jogTool', TOOL_ACROSS);
+  carrying(RUN, WITH_BODY, 'runTool', TOOL_ACROSS);
+  carrying(heavy(WALK), WITH_BODY, 'walkFront', IN_FRONT, -7);
+  carrying(heavy(JOG), WITH_BODY, 'jogFront', IN_FRONT, -10);
+  carrying(heavy(WALK), WITH_BODY, 'walkShoulder', ON_SHOULDER);
   // (bij het draven leunt het lijf voorover: de vracht kantelt terug, zodat hij recht blijft liggen)
-  carrying(heavy(JOG), chest, 'jogShoulder', { ...ON_SHOULDER, loadUp: [0, 0.97, -0.24] }, -3);
+  carrying(heavy(JOG), WITH_BODY, 'jogShoulder', { ...ON_SHOULDER, loadUp: [0, 0.97, -0.24] }, -3);
   // Vluchten: rennen met de armen in de lucht
   humanClip('panic', { stride: RUN.stride, seconds: 0.55 }, {}, t => ({
     ...stepStance(RUN, t),
