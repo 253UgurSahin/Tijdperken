@@ -66,9 +66,15 @@ export const gem = (k: string): string =>
 /** Een onzichtbaar 'zacht' afbreekstreepje: de browser toont het alleen als het woord echt moet breken. */
 export const SOFT_HYPHEN = '\u00ad';
 
+/** Namen die op een smalle tegel op nog een plek moeten kunnen breken. */
+const EXTRA_BREAKS: Record<string, string> = {
+  Belegeringswerf: `Belege${SOFT_HYPHEN}rings${SOFT_HYPHEN}werf`,
+  Commandocentrum: `Comman${SOFT_HYPHEN}do${SOFT_HYPHEN}centrum`,
+};
 /** Zet een zacht afbreekstreepje voor het laatste deel van een lange naam (Steen-groeve, Mijn-schacht). */
 export const hy = (s: string): string =>
+  EXTRA_BREAKS[s] ??
   String(s).replace(
-    /^(.{4,}?)(woning|menten|lantaarn|fabriek|batterij|centrum|gieterij|centrale|afweer|plaats|toren|koepel|schutter|drager|drone|hangar|punt|werker|pand|soldaat|werper|molen|poort|smidse|reactor|werf|fort|wagen|vechter|wapen|seum|station|werken|groeve|schacht|fontein|tuin|derij|kristal|boom)$/i,
+    /^(.{4,}?)(woning|menten|lantaarn|fabriek|batterij|centrum|gieterij|centrale|afweer|plaats|toren|koepel|schutter|drager|drone|hangar|punt|werker|pand|soldaat|werper|molen|poort|smidse|reactor|werf|fort|wagen|vechter|wapen|seum|station|werken|groeve|schacht|fontein|tuin|derij|kristal|boom|beeld|weg|tent|muur)$/i,
     `$1${SOFT_HYPHEN}$2`,
   );

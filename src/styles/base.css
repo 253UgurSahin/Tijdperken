@@ -70,6 +70,19 @@ body {
     'SOFT' 100,
     'WONK' 0;
 }
+/* Slepen en dubbelklikken horen bij het spel: dan mag er geen tekst blauw worden. In vensters mag je wel tekst
+   kiezen, bijvoorbeeld om je zaadcode over te nemen. */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+#modal,
+#title,
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
 * {
   box-sizing: border-box;
 }

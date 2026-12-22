@@ -479,6 +479,12 @@ kbd,
 /* Kleinere laptop: het kaartpaneel iets breder dan de 196 px van responsive.css, zodat de kaart vierkant blijft
    (geen randen boven en onder). Het selectiepaneel in het midden geeft die ruimte af. */
 @media (min-width: 901px) and (max-width: 1240px) and (min-height: 561px) {
+  /* Smallere tegels: iets kleinere letters, zodat ook "Oost-Indisch Huis" op twee regels past */
+  .gb b,
+  .cb .l {
+    font-size: 11px;
+    letter-spacing: -0.025em;
+  }
   #mapPanel {
     width: 222px;
   }

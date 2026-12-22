@@ -404,7 +404,11 @@ addEventListener('keydown', e => {
   if ((e.target as HTMLElement).closest?.('input,textarea,select,[contenteditable]')) return;
   const k = e.key.toLowerCase();
   keyByCode.set(e.code, k);
-  if ((e.metaKey || e.ctrlKey) && !/^f[1-5]$/.test(k)) return;
+  const withCtrl = e.metaKey || e.ctrlKey,
+    wantsArmy = withCtrl && k === 'a';
+  // (de browser zou bij Ctrl+A alle tekst op het scherm kiezen)
+  if (wantsArmy) e.preventDefault();
+  else if (withCtrl && !/^f[1-5]$/.test(k)) return;
   if (!$('#modal').hidden) {
     // (het eindscherm is vergrendeld; instellingen of uitleg na een verloren spel gaan gewoon dicht)
     if (k === 'escape' && !store.modalLocked) closeModal();
@@ -414,6 +418,10 @@ addEventListener('keydown', e => {
   // Esc sluit eerst de grote kaart (zie render/minimap.ts)
   if (k === 'escape' && bigMapOpen()) {
     setBigMap(false);
+    return;
+  }
+  if (wantsArmy) {
+    selectArmy();
     return;
   }
   keys.add(k);

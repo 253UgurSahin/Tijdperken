@@ -83,6 +83,12 @@
 body.nocoach #step {
   display: none;
 }
+/* Zonder tips erboven heeft de doelenkaart geen streep nodig */
+body.nocoach #mission {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
 body.nocoach .gb.hint {
   animation: none;
   border-color: var(--rule-2);

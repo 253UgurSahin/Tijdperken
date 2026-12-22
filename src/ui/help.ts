@@ -224,7 +224,7 @@ const PAGES: Record<string, { name: string; cards?: Card[]; keys?: [string, Key[
         [
           ['Slepen', 'kader om wie je wilt'],
           ['Dubbelklik', 'alles van die soort'],
-          ['Q', 'je hele leger'],
+          ['Q · Ctrl + A', 'je hele leger'],
           ['I · Shift + I', 'wie geen werk heeft · allemaal'],
           ['Tab', 'volgende soort soldaat'],
           ['F1 – F5', 'groep (Ctrl+Shift: maken)'],
