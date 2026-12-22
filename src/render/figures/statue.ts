@@ -3,6 +3,7 @@
 import * as T3 from 'three';
 import { ROW_SIZE, clip, poseRows, rowAt } from './bake';
 import { figureShape, newActor, prepareFigures, type Actor } from './draw';
+import { DRAGON_KIND } from './dragon';
 import './mech';
 import { boneMoves, boneTurns } from './pose';
 import { METRE } from './rig';
@@ -74,4 +75,22 @@ export function soldierStatue(key: string, team: number, lod: Lod): T3.BufferGeo
   a.size = METRE * look.size;
   a.row = rowAt(clip(uniform.weapon + 'Guard'), 0);
   return sculpt(a, lod);
+}
+
+/** Wezens die op een legendarisch bouwwerk leven: welke vorm, en in welke houding hij op een plaatje staat. */
+export const LEGEND_BEINGS: Record<string, { kind: string; clip: string }> = {
+  dragon: { kind: DRAGON_KIND, clip: 'dragonRest' },
+};
+
+/** Zo'n wezen als stilstaand model, voor het pictogram en het voorbeeld bij het bouwen. Hij kijkt naar de camera. */
+export function legendStatue(type: string, lod: Lod): T3.BufferGeometry {
+  prepareFigures();
+  const { kind, clip: pose } = LEGEND_BEINGS[type],
+    a = newActor(kind);
+  a.size = METRE;
+  a.angle = Math.PI / 4;
+  a.row = rowAt(clip(pose), 0);
+  const g = sculpt(a, lod);
+  g.userData.merged = true; // (hoort bij één model: weg als het model weggaat, zie disposeMerged in kit.ts)
+  return g;
 }

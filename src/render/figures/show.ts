@@ -20,6 +20,7 @@ import { fallDown, type Act, type Fighter } from './fighters';
 import './gear';
 import { forgetCarts, showCarts } from './haulage';
 import { forgetPastimes, planFreeTime } from './idling';
+import { forgetLegends, showLegends } from './legends';
 import { forgetLivestock, showLivestock } from './livestock';
 import { MARK, beginMarks, endMarks, mark, startMarks } from './marks';
 import './people';
@@ -251,6 +252,7 @@ export function showFigures(): void {
   showCarts();
   showStock();
   showLivestock();
+  showLegends();
   endFigures(0.0014 * camDist());
   endMarks(1 - 0.5 * Math.min(1, darkness() / 0.78));
 }
@@ -263,4 +265,5 @@ export function clearFigures(): void {
   forgetPastimes();
   forgetCarts();
   forgetLivestock();
+  forgetLegends();
 }

@@ -1,6 +1,7 @@
 // Alle bewegingen van mensen: staan, lopen, dragen, werken, praten, zitten en vallen.
 import { humanClip } from './bake';
 import { bakeBeastClips } from './beastrig';
+import { bakeDragonClips } from './dragonrig';
 import { bakeFightClips } from './fightclips';
 import { bakeMachineClips } from './machinerig';
 import { bakeMechClips } from './mechclips';
@@ -21,6 +22,7 @@ export function bakeAllClips(): void {
   bakeBeastClips();
   bakeMachineClips();
   bakeMechClips();
+  bakeDragonClips();
 }
 
 // ---- Staan, praten, zwaaien ----

@@ -296,8 +296,8 @@ export function shoulderCape(
   const list: [number, 0 | 1 | 2, number][] = [
     [from, 2, 0.074],
     [lerp(from, 1.43, 0.5), 0, 0.07],
-    [1.425, 1, 0.052],
-    [1.455, 0, 0.03],
+    [1.425, 1, 0.062],
+    [1.455, 0, 0.036],
     [1.5, 2, 0.012],
   ];
   const rings: Ring[] = list.map(([y, upTo, out]) => {

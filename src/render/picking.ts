@@ -37,7 +37,8 @@ export function pickGroup(X: number, Y: number, grp: T3.Object3D, key: string): 
   for (const h of hits) {
     const o = h.object;
     // (three.js kijkt bij aanwijzen niet naar `visible`: het onzichtbare grove of fijne model slaan we over)
-    if (!visibleUp(o)) continue;
+    // (een `touch`-blok is altijd onzichtbaar: dat staat op de plek van een levende draak of schip, zie legends/shared.ts)
+    if (!visibleUp(o.userData.touch ? o.parent! : o)) continue;
     if (o.userData[key] != null) return o.userData[key];
   }
   return null;

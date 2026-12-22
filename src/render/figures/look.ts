@@ -157,7 +157,8 @@ const COLOUR = `
   }
   float figKind = floor(vKind + 0.5);
   float figRough = 0.9, figMetal = 0.0, figBump = 0.0;
-  vec3 figGlow = vec3(0.0);
+  // (figLean duwt de lichtrichting opzij: zo ligt elke munt een beetje anders)
+  vec3 figGlow = vec3(0.0), figLean = vec3(0.0);
   diffuseColor.rgb *= vTone;
   // Hoe groot een pixel is op het figuur (in meters). Een patroon doet pas mee als het een paar pixels groot is,
   // anders flikkert het: figSee(maat) geeft 0 (te klein) tot 1.
@@ -291,6 +292,58 @@ const COLOUR = `
     }
     figBump = muscle * 0.02 * figSee(0.12);
     figRough = 0.6;
+  } else if (figKind == ${K.scales}.0) {
+    // Schubben: elk zijn eigen tint en een bolle bovenkant. De afstand tot de twee dichtstbijzijnde middens zegt waar
+    // de naad ertussen loopt.
+    vec3 at = vRest * 9.0, cell = floor(at);
+    float first = 9.0, second = 9.0, own = 0.0;
+    for (int i = 0; i < 27; i++) {
+      vec3 c = cell + vec3(float(i % 3), float((i / 3) % 3), float(i / 9)) - 1.0;
+      vec3 away = c + 0.5 + 0.38 * (vec3(figHash(c), figHash(c + 17.0), figHash(c + 41.0)) * 2.0 - 1.0) - at;
+      float d = dot(away, away);
+      if (d < first) {
+        second = first;
+        first = d;
+        own = figHash(c + 5.0);
+      } else if (d < second) second = d;
+    }
+    // (van verder weg wordt de naad zachter, anders gaat hij flikkeren)
+    float dome = smoothstep(0.0, 0.32 + figPixel * 14.0, sqrt(second) - sqrt(first)), see = figSee(0.09);
+    diffuseColor.rgb *= mix(1.0, (0.55 + 0.52 * dome) * (0.82 + 0.36 * own), see);
+    figBump = dome * 0.02 * figSee(0.2);
+    figRough = 0.5;
+  } else if (figKind == ${K.wing}.0) {
+    // Een dun vlies: adertjes en plooien, en het licht schijnt er een beetje doorheen
+    float crease = figNoise(vRest * vec3(4.0, 1.4, 4.0)), veins = abs(figNoise(vRest * 6.0 + crease * 2.0) - 0.5) * 2.0;
+    diffuseColor.rgb *= mix(1.0, 0.74 + 0.52 * crease, figSee(0.2)) * mix(1.0, 0.86 + 0.16 * smoothstep(0.0, 0.2, veins), figSee(0.06));
+    figBump = crease * 0.06 * figSee(0.25);
+    figGlow = diffuseColor.rgb * uOwnLight * 0.7;
+    figRough = 0.6;
+  } else if (figKind == ${K.coins}.0) {
+    // Een hoop munten: elk een schijfje dat zijn eigen kant op ligt. De bovenste (het hoogste lot) bepaalt wat je ziet
+    vec3 at = vRest * 7.5, cell = floor(at), up = normalize(cross(dFdx(vRest), dFdy(vRest)) + 1e-9), toss = vec3(0.5);
+    float best = -1.0, rim = 0.0;
+    for (int i = 0; i < 27; i++) {
+      vec3 c = cell + vec3(float(i % 3), float((i / 3) % 3), float(i / 9)) - 1.0;
+      vec3 r = vec3(figHash(c), figHash(c + 17.0), figHash(c + 41.0));
+      if (r.x < best) continue;
+      vec3 away = at - (c + 0.5 + 0.8 * (r - 0.5)), axis = normalize(up + 0.8 * (r - 0.5));
+      float over = dot(away, axis), far = length(away - axis * over);
+      if (far > 0.72 || abs(over) > 0.75) continue;
+      best = r.x;
+      rim = far / 0.72;
+      toss = r;
+    }
+    float see = figSee(0.15), own = fract(toss.y * 7.31);
+    vec3 metal = mix(diffuseColor.rgb, vec3(0.62, 0.62, 0.6), step(0.94, own));
+    float shade = best < 0.0 ? 0.22 : (0.72 + 0.55 * own) * (1.0 - 0.45 * smoothstep(0.78, 0.98, rim));
+    diffuseColor.rgb = mix(diffuseColor.rgb * 0.8, metal * shade, see);
+    figLean = (toss - 0.5) * 1.1 * see;
+    figRough = mix(0.5, 0.3, see);
+    figMetal = 0.72;
+  } else if (figKind == ${K.gem}.0) {
+    figRough = 0.12;
+    figGlow = diffuseColor.rgb * 0.35;
   } else if (figKind == ${K.straw}.0) {
     float straw = figNoise(vec3(vRest.x * 40.0, vRest.y * 120.0, vRest.z * 40.0)), see = figSee(0.016);
     diffuseColor.rgb *= mix(1.0, 0.78 + 0.4 * straw, see);
@@ -309,7 +362,7 @@ const NORMALS = `
     float det = dot(px, r1);
     // (figBump is in meters, de wereld in tegels van 3,2 meter)
     vec3 slope = sign(det) * (bx * r1 + by * r2) * 0.3125 * uFine;
-    normal = normalize(abs(det) * normal - slope);
+    normal = normalize(normalize(abs(det) * normal - slope) + figLean);
   }
 `;
 

@@ -1,24 +1,22 @@
 // De 3D-modellen van de legendarische monumenten: zes bijzondere bouwwerken met bewegende en gloeiende delen.
 import * as T3 from 'three';
 import { TAU } from '../config';
+import { C, CYANM, GB, M_, bx, cn, cy, gCyl, gDod, gOct, gTorus, mat, mergeStatic, mk, sp } from './kit';
+import { dragonRock } from './legends/dragonrock';
 import {
-  C,
-  CYANM,
-  GB,
-  M_,
-  bx,
-  cn,
-  cy,
-  flame,
-  gCyl,
-  gDod,
-  gOct,
-  gTorus,
-  mat,
-  mergeStatic,
-  mk,
-  sp,
-} from './kit';
+  GHOST,
+  GOLD,
+  RUBY,
+  SPIRIT,
+  STAR,
+  STARCORE,
+  STEEL,
+  SUNGLOW,
+  dissolve,
+  lightMaterial,
+  lightShaft,
+} from './legends/shared';
+import type { ModelFn } from './modeltypes';
 import { beam, wobble } from './wondermodels';
 
 /*
@@ -32,48 +30,12 @@ import { beam, wobble } from './wondermodels';
  * Alles wat niet beweegt wordt samengevoegd tot één vorm (zie mergeStatic in kit.ts).
  */
 
-// ---- Materialen ----
+// ---- Hulpjes ----
 
-// Goud en staal die glimmen
-const GOLD = mat('#e2b13c', { m: 0.6, r: 0.35 }),
-  STEEL = mat('#e3e9f0', { m: 0.8, r: 0.22 });
-// Licht dat zelf gloeit (ook 's nachts): warm goud, groen geestenlicht, spookachtig zeegroen en sterrenpaars
-const SUNGLOW = mat('#fff0b8', { e: '#ffc94d', ei: 1.5 }),
-  SPIRIT = mat('#d9ffe0', { e: '#6dffa6', ei: 1.5 }),
-  GHOST = mat('#c9fff5', { e: '#3fe0c8', ei: 1.4 }),
-  STAR = mat('#e6dcff', { e: '#8a6bff', ei: 1.7 }),
-  STARCORE = mat('#ffffff', { e: '#d7ccff', ei: 2.2 }),
-  EMBER = mat('#ffd76a', { e: '#ff7a1a', ei: 1.8 }),
-  RUBY = mat('#ff5a4a', { e: '#ff2a1a', ei: 1.2 }),
-  EMERALD = mat('#5aff8a', { e: '#1ad05a', ei: 1.1 });
-/** Een doorschijnende lichtbundel: je kijkt erdoorheen, en hij verbergt niets wat erachter staat. */
-function lightMaterial(colour: string, glow: string, opacity: number): T3.Material {
-  const m = mat(colour, { e: glow, ei: 1.1, t: 1, o: opacity });
-  m.depthWrite = false;
-  return m;
-}
 const SUNBEAM = lightMaterial('#fff0b8', '#ffc94d', 0.2),
   GHOSTBEAM = lightMaterial('#c9fff5', '#3fe0c8', 0.16),
   STARBEAM = lightMaterial('#e6dcff', '#8a6bff', 0.22),
   MIST = lightMaterial('#e6fbf6', '#3fe0c8', 0.22);
-
-// ---- Hulpjes ----
-
-/** Een lichtbundel die recht omhoog staat: onderaan r0 breed, bovenaan r1, en h hoog. Geeft geen schaduw. */
-function lightShaft(
-  g: T3.Object3D,
-  x: number,
-  y: number,
-  z: number,
-  r0: number,
-  r1: number,
-  h: number,
-  material: T3.Material,
-) {
-  const o = mk(gCyl(r1, r0, 10), material, g, x, y, z, 1, h, 1);
-  o.castShadow = o.receiveShadow = false;
-  return o;
-}
 
 /** Een kei: een hoekige steen op (x, y, z), met zijn eigen maat en draaiing. */
 function boulder(
@@ -90,20 +52,6 @@ function boulder(
   const o = mk(gDod(), M_(c), g, x, y, z, sx, sy, sz);
   o.rotation.y = turn;
   return o;
-}
-
-/**
- * Los een hulpgroepje op in zijn ouder. Zo kun je een onderdeel (een zwaard, een kop) eerst recht bouwen en
- * dan als geheel schuin zetten: de stukken houden hun plek, maar tellen daarna gewoon mee bij het samenvoegen.
- */
-function dissolve(parent: T3.Object3D, group: T3.Group): void {
-  group.updateMatrix();
-  for (const part of [...group.children]) {
-    part.updateMatrix();
-    part.matrix.premultiply(group.matrix);
-    part.matrix.decompose(part.position, part.quaternion, part.scale);
-    parent.add(part);
-  }
 }
 
 /**
@@ -164,32 +112,10 @@ function gear(
   return wheel;
 }
 
-/** De vleugel van de draak: een vel tussen de vingers, als één platte vorm (één keer gemaakt, voor beide vleugels). */
-const WING = (() => {
-  // De omtrek van het vel: van de schouder langs de arm naar drie vingertoppen, met bochten ertussen
-  const outline: [number, number][] = [
-    [0, 0.06],
-    [0.42, 0.52],
-    [1.08, 0.84],
-    [0.84, 0.42],
-    [1.02, 0.2],
-    [0.68, 0.12],
-    [0.72, -0.14],
-    [0.4, -0.02],
-    [0.06, -0.16],
-  ];
-  const shape = new T3.Shape();
-  outline.forEach(([x, y], i) => (i ? shape.lineTo(x, y) : shape.moveTo(x, y)));
-  shape.closePath();
-  const geo = new T3.ExtrudeGeometry(shape, { depth: 0.02, bevelEnabled: false });
-  geo.translate(0, 0, -0.01);
-  return geo;
-})();
-
 // ---- De monumenten ----
 
 /** Per legendarisch monument een functie die zijn model bouwt in groep g. */
-export const LEGEND_MODELS: Record<string, (g: T3.Group) => void> = {
+export const LEGEND_MODELS: Record<string, ModelFn> = {
   worldtree(g) {
     // Wereldboom: een oeroude reuzenboom op een bemoste heuvel, met lantaarns, runenstenen en dwaallichtjes
     const BARK = '#6b4a2e',
@@ -316,106 +242,8 @@ export const LEGEND_MODELS: Record<string, (g: T3.Group) => void> = {
     g.add(mergeStatic(halo));
   },
 
-  dragon(g) {
-    // Drakenrots: een rode draak die om een rots gekruld ligt en zijn schat bewaakt; uit zijn bek komt vuur
-    const ROCK = ['#77736d', '#8a857c', '#696660'],
-      RED = '#a8322a',
-      REDD = '#7e2420',
-      BELLY = '#d9a441',
-      SPIKE = '#2e2224';
-    boulder(g, 0, 0.28, 0, 0.82, 0.42, 0.78, 0.3, ROCK[0]);
-    boulder(g, -0.12, 0.72, -0.1, 0.52, 0.4, 0.5, 1.2, ROCK[1]);
-    boulder(g, -0.15, 1.1, -0.15, 0.3, 0.3, 0.3, 2.2, ROCK[2]);
-    boulder(g, 0.62, 0.14, -0.6, 0.22, 0.2, 0.2, 0.8, ROCK[1]);
-    boulder(g, -0.72, 0.12, 0.5, 0.2, 0.16, 0.22, 1.9, ROCK[2]);
-    // De schat: bergjes goud met edelstenen en een kist
-    sp(g, 0.34, GOLD, 0.55, 0.02, 0.6, 1, 0.42);
-    sp(g, 0.2, GOLD, 0.18, 0.02, 0.84, 1, 0.4);
-    bx(g, 0.18, 0.11, 0.13, '#6b4a2e', 0.82, 0.02, 0.28, 0.5);
-    bx(g, 0.19, 0.03, 0.14, GOLD, 0.82, 0.13, 0.28, 0.5);
-    const GEMS = [RUBY, EMERALD, CYANM];
-    for (let k = 0; k < 6; k++)
-      mk(
-        gOct(),
-        GEMS[k % 3],
-        g,
-        0.38 + wobble(k) * 0.36,
-        0.13 + wobble(k + 5) * 0.04,
-        0.46 + wobble(k + 9) * 0.3,
-        0.035,
-        0.045,
-        0.035,
-      );
-    // Het lijf: een rij bollen die in een spiraal om de rots omhoog loopt, dun bij de staart en dik in het midden
-    const N = 26,
-      towardCamera = Math.PI / 4;
-    let nx = 0,
-      ny = 0,
-      nz = 0;
-    for (let i = 0; i < N; i++) {
-      const t = i / (N - 1),
-        a = towardCamera - (1 - t) * 5.3,
-        ring = 0.86 - t * 0.5,
-        r = 0.04 + 0.17 * Math.sin(Math.PI * (0.05 + 0.8 * t));
-      nx = Math.cos(a) * ring;
-      ny = 0.16 + t * 1.2;
-      nz = Math.sin(a) * ring;
-      // (de bollen overlappen elkaar ruim: zo lijkt het één lang lijf en geen kralensnoer)
-      sp(g, r, i % 4 < 2 ? RED : REDD, nx, ny, nz, 1);
-      // Een gele buik aan de buitenkant en om de andere bol een stekel op de rug
-      if (i > 4 && i % 2 === 0) sp(g, r * 0.72, BELLY, nx * 1.05, ny - r * 0.4, nz * 1.05, 0);
-      if (i > 1 && i % 2 === 1) cn(g, r * 0.36, r * 1.1, SPIKE, nx, ny + r * 0.8, nz, 4);
-    }
-    // De nek buigt omhoog naar de kop
-    const hx = 0.54,
-      hy = 1.84,
-      hz = 0.54;
-    for (let k = 1; k <= 3; k++) {
-      const u = k / 4;
-      sp(
-        g,
-        0.12 - u * 0.03,
-        k % 2 ? RED : REDD,
-        nx + (hx - nx) * u,
-        ny + (hy - ny) * u + 0.06 * Math.sin(u * Math.PI),
-        nz + (hz - nz) * u,
-        1,
-      );
-    }
-    // De kop kijkt naar de camera, een beetje omlaag
-    const head = new T3.Group();
-    head.position.set(hx, hy, hz);
-    head.rotation.set(0.28, Math.PI / 4, 0, 'YXZ');
-    bx(head, 0.21, 0.16, 0.24, RED, 0, -0.08, -0.02);
-    bx(head, 0.15, 0.09, 0.2, REDD, 0, -0.06, 0.2);
-    bx(head, 0.13, 0.035, 0.18, BELLY, 0, -0.1, 0.19);
-    for (const side of [-1, 1]) {
-      mk(GB, EMBER, head, side * 0.09, 0.015, 0.06, 0.03, 0.04, 0.055);
-      cn(head, 0.036, 0.24, '#e8dcc0', side * 0.07, 0.06, -0.1, 5).rotation.x = -0.9;
-      cn(head, 0.02, 0.08, SPIKE, side * 0.105, 0.0, -0.12, 4).rotation.z = -side * 1.2;
-      cn(head, 0.013, 0.05, '#f2ead6', side * 0.05, -0.062, 0.27, 4).rotation.x = Math.PI;
-    }
-    dissolve(g, head);
-    // Vuur uit de bek (de vlam geeft zelf vonken, rook en 's nachts een gloed, zie sync.ts)
-    flame(g, hx + 0.27, hy - 0.24, hz + 0.27, 0.8);
-    // Twee vleugels, schuin omhoog naar links en rechts
-    for (const side of [-1, 1]) {
-      const wing = new T3.Group();
-      wing.position.set(0.16 + side * 0.1, 1.42, 0.16 - side * 0.1);
-      // (rechts wijst de vleugel naar +x en -z, links gespiegeld; hij helt een beetje naar achteren)
-      wing.rotation.set(-0.25, side > 0 ? Math.PI / 4 : (Math.PI * 5) / 4, 0.15, 'YXZ');
-      wing.scale.setScalar(1.05);
-      mk(WING, M_('#8a2622'), wing, 0, 0, 0, 1, 1, 1);
-      beam(wing, 0, 0.04, 0, 0.42, 0.52, 0, 0.05, SPIKE);
-      beam(wing, 0.42, 0.52, 0, 1.08, 0.84, 0, 0.035, SPIKE);
-      beam(wing, 0.42, 0.52, 0, 1.02, 0.2, 0, 0.03, SPIKE);
-      beam(wing, 0.42, 0.52, 0, 0.72, -0.14, 0, 0.03, SPIKE);
-      dissolve(g, wing);
-    }
-    // De punt van de staart
-    const tip = towardCamera - 5.3;
-    cn(g, 0.05, 0.16, SPIKE, Math.cos(tip - 0.2) * 0.9, 0.12, Math.sin(tip - 0.2) * 0.9, 4);
-  },
+  // Drakenrots: een levende draak op een rots vol goud
+  dragon: dragonRock,
 
   dutchman(g) {
     // Vliegende Hollander: een spookschip dat boven een mistige poel zweeft, met zeegroene lichten

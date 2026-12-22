@@ -11,6 +11,7 @@ import '../src/render/figures/riders';
 import '../src/render/figures/beasts';
 import '../src/render/figures/mech';
 import '../src/render/figures/cartshapes';
+import '../src/render/figures/dragon';
 import { BEAST, HORSE, OX, WOLF } from '../src/render/figures/beastrig';
 import { riderOf } from '../src/render/figures/mounts';
 import { boneMoves } from '../src/render/figures/pose';
@@ -82,11 +83,13 @@ describe('vormen van figuren', () => {
     for (const name of figureNames()) {
       const [near, mid, far] = ([0, 1, 2] as Lod[]).map(l => figureShape(name, l).index.length / 3),
         // (een tank is veel groter dan een mens, en er zijn er minder)
-        machine = name.startsWith('machine-') || name.startsWith('kar-');
-      expect(near, name).toBeLessThan(machine ? 8000 : 6500);
+        machine = name.startsWith('machine-') || name.startsWith('kar-'),
+        // (een legende is zo groot als een gebouw, en er is er maar één van)
+        legend = name.startsWith('legende-');
+      expect(near, name).toBeLessThan(legend ? 15000 : machine ? 8000 : 6500);
       expect(mid, name).toBeLessThan(near * (machine ? 0.7 : 0.62));
       expect(far, name).toBeLessThan(mid);
-      expect(far, name).toBeLessThan(machine ? 1150 : 700);
+      expect(far, name).toBeLessThan(legend ? 1800 : machine ? 1150 : 700);
     }
   });
 });
