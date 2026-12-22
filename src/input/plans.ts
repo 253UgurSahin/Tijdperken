@@ -3,7 +3,7 @@
 import type { Order, Tile, Unit } from '../types';
 import { store } from '../core/store';
 import { TAU } from '../config';
-import { rowGoals, unitRole } from '../data/army';
+import { roomFor, rowGoals, unitRole } from '../data/army';
 import { UNITS } from '../data/units';
 import { pxu, t2s } from '../render/camera';
 import { clamp } from '../util/math';
@@ -16,6 +16,7 @@ const COLOUR: Record<Order, string> = {
   amove: '#e3584a',
   attack: '#e3584a',
   patrol: '#e2b92c',
+  enter: '#7fd36a',
 };
 
 export function drawPlans(c: CanvasRenderingContext2D): void {
@@ -28,7 +29,7 @@ export function drawPlans(c: CanvasRenderingContext2D): void {
 /** De plek van elke soldaat in de rij die je nu trekt, en een pijl naar de kant die ze op kijken. */
 function drawRow(c: CanvasRenderingContext2D, us: Unit[], [x, y]: Tile, [x2, y2]: Tile): void {
   const { goals, facing } = rowGoals(
-      us.map(u => ({ x: u.x, y: u.y, role: unitRole(UNITS[u.k]) })),
+      us.map(u => ({ x: u.x, y: u.y, role: unitRole(UNITS[u.k]), room: roomFor(UNITS[u.k]) })),
       { x, y },
       { x: x2, y: y2 },
     ),

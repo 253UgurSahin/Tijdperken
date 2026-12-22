@@ -1,6 +1,8 @@
 // Een spel omzetten naar tekst en terug. Waar die tekst bewaard wordt, staat in ui/storage.ts (browser).
 import type {
   Building,
+  Camp,
+  Foe,
   Formation,
   GameOpts,
   GameState,
@@ -9,6 +11,7 @@ import type {
   PlayerSetup,
   RivalOffer,
   Stance,
+  Tile,
 } from '../types';
 import { H, TH, TW, W, setMapSize } from '../config';
 import { ACHIEVEMENT } from '../data/achievements';
@@ -21,6 +24,7 @@ import { cleanMapSize } from '../data/maps';
 import { cleanPendingBoss } from '../data/bosses';
 import { cleanActiveEvent, cleanBuffs, cleanEventsSeen, cleanFollowups } from '../data/events';
 import { cleanFinale, resetCharge } from '../data/finale';
+import { ROLES } from '../data/foes';
 import { cleanMods } from '../data/modifiers';
 import { DEFAULT_PEOPLE, PEOPLE } from '../data/peoples';
 import { RKEYS } from '../data/resources';
@@ -30,11 +34,13 @@ import { VICTORY } from '../data/victories';
 import { cleanWonders } from '../data/wonders';
 import { FORMATIONS, cleanGroups } from '../data/army';
 import { restoreKills } from './army';
+import { runAway } from './bands';
 import { computeAvail, computeCaches } from './caches';
 import { settleLoadedGrades } from './houses';
 import { spawnFoe, spawnUnit, spawnVillager } from './entities';
 import { loadRivals, saveRivals } from './rivals';
 import type { SavedRival } from './rivals';
+import { giveRole } from './roles';
 import { note, out } from './signals';
 import { asEach, asPlayer, manyPlayers, startWith } from './players';
 import { G, bById, baseGame, baseState, gameOpts, placeHomes } from './state';
@@ -112,6 +118,8 @@ const PLAYER_KEYS = [
   'boss',
   'training',
   'trainT',
+  'bell',
+  'raidFrom',
 ] as const;
 
 function pick(keys: readonly (keyof GameState)[]): Record<string, unknown> {
@@ -138,9 +146,18 @@ const savedTown = () => ({
     // Welvaart van een huis en zijn klokje (niet 'gt': dat is het klokje van een centrale)
     gr: b.grade,
     grt: b.gradeT ? Math.round(b.gradeT) : undefined,
+    pick: b.pick, // waar een toren op mikt
   })),
   // Het nummer (id) bewaren we, zodat groepen na het laden nog kloppen; kills = overwinningen (veteranen)
-  vs: G.vs.map(v => ({ x: v.x, y: v.y, name: v.name, job: v.job, hp: v.hp, id: v.id })),
+  vs: G.vs.map(v => ({
+    x: v.x,
+    y: v.y,
+    name: v.name,
+    job: v.job,
+    hp: v.hp,
+    id: v.id,
+    in: v.hidden && v.post ? v.shelter : undefined, // de toren waar jij hem in zette
+  })),
   us: G.us.map(u => ({
     k: u.k,
     x: u.x,
@@ -150,6 +167,7 @@ const savedTown = () => ({
     id: u.id,
     kills: u.kills || 0,
     form: u.form, // de gekozen opstelling (leeg = gewoon in een blok)
+    in: u.hidden ? u.tower : undefined, // de toren waar hij in zit
   })),
 });
 /**
@@ -192,6 +210,8 @@ export function serialize(view: SavedView | null = null): string {
       hp: c.hp,
       mhp: c.mhp,
       alive: c.alive,
+      grown: c.grown,
+      day: c.day,
     })),
     // Een bewaker die net gesneuveld is maar nog in de lijst staat, niet bewaren (anders sterft hij twee keer)
     guards: G.foes
@@ -209,6 +229,11 @@ export function serialize(view: SavedView | null = null): string {
         dmg: f.dmg,
         boss: f.boss,
         pl: f.pl,
+        role: f.role,
+        band: f.band,
+        loot: f.loot || undefined,
+        plan: f.plan,
+        home: [f.hx, f.hy], // waar hij vandaan kwam
       })),
     rivals: saveRivals(), // rivalen met hun gebouwen en soldaten (zie game/rivals.ts)
     cam: view ?? undefined,
@@ -218,7 +243,10 @@ export function serialize(view: SavedView | null = null): string {
 /** Een dorp in de opslag. */
 interface SavedTown {
   g: Partial<GameState>;
-  bs: (Pick<Building, 'id' | 'type' | 'x' | 'y' | 'hp' | 'done' | 'prog' | 'bt' | 'on' | 'q' | 'rally'> & {
+  bs: (Pick<
+    Building,
+    'id' | 'type' | 'x' | 'y' | 'hp' | 'done' | 'prog' | 'bt' | 'on' | 'q' | 'rally' | 'pick'
+  > & {
     lvl: number;
     /** 1: dit gebouw hoeft geen weg (zie Building.roadFree). */
     rf?: number;
@@ -228,7 +256,7 @@ interface SavedTown {
     grt?: number;
   })[];
   /** Opslag van vóór de groepen heeft geen id bij dorpelingen, en van vóór de veteranen geen kills. */
-  vs: { x: number; y: number; name: string; job: string; hp: number; id?: number }[];
+  vs: { x: number; y: number; name: string; job: string; hp: number; id?: number; in?: number }[];
   us: {
     k: string;
     x: number;
@@ -238,6 +266,7 @@ interface SavedTown {
     id?: number;
     kills?: number;
     form?: Formation;
+    in?: number;
   }[];
 }
 /** Een speler in de opslag: wie het is, en (behalve bij de eerste) zijn dorp. */
@@ -264,20 +293,12 @@ interface SaveData extends SavedTown {
   rn?: number;
   /** Alleen als er meer mensen meedoen. */
   players?: SavedPlayer[];
-  camps: { id: number; x: number; y: number; tier: number; hp: number; mhp: number; alive: boolean }[];
+  camps: Pick<Camp, 'id' | 'x' | 'y' | 'tier' | 'hp' | 'mhp' | 'alive' | 'grown' | 'day'>[];
   /** dmg ontbreekt in opslagen van vóór november 2026: dan rekenen we hem uit het kampniveau. */
   guards: { type: number; x: number; y: number; hp: number; mhp: number; dmg?: number; camp: number }[];
   /** Aanvallers die onderweg waren (ontbreekt in oudere opslag). */
-  raiders?: {
-    type: number;
-    x: number;
-    y: number;
-    hp: number;
-    mhp: number;
-    dmg: number;
-    boss?: number;
-    pl?: number;
-  }[];
+  raiders?: (Pick<Foe, 'type' | 'x' | 'y' | 'hp' | 'mhp' | 'dmg'> &
+    Partial<Pick<Foe, 'boss' | 'pl' | 'role' | 'band' | 'loot' | 'plan'>> & { home?: Tile })[];
   /** Rivalen met hun gebouwen en soldaten (ontbreekt in opslag van vóór de rivalen). */
   rivals?: SavedRival[];
   cam?: SavedView;
@@ -484,6 +505,8 @@ function loadPlayer(g: Partial<GameState>, s: SaveData): void {
   if (G.research && !TK[G.research.k]) G.research = null; // onderzoek dat niet meer bestaat
   G.training = !!g.training;
   G.trainT = num(g.trainT, 0);
+  G.bell = !!g.bell;
+  G.raidFrom = Array.isArray(g.raidFrom) ? g.raidFrom : [];
   // Opslag van vóór deze teller: stond de vredige modus aan (of speel je Vredig), dan telt dat als gebruikt
   if (G.peaceful || G.diff === 0) G.stats.peaceUsed = true;
 }
@@ -533,6 +556,11 @@ function loadTown(town: SavedTown): void {
     v.job = o.job;
     v.hp = o.hp;
     if (o.id) v.id = o.id; // opslag van daarvóór: een nieuw nummer (de groep raakt die dorpeling dan kwijt)
+    if (o.in && bById.has(o.in)) {
+      v.shelter = o.in;
+      v.post = v.hidden = true;
+      v.state = 'shelter';
+    }
   }
   for (const o of town.us) {
     if (!UNITS[o.k]) continue;
@@ -542,6 +570,10 @@ function loadTown(town: SavedTown): void {
     u.stance = o.st || 'guard';
     if (o.form && o.form in FORMATIONS) u.form = o.form;
     if (o.id) u.id = o.id;
+    if (o.in && bById.has(o.in)) {
+      u.tower = o.in;
+      u.hidden = true;
+    }
   }
 }
 
@@ -564,11 +596,18 @@ function loadFoes(s: SaveData): void {
   for (const o of s.raiders || []) {
     if (!FOES[o.type]) continue;
     const f = spawnFoe(o.type, o.x, o.y, 1);
+    if (o.role && o.role in ROLES) f.role = o.role;
+    giveRole(f); // (eerst zijn rol: zijn levens en kracht hieronder staan al in de opslag)
     f.hp = num(o.hp, f.hp);
     f.mhp = num(o.mhp, f.mhp);
     f.dmg = num(o.dmg, f.dmg);
     f.pl = G.players[o.pl ?? 0] ? (o.pl ?? 0) : 0;
     if (o.boss) f.boss = o.boss;
+    f.band = o.band;
+    f.loot = o.loot ?? null;
+    if (o.home) [f.hx, f.hy] = o.home;
+    if (o.plan === 'gather') f.plan = 'gather';
+    if (o.plan === 'flee') runAway(f);
     f.aggro = true;
   }
 }

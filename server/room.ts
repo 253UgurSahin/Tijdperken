@@ -108,7 +108,7 @@ export class Room {
       this.sitDown(known, socket);
       return '';
     }
-    if (this.started) return this.takeOver(socket, hello.seat);
+    if (this.started) return this.takeOver(socket, hello);
     if (this.seats.length >= MAX_PLAYERS) return `Dit spel zit vol (${MAX_PLAYERS} spelers).`;
     const taken = this.seats.map(seat => seat.colour);
     this.seats.push({
@@ -127,7 +127,7 @@ export class Room {
     return '';
   }
   /** Het spel is al bezig: je kunt alleen de plek nemen van iemand die er nu niet is. */
-  private takeOver(socket: WebSocket, wanted?: number): string {
+  private takeOver(socket: WebSocket, { name, seat: wanted }: { name: string; seat?: number }): string {
     const free = this.seats.map((seat, nr) => ({ seat: nr, name: seat.name, online: seat.online }));
     const open = free.filter(seat => !seat.online).map(({ seat, name }) => ({ seat, name }));
     if (!open.length) return 'Dit spel is al begonnen, en iedereen is er.';
@@ -135,7 +135,10 @@ export class Room {
       send(socket, { m: 'choose', code: this.code, seats: open });
       return '';
     }
-    this.seats[wanted].token = newToken();
+    const seat = this.seats[wanted],
+      newName = cleanName(name);
+    if (seat.name !== newName) seat.name = this.freeName(newName);
+    seat.token = newToken();
     this.sitDown(wanted, socket);
     return '';
   }
@@ -155,9 +158,13 @@ export class Room {
     this.tellRoom();
     if (!this.started) return;
     this.startWorld();
-    this.say({ do: 'come', nr });
+    this.come(nr);
   }
 
+  /** Vertel de wereld dat deze speler er is: hij krijgt dan alles vanaf het begin. */
+  private come(nr: number): void {
+    this.say({ do: 'come', nr, name: this.seats[nr].name });
+  }
   /** Van wie is deze verbinding? */
   private seatOf = (socket: WebSocket): number => this.seats.findIndex(seat => seat.socket === socket);
 
@@ -247,7 +254,7 @@ export class Room {
         return;
       }
       case 'again':
-        this.say({ do: 'come', nr });
+        this.come(nr);
         return;
       case 'kick':
         if (isHost && message.seat !== nr) this.kick(message.seat);
@@ -298,7 +305,7 @@ export class Room {
     this.startWorld();
     this.tellRoom();
     this.seats.forEach((seat, nr) => {
-      if (seat.online) this.say({ do: 'come', nr });
+      if (seat.online) this.come(nr);
     });
   }
 
@@ -357,7 +364,7 @@ export class Room {
     }
     this.startWorld();
     this.seats.forEach((seat, nr) => {
-      if (seat.online) this.say({ do: 'come', nr });
+      if (seat.online) this.come(nr);
     });
   }
 
@@ -378,7 +385,7 @@ export class Room {
     if (seat.behind) {
       if (socket.bufferedAmount > 0) return;
       seat.behind = false;
-      this.say({ do: 'come', nr });
+      this.come(nr);
       return;
     }
     if (socket.readyState !== socket.OPEN) return;

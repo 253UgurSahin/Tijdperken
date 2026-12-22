@@ -4,6 +4,7 @@
 
 import type { Formation, Stance, TargetKind } from '../../types';
 import { GROUP_KEYS } from '../../data/army';
+import { TOWER_AIM_KEYS } from '../../data/towers';
 
 /** Kijkt of een waarde klopt. Zo weten ook de types wat er in een bevel zit. */
 type Check<T> = (value: unknown) => value is T;
@@ -66,6 +67,19 @@ export const COMMANDS = {
   helpBuild: { b: id },
   trainVillager: {},
   autoTrain: { on: yesNo },
+
+  // ---- verdedigen ----
+  /** De alarmbel: iedereen naar binnen, of weer aan het werk. */
+  bell: { on: yesNo },
+  /** Ga toren b in om mee te schieten. */
+  enter: { b: id, us: ids, vs: ids, later: maybe(yesNo) },
+  /** Stuur wie er het dichtst bij is toren b in, of laat iedereen eruit. */
+  man: { b: id },
+  leave: { b: id },
+  /** Waar toren b op mikt (all: al je torens). */
+  aim: { b: id, pick: oneOf(...TOWER_AIM_KEYS), all: maybe(yesNo) },
+  /** Deze dorpelingen repareren (of blussen) gebouw b. */
+  fixAt: { vs: ids, b: id },
 
   // ---- bouwen en slopen ----
   /** Zet een gebouw neer. vs: dorpelingen die het meteen gaan bouwen. */

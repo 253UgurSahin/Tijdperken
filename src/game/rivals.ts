@@ -13,6 +13,7 @@ import type {
 } from '../types';
 import { store } from '../core/store';
 import { CN, CS, DAYLEN, H, W, onMapSize } from '../config';
+import { newBand } from './bands';
 import { dayLength } from './events';
 import { AGES } from '../data/ages';
 import { B } from '../data/buildings';
@@ -928,7 +929,9 @@ export function launchAttack(r: Rival, group: Foe[]): void {
   // De groep loopt samen op, in het tempo van de traagste (zoals geschut): zo komen ze tegelijk aan
   const pace = Math.min(...group.map(f => f.spd));
   const walk = route ? pathLength(lead, route) / pace : 0;
+  const band = newBand(); // één groep: verliezen ze zwaar, dan keren ze samen om (zie game/bands.ts)
   for (const f of group) {
+    f.band = band;
     f.mode = route ? 'march' : 'raid';
     f.pl = G.nr;
     f.path = route ? route.slice() : null;

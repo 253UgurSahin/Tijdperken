@@ -5,12 +5,12 @@ import { W } from '../config';
 import { B } from '../data/buildings';
 import { UNITS } from '../data/units';
 import { bmap, setBlk } from '../world/world';
+import { everyoneOut } from './crew';
 import { gain } from './economy';
 import { burst } from './fx';
 import { buildCost } from './placement';
 import { toast } from './signals';
 import { G, bById } from './state';
-import { unhide } from './villagers';
 import { canDemolish, noDemolishText, refreshWonders } from './wonders';
 
 /** Breek gebouw b af. Van een bouwplaats krijg je driekwart van de kosten terug, van een af gebouw de helft. */
@@ -29,8 +29,8 @@ export function demolish(b: Building): boolean {
   b.dead = true;
   for (let dy = 0; dy < d.size; dy++) for (let dx = 0; dx < d.size; dx++) bmap[(b.y + dy) * W + b.x + dx] = 0;
   G.bs = G.bs.filter(x => x !== b);
-  // Eerst wie erin zat naar buiten (unhide zoekt het gebouw nog op), dan pas uit de lijst
-  for (const v of G.vs) if (v.hidden && v.shelter === b.id) unhide(v);
+  // Eerst wie erin zat naar buiten (die zoeken het gebouw nog op), dan pas uit de lijst
+  everyoneOut(b);
   bById.delete(b.id);
   if (!d.wall) toast(`${d.n} afgebroken.`);
   burst(b.x + 0.5, b.y + 0.5, '#8a7a62');

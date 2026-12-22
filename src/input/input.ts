@@ -5,6 +5,7 @@ import { setSound, sfx, sndOn } from '../audio/sound';
 import { CS, TAU } from '../config';
 import { B } from '../data/buildings';
 import { demolishRow, placeRow } from './placing';
+import { armyOutside } from '../game/army';
 import { G, bById } from '../game/state';
 import { sel } from '../core/sel';
 import { canDemolish, noDemolishText } from '../game/wonders';
@@ -37,9 +38,11 @@ import { bigMapOpen, setBigMap } from '../render/minimap';
 import { setTab, toggleDemolishMode } from '../ui/buildmenu';
 import { lastSpeed, setExpand, setSpeed, toast } from '../ui/hud';
 import { armDemolish, selCmds } from '../ui/inspector';
-import { closeModal, openPause, showHelp } from '../ui/modals';
+import { showHelp } from '../ui/help';
+import { closeModal, openPause } from '../ui/modals';
 import { togglePanel } from '../ui/panel';
 import { assignGroup, selectGroup } from '../ui/army';
+import { toggleBell } from '../ui/defend';
 import { $, isCompact } from '../util/dom';
 import { clamp, dist } from '../util/math';
 import { SET } from '../core/settings';
@@ -484,7 +487,8 @@ addEventListener('keydown', e => {
     if (t) {
       t.click();
     }
-  } else if (k === 'i') selectIdle();
+  } else if (k === 'k') toggleBell();
+  else if (k === 'i') selectIdle();
   else if ((k === 'delete' || k === 'backspace') && sel.b) {
     e.preventDefault();
     const b = bById.get(sel.b);
@@ -510,8 +514,9 @@ addEventListener('keyup', e => {
 addEventListener('blur', () => keys.clear());
 export function selectArmy() {
   clearSel();
-  G.us.forEach(u => sel.us.add(u.id));
+  armyOutside().forEach(u => sel.us.add(u.id));
   if (!G.us.length) toast('Je hebt nog geen leger. Bouw een kazerne.');
+  else if (!sel.us.size) toast('Al je soldaten zitten in een toren.');
   store.uiDirty = true;
 }
 export function selectIdle() {

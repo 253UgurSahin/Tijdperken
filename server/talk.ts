@@ -12,7 +12,7 @@ export interface WorldJob {
 
 /** Van de server naar de wereld. `nr` is altijd het nummer van een speler. */
 export type ToWorld =
-  | { do: 'come'; nr: number }
+  | { do: 'come'; nr: number; name: string }
   | { do: 'go'; nr: number }
   | { do: 'command'; nr: number; command: unknown }
   | { do: 'look'; nr: number; x: number; y: number; r: number }

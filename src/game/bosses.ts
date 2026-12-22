@@ -5,7 +5,8 @@ import { BOSS_DMG, BOSS_HP, bossForAge, bossName, bossReady, bossStartDay } from
 import type { BossDef } from '../data/bosses';
 import { burst, floater, fxRing } from './fx';
 import { hasRule } from './mods';
-import { forMe, isPracticeRaid } from './military';
+import { forMe } from './military';
+import { isPracticeRaid } from './raids';
 import { asPlayer, isOpponent } from './players';
 import { G } from './state';
 import { note, out, sfx, toast } from './signals';

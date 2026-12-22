@@ -1,0 +1,88 @@
+/* De uitleg: een breed blad met korte kaartjes in twee kolommen, en een blad met toetsen. */
+.sheet.help {
+  width: min(860px, 100%);
+}
+.sheet.help h1 {
+  font-size: 30px;
+}
+/* Vaste hoogte, zodat het blad niet verspringt als je van onderwerp wisselt */
+.helppage {
+  min-height: 372px;
+  margin-top: 14px;
+}
+.helpcards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.helpcards section {
+  display: flex;
+  gap: 12px;
+  padding: 13px 14px 14px;
+  border: 1px solid var(--rule-2);
+  border-radius: 10px;
+  background: var(--paper-hi);
+}
+.helpcards .g {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--acc-soft);
+  color: var(--acc-ink);
+}
+.helpcards .g .ico {
+  width: 19px;
+  height: 19px;
+}
+.sheet.help h2 {
+  margin: 0;
+  font: 650 15px var(--f-body);
+  color: var(--ink);
+}
+.sheet.help .helpcards p {
+  margin: 3px 0 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+/* Toetsen: vier groepjes, met de toets links en wat hij doet rechts */
+.helpkeys {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px 32px;
+}
+.helpkeys dl {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 6px 12px;
+  align-items: center;
+  margin: 8px 0 0;
+  font-size: 13.5px;
+}
+.helpkeys dd {
+  margin: 0;
+  color: var(--ink-2);
+}
+.helpkeys kbd {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid var(--rule-2);
+  border-radius: 6px;
+  background: var(--paper-hi);
+  font: 600 12px var(--f-body);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .helpcards,
+  .helpkeys {
+    grid-template-columns: 1fr;
+  }
+  .sheet.help .settabs {
+    overflow-x: auto;
+  }
+}

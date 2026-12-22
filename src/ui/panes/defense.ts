@@ -9,9 +9,10 @@ import { FINALE_SIDES } from '../../data/finale';
 import { bossComesTonight, liveBoss } from '../../game/bosses';
 import { isCharging } from '../../game/finale';
 import { has } from '../../game/economy';
-import { isMarching, isRaider, raidSize } from '../../game/military';
+import { isMarching, isRaider } from '../../game/military';
+import { raidDirection, raidSize, specialists } from '../../game/raids';
 import { dayPace } from '../../game/mods';
-import { unitRank } from '../../game/army';
+import { armyOutside, unitRank } from '../../game/army';
 import { bestVeteran, rankName } from '../../data/army';
 import { repairCost } from '../../game/repair';
 import { arrivalHour, clockText } from '../../game/rivals';
@@ -24,9 +25,11 @@ import { clearSel } from '../../input/selection';
 import { centerOn } from '../../render/camera';
 import { circ, portrait } from '../../render/icons';
 import { costHTML } from '../format';
+import { ico } from '../glyphs';
 import { sigs } from '../../core/redraw';
 import { setHTML } from '../header';
 import { toast } from '../hud';
+import { toggleBell } from '../defend';
 import { CB } from '../inspector';
 import { $ } from '../../util/dom';
 import { dist } from '../../util/math';
@@ -42,7 +45,15 @@ function raidCardText(raidNow: number, marching: Foe[], hrs: number | null, secs
       title: `${raidNow} aanvallers in je land`,
       sub: `Geleid door ${bossName(bossForAge(live.boss)!)}`,
     };
-  if (raidNow) return { title: `${raidNow} aanvallers in je land`, sub: 'Dorpelingen schuilen' };
+  if (raidNow) {
+    // Wie er nog meedoet: zo weet je waar je op moet letten
+    const roles = G.foes.filter(isRaider).flatMap(f => f.role ?? []),
+      special = specialists(roles);
+    return {
+      title: `${raidNow} ${raidNow === 1 ? 'aanvaller' : 'aanvallers'} in je land`,
+      sub: special ? `Waaronder ${special}` : 'Dorpelingen schuilen',
+    };
+  }
   if (marching.length) {
     const n = marching.length;
     return {
@@ -60,7 +71,9 @@ function raidCardText(raidNow: number, marching: Foe[], hrs: number | null, secs
   const raidDay = nextRaid()?.day;
   const boss = raidDay == null ? null : bossComesTonight(raidDay);
   const extra = (boss ? ` · met ${boss.n}` : '') + (isCharging() ? ` · uit ${FINALE_SIDES} richtingen` : '');
-  const sub = `±${raidSize()} ${FOES[G.age].n.toLowerCase()}${extra}${G.speed ? '' : ' · gepauzeerd'}`;
+  // 's Avonds zien verkenners waar ze vandaan komen
+  const from = raidDirection() ? ` uit het ${raidDirection()}` : '';
+  const sub = `±${raidSize()} ${FOES[G.age].n.toLowerCase()}${from}${extra}${G.speed ? '' : ' · gepauzeerd'}`;
   return { title, sub };
 }
 
@@ -73,6 +86,13 @@ function veteranLine() {
   const name = UNITS[best.k].n.toLowerCase(),
     rank = rankName(unitRank(best)).toLowerCase();
   return `<div class="statline"><i class="dot"></i>${count} · beste: ${name} (${rank}, ${best.kills} overwinningen)</div>`;
+}
+/** De alarmbel, naast de tekst over de volgende aanval. */
+function bellHTML(): string {
+  const tip = G.bell
+    ? 'Het is veilig: iedereen weer aan het werk (K)'
+    : 'Iedereen naar binnen, de torens eerst: daar schieten ze mee (K)';
+  return `<button class="bellbtn ${G.bell ? 'on' : ''}" data-act="bell" aria-pressed="${G.bell}" title="${tip}">${ico('🔔')}<span>${G.bell ? 'Veilig' : 'Alarm'}</span></button>`;
 }
 export function renderDefense() {
   const th = G.bs.find(b => b.type === 'townhall'),
@@ -103,6 +123,7 @@ export function renderDefense() {
     army,
     vetLine,
     G.peaceful,
+    G.bell,
     G.camps.filter(c => c.alive).length,
   ]);
   setHTML(
@@ -110,7 +131,7 @@ export function renderDefense() {
     'def',
     sig,
     () => `<div class="hlt"><span>Stamhuis${hp < 0.995 && !raidNow ? ' · herstelt vanzelf' : ''}</span><b>${Math.round(hp * 100)}%</b></div><div class="bar ${hp < 0.4 ? 'bad' : ''}"><i style="width:${hp * 100}%"></i></div>
-    <div class="raidcard ${raidNow ? 'now' : ''}"><canvas class="moon" width="60" height="60"></canvas><div><b>${card.title}</b><small>${card.sub}</small></div></div>
+    <div class="raidcard ${raidNow ? 'now' : ''}"><canvas class="moon" width="60" height="60"></canvas><div><b>${card.title}</b><small>${card.sub}</small></div>${bellHTML()}</div>
     <div class="cmd" style="margin-top:10px">${rc ? CB('data-act="repair"', '✚', 'Herstel', { dis: !has(rc), cost: costHTML(rc, true), tip: 'Herstel alle gebouwen' }) : ''}${CB('data-act="army"', '⚔', 'Kies leger', { dis: !G.us.length, tip: 'Selecteer het hele leger' })}${CB('data-act="rally"', '⌂', 'Naar huis', { dis: !G.us.length, tip: 'Leger terug naar het stamhuis' })}${CB('data-act="camps"', '◎', 'Naar kamp', { tip: 'Camera naar het dichtstbijzijnde vijandelijke kamp' })}</div>
     ${
       G.us.length
@@ -137,7 +158,8 @@ $('#defense').addEventListener('click', e => {
   if (!t || t.disabled) return;
   if (t.dataset.act === 'repair') {
     give({ c: 'repair' });
-  } else if (t.dataset.act === 'army') selectArmy();
+  } else if (t.dataset.act === 'bell') toggleBell();
+  else if (t.dataset.act === 'army') selectArmy();
   else if (t.dataset.act === 'camps') {
     // Het kamp dat het dichtst bij je dorp ligt
     const { x, y } = G.home;
@@ -149,7 +171,7 @@ $('#defense').addEventListener('click', e => {
       store.uiDirty = true;
     }
   } else if (t.dataset.act === 'rally') {
-    sendHome(G.us.map(u => u.id));
+    sendHome(armyOutside().map(u => u.id));
     toast('Het leger keert terug naar het stamhuis.');
   }
   sigs.def = null;

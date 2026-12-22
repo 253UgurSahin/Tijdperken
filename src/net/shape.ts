@@ -13,7 +13,7 @@
  * - clock: een klokje waar je zelden naar kijkt: om de twee seconden (je browser telt er zelf bij op)
  * - kick:  begint bij een slag of een ronde en loopt vanzelf af: alleen sturen als hij opnieuw begint
  * - link:  een verwijzing naar iets anders in de wereld: alleen het nummer
- * - goal:  waar een dorpeling mee bezig is: een bron, akker of bouwplaats
+ * - goal:  waar een dorpeling mee bezig is: een bron, akker, bouwplaats of kapot gebouw
  * - load:  wat een dorpeling draagt
  * - json:  een lijstje of object
  * - slow:  een lijstje of object met een klokje erin: hooguit twee keer per seconde
@@ -52,6 +52,9 @@ const BUILDING: Shape = [
   ['ct', 'clock'],
   ['grade', 'as'],
   ['gradeT', 'clock'],
+  ['fire', 'whole'],
+  ['pick', 'as'],
+  ['crew', 'as'],
 ];
 
 const VILLAGER: Shape = [
@@ -90,6 +93,7 @@ const UNIT: Shape = [
   ['form', 'as'],
   ['face', 'cent'],
   ['todo', 'json'],
+  ['tower', 'as'],
 ];
 
 /** Vijanden, en soldaten van rivalen. */
@@ -120,6 +124,10 @@ const FOE: Shape = [
   ['until', 'whole'],
   ['tgt', 'link'],
   ['swing', 'kick'],
+  ['role', 'as'],
+  ['loot', 'json'],
+  ['plan', 'as'],
+  ['sly', 'as'],
 ];
 
 const CAMP: Shape = [
@@ -129,6 +137,7 @@ const CAMP: Shape = [
   ['hp', 'whole'],
   ['mhp', 'whole'],
   ['alive', 'as'],
+  ['grown', 'as'],
 ];
 
 /** Gebouwen van rivalen. */
@@ -242,6 +251,8 @@ export const OWN: Shape = [
   ['wonders', 'json'],
   ['traderDay', 'as'],
   ['boss', 'json'],
+  ['bell', 'as'],
+  ['raidFrom', 'json'],
 ];
 
 /** Wat een rivaal van jouw team vindt (zie RivalTie in types.ts). */

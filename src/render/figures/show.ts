@@ -6,7 +6,7 @@ import { entitiesInBox } from '../../input/selection';
 import { store } from '../../core/store';
 import { sel } from '../../core/sel';
 import { UNITS } from '../../data/units';
-import { allUnits, allVillagers } from '../../game/players';
+import { allUnits, allVillagers, isOpponent } from '../../game/players';
 import { G } from '../../game/state';
 import { darkness } from '../../game/time';
 import { camDist, isFar } from '../camera';
@@ -109,6 +109,11 @@ function showFighter(e: Fighter): void {
   if (!r) fighters.set(e.id, (r = act.start(e)));
   r.e = e;
   r.frame = frame.n;
+  // (wie in een toren zit, zie je niet)
+  if (e.kind === 'u' && e.hidden) {
+    r.onScreen = false;
+    return;
+  }
   const chosen = e.kind === 'u' && sel.us.has(e.id);
   if (e.kind === 'u') {
     // Nieuw looporder voor een geselecteerde eenheid: een markering op de bestemming
@@ -121,8 +126,8 @@ function showFighter(e: Fighter): void {
   }
   readPlace(e);
   const depth = depthInView(place.x, 0.3, place.z, 1.2 * r.look.size * Math.max(1, act.tall / 1.76));
-  // (wie vlucht, vervaagt aan de rand van de kaart)
-  r.shown = e.kind === 'f' && e.retreat ? e.alpha : 1;
+  // (wie vlucht, vervaagt aan de rand van de kaart, en een sluiper zie je bijna niet)
+  r.shown = e.kind === 'f' ? e.alpha : 1;
   if (!depth || r.shown <= 0.05) {
     leaveScreen(r);
     e.rx = r.x;
@@ -138,11 +143,17 @@ function showFighter(e: Fighter): void {
   if (frame.dots) mark(MARK.dot, r.x, r.z, 0.25 * big * frame.dotGrow, colour, 0.94);
   else {
     mark(MARK.shade, r.x, r.z, 0.83 * act.wide * r.look.size, 0, 0.34 * r.shown, 0.02);
-    mark(MARK.ring, r.x, r.z, act.wide * big, colour, 0.7 * r.shown);
+    mark(MARK.ring, r.x, r.z, act.wide * big, colour, ringCover(e, chosen) * r.shown);
     drawRole(r, depth, outlineOf(r, chosen), sizeFor(act));
   }
   selectionRing(r, chosen, act.wide * 1.2);
   r.onScreen = true;
+}
+
+/** Hoe duidelijk de ring in de teamkleur is: bij je eigen leger rustig, bij tegenstanders goed te zien. */
+function ringCover(e: Fighter, chosen: boolean): number {
+  if (chosen) return 0.2; // (die heeft de groene selectiering al)
+  return e.kind === 'f' || isOpponent(e.owner) ? 0.62 : 0.34;
 }
 
 /** De maat (meters) die telt voor hoe fijn hij getekend wordt. */

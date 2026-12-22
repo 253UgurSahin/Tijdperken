@@ -7,12 +7,15 @@ import { floater } from './fx';
 import { G } from './state';
 import { note, out, sfx } from './signals';
 
+/** Je soldaten die buiten staan. Wie in een toren zit, blijft daar als je je leger ergens heen stuurt. */
+export const armyOutside = (): Unit[] => G.us.filter(u => !u.tower);
+
 /* ---------- Groepen ---------- */
 
-/** Wie er nog leeft in groep g: { us: soldaten, vs: dorpelingen }. */
+/** Wie er nog leeft in groep g (en niet binnen zit): { us: soldaten, vs: dorpelingen }. */
 export function groupMembers(g: string): { us: Unit[]; vs: Villager[] } {
   const ids = new Set(G.groups[g] || []);
-  return { us: G.us.filter(u => ids.has(u.id)), vs: G.vs.filter(v => !v.hidden && ids.has(v.id)) };
+  return { us: armyOutside().filter(u => ids.has(u.id)), vs: G.vs.filter(v => !v.hidden && ids.has(v.id)) };
 }
 
 /** Haal groepen weg waarvan niemand meer leeft (dorpelingen die binnen schuilen leven nog). */

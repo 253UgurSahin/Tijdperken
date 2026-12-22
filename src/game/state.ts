@@ -23,7 +23,8 @@ import type { ScenarioDef } from '../data/scenarios';
 import { PLAYER_COLOURS } from '../data/players';
 import { cleanRivalCount } from '../data/rivals';
 import { cleanVictories } from '../data/victories';
-import { placeBuilding, spawnFoe, spawnVillager } from './entities';
+import { spawnCampGuards } from './camps';
+import { placeBuilding, spawnVillager } from './entities';
 import { hasRule } from './mods';
 import { asEach, joinWorld, startWith } from './players';
 import { setupRivals } from './rivals';
@@ -99,6 +100,8 @@ function basePlayer(nr: number, setup: PlayerSetup): PlayerState {
     blessings: [], // gekozen zegeningen (sleutels uit data/blessings.ts)
     blessingQueue: [], // zegeningen die je nog mag kiezen, zie game/blessings.ts
     forceRaid: 0,
+    raidFrom: [],
+    bell: false,
     // Gebeurtenissen (zie game/events.ts en data/events.ts)
     event: null, // het kaartje dat nu openstaat, of null
     lastEvent: 0, // speltijd van de laatste gebeurtenis
@@ -357,20 +360,6 @@ function placeCamp(
     G.camps.push(camp);
     spawnCampGuards(camp);
     return;
-  }
-}
-function spawnCampGuards(c: Camp): void {
-  const n = 3 + c.tier * 2;
-  for (let k = 0; k < n; k++) {
-    const a = (k / n) * TAU;
-    spawnFoe(
-      // Het sterkste kamp heeft ook pantserwagens
-      c.tier === 5 && k % 2 ? 6 : c.tier,
-      c.x + 1 + Math.cos(a) * 2,
-      c.y + 1 + Math.sin(a) * 2,
-      1 + c.tier * 0.15,
-      c,
-    );
   }
 }
 export function setGame(v: GameState): GameState {

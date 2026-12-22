@@ -6,7 +6,7 @@ import { B } from '../data/buildings';
 import { bossForAge, bossName } from '../data/bosses';
 import { NODES } from '../data/nodes';
 import { RES } from '../data/resources';
-import { FOES, UNITS } from '../data/units';
+import { UNITS } from '../data/units';
 import { canPlace } from '../game/placement';
 import { ghostPos } from '../input/placing';
 import { sel } from '../core/sel';
@@ -21,6 +21,7 @@ import { bShort } from './buildmenu';
 import { chevronsHTML, rankTip } from './army';
 import { otherTip } from './others';
 import { unitRank } from '../game/army';
+import { foeTip } from './defend';
 import { esc, fmt } from './format';
 import { $ } from '../util/dom';
 import { SET } from '../core/settings';
@@ -112,8 +113,7 @@ export function updateHover() {
     // Een kampioen: zijn naam, en wat hem verslaan oplevert (f.boss is altijd een tijdperk met een kampioen)
     const boss = bossForAge(f.boss)!;
     h = `<b>${bossName(boss)}</b><span>Kampioen · ${fmt(f.hp)}/${fmt(f.mhp)} leven · verslaan = extra zegening</span>`;
-  } else if (f)
-    h = `<b>${FOES[f.type].n.replace(/en$|s$/, '')}</b><span>Vijand · ${Math.ceil(f.hp)} levenspunten</span>`;
+  } else if (f) h = foeTip(f);
   else if (u) h = ownUnitTip(u);
   else if (v)
     h = `<b>${esc(v.name)}</b><span>${v.job === 'auto' ? 'Automatisch' : v.job === 'build' ? 'Bouwer' : RES[v.job].n}${v.carry.amt ? ` · draagt ${v.carry.amt}` : ''}</span>`;

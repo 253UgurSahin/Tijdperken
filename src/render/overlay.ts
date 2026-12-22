@@ -260,7 +260,7 @@ export function drawOverlay() {
   }
   const ents = [
     ...allVillagers().filter(v => !v.hidden && (v.hp < v.mhp || sel.vs.has(v.id))),
-    ...allUnits().filter(u => u.hp < u.mhp || sel.us.has(u.id) || SET.hp),
+    ...allUnits().filter(u => !u.hidden && (u.hp < u.mhp || sel.us.has(u.id) || SET.hp)),
     ...G.foes.filter(f => f.hp < f.mhp && !f.retreat && !f.boss),
   ];
   for (const e of ents) {
@@ -272,7 +272,7 @@ export function drawOverlay() {
   // Veteranen: gouden streepjes boven hun hoofd, één per rang (zie game/army.ts). Ver uitgezoomd alleen
   // bij wie je geselecteerd hebt, anders wordt het een rommeltje.
   for (const u of allUnits()) {
-    if (!u.kills) continue; // de meeste soldaten hebben nog niets verslagen: snel overslaan
+    if (!u.kills || u.hidden) continue; // de meeste soldaten hebben nog niets verslagen: snel overslaan
     const rank = unitRank(u);
     if (rank && (z > 14 || sel.us.has(u.id))) rankChevrons(u, rank);
   }

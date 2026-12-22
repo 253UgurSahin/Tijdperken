@@ -54,6 +54,14 @@ listen('end', reason => {
   if (reason) toast(reason, 'bad');
 });
 
+// Neemt iemand een dorp over, dan staat dat dorp vanaf nu op zijn naam
+listen('room', () => {
+  if (!store.online) return;
+  for (const [nr, seat] of (session.room?.seats ?? []).entries())
+    if (G.players[nr]) G.players[nr].name = seat.name;
+  redraw('friends');
+});
+
 listen('connected', yes => {
   if (!store.online) return;
   lost.hidden = yes;
@@ -104,18 +112,23 @@ export function renderFriends(): void {
     opened >= 0 &&
       RKEYS.map(k => [Math.floor(G.res[k] / 10), Math.floor((G.players[opened].res[k] ?? 0) / 10)]),
   ]);
-  setHTML(list, 'friends', key, () =>
-    teams
-      .map(team => {
-        const members = G.players.filter(p => p.team === team);
-        // (iedereen in één team, of ieder voor zich: dan zeggen kopjes niets)
-        const head =
-          teams.length > 1 && teams.length < G.players.length
-            ? `<div class="frteam">${team === G.team ? 'Jouw team' : 'Tegenstanders'}</div>`
-            : '';
-        return head + members.map(rowHTML).join('');
-      })
-      .join(''),
+  setHTML(
+    list,
+    'friends',
+    key,
+    () =>
+      // (onderaan de knop om te praten)
+      teams
+        .map(team => {
+          const members = G.players.filter(p => p.team === team);
+          // (iedereen in één team, of ieder voor zich: dan zeggen kopjes niets)
+          const head =
+            teams.length > 1 && teams.length < G.players.length
+              ? `<div class="frteam">${team === G.team ? 'Jouw team' : 'Tegenstanders'}</div>`
+              : '';
+          return head + members.map(rowHTML).join('');
+        })
+        .join('') + `<button class="frtalk" data-talk title="Praten (Enter)">${ico('✉')}Praten</button>`,
   );
 }
 
@@ -124,7 +137,8 @@ list.addEventListener('click', e => {
   if (!t || t.disabled) return;
   sfx('tick');
   const { fr, gift, send, n } = t.dataset;
-  if (fr) {
+  if (t.dataset.talk !== undefined) openTalk(!talking());
+  else if (fr) {
     const { home } = G.players[Number(fr)];
     centerOn(home.x, home.y);
   } else if (gift) opened = opened === Number(gift) ? -1 : Number(gift);
@@ -198,7 +212,6 @@ addEventListener('keydown', e => {
     openTalk(true);
   }
 });
-$('#talkBtn').onclick = () => openTalk(!talking());
 
 // ---- Een plek aanwijzen: Alt + klik in de wereld (op de minikaart: zie render/minimap.ts) ----
 

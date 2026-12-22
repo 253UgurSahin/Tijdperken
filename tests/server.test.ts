@@ -224,6 +224,29 @@ describe('de wachtkamer', () => {
     expect(b.got.at(-1)).toMatchObject({ m: 'no', gone: true });
     expect(b.socket.close).toHaveBeenCalled();
   });
+  it('wie een dorp overneemt van iemand die weg is, brengt zijn eigen naam mee', async () => {
+    // Een wereld die niets doet, behalve antwoorden als hij bewaard moet worden
+    const quietWorld = `import { parentPort } from 'node:worker_threads';
+      parentPort.on('message', m => m.do === 'save' && parentPort.postMessage({ is: 'save', text: '{}', day: 1, age: 0 }));`,
+      saves = { save: () => Promise.resolve() } as unknown as Saves,
+      room = new Room('HK4P2', saves, new URL(`data:text/javascript,${encodeURIComponent(quietWorld)}`)),
+      [a, b, c] = [line(), line(), line()];
+    room.enter(a.socket, { name: 'Ada' });
+    room.enter(b.socket, { name: 'Bas' });
+    room.hear(b.socket, { m: 'me', me: { ready: true } });
+    room.hear(a.socket, { m: 'begin' });
+    // Zolang iedereen er is, kan er niemand bij
+    expect(room.enter(c.socket, { name: 'Cem', seat: 1 })).toMatch('iedereen is er');
+    room.leave(b.socket, true);
+    expect(room.enter(c.socket, { name: 'Cem' })).toBe('');
+    expect(c.got.at(-1)).toEqual({ m: 'choose', code: 'HK4P2', seats: [{ seat: 1, name: 'Bas' }] });
+    expect(room.enter(c.socket, { name: 'Cem', seat: 1 })).toBe('');
+    expect(a.room().room.seats.map(s => [s.name, s.online])).toEqual([
+      ['Ada', true],
+      ['Cem', true],
+    ]);
+    await room.close();
+  });
   it('praten komt bij iedereen aan', () => {
     const room = newRoom(),
       [a, b] = [line(), line()];

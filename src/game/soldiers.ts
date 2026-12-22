@@ -6,7 +6,9 @@ import { dist } from '../util/math';
 import { nearestRivalBuilding, nextRivalBuilding } from './rivals';
 import { pickEnemy, placeBonus } from './aim';
 import { veteranMul } from './army';
+import { reachOf } from './bodies';
 import { add, mul } from './bonus';
+import { restInside, walkInside } from './crew';
 import {
   armyHungry,
   bonusAgainst,
@@ -37,6 +39,7 @@ export function uUpdate(u: Unit, dt: number): void {
   u.anim += dt;
   u.cd -= dt;
   if (u.flash) u.flash -= dt;
+  if (u.hidden) return restInside(u, dt); // hij zit in een toren
   if (u.swing && u.swing > 0) u.swing -= dt;
   heal(u, dt);
   if (u.tgt && isDead(u.tgt)) targetGone(u);
@@ -62,14 +65,14 @@ function heal(u: Unit, dt: number): void {
 /** Zoek een vijand die bij zijn opdracht past. */
 function lookAround(u: Unit): void {
   // Gewoon lopen is gewoon lopen: zo kun je ook wegkomen uit een gevecht. Vechten onderweg = aanvalsmars.
-  if (u.order === 'move') return;
+  if (u.order === 'move' || u.order === 'enter') return;
   if (u.tgt && u.order === 'attack') return;
   const U = UNITS[u.k],
     stance = u.stance || 'guard',
     roaming = u.order === 'amove' || u.order === 'patrol',
     sight = roaming ? 8 : stance === 'hold' ? 0.3 : stance === 'aggr' ? GUARD_RANGE : 7,
     // Wie ver kan schieten, kijkt ook verder
-    reach = stance === 'hold' && !roaming ? U.r + sight : Math.max(sight, U.r + 1);
+    reach = stance === 'hold' && !roaming ? reachOf(u) + sight : Math.max(sight, reachOf(u) + 1);
   watchBehind(u);
   const enemy = pickEnemy(u, reach),
     // In een aanvalsmars of op achtervolgen ook gebouwen in de buurt; geschut kiest die het liefst
@@ -98,7 +101,7 @@ function setTarget(u: Unit, t: Target | null): void {
 function mayGoAfter(u: Unit, t: Target, stance: string): boolean {
   if (stance === 'aggr' || u.order !== 'guard') return true;
   const at = middle(t),
-    reach = UNITS[u.k].r;
+    reach = reachOf(u);
   return dist(at.x, at.y, u.gx, u.gy) < (stance === 'hold' ? reach + 0.5 : Math.max(GUARD_RANGE, reach + 2));
 }
 
@@ -154,9 +157,8 @@ function nextTarget(u: Unit): Target | null {
 }
 
 function fight(u: Unit, t: Target, dt: number, speed: number): void {
-  const U = UNITS[u.k],
-    holding = u.stance === 'hold' && u.order === 'guard';
-  if (gapTo(u.x, u.y, t) <= U.r) {
+  const holding = u.stance === 'hold' && u.order === 'guard';
+  if (gapTo(u.x, u.y, t) <= reachOf(u)) {
     if (u.cd <= 0) strike(u, t);
     // Tussen twee klappen door: afstand houden, of verder naar zijn eigen plek rond het doel
     else if (!holding && !stepBack(u, dt, speed)) closeIn(u, t, dt, speed);
@@ -167,11 +169,9 @@ function fight(u: Unit, t: Target, dt: number, speed: number): void {
     u.tgt = null;
     return;
   }
-  const spot = spotAround(u, t, standOff(U.r));
+  const spot = spotAround(u, t);
   chase(u, spot.x, spot.y, dt, speed);
 }
-/** Hoe ver van het doel hij het liefst staat: een schutter bijna op zijn verste schot, een ander er vlak voor. */
-const standOff = (reach: number): number => (reach >= 2 ? reach - 0.5 : reach * 0.55);
 
 function faceTarget(u: Unit, t: Target): void {
   const at = middle(t);
@@ -219,7 +219,7 @@ function udmg(u: Unit, t: Target): number {
 /** Hij kan het doel al raken, maar schuift tussen twee klappen door naar zijn eigen plek: zo is er plaats voor meer. */
 function closeIn(u: Unit, t: Target, dt: number, speed: number): void {
   if (u.cd < 0.15) return;
-  const spot = spotAround(u, t, standOff(UNITS[u.k].r));
+  const spot = spotAround(u, t);
   if (dist(u.x, u.y, spot.x, spot.y) > 0.35) stepTo(u, spot.x, spot.y, speed * 0.7 * dt);
 }
 
@@ -235,7 +235,7 @@ function watchBehind(u: Unit): void {
   const close = (e: Foe | Unit | Villager) =>
     e.kind === 'f'
       ? !e.retreat && !e.proj && e.tgt === u
-      : e.kind === 'u' && isOpponent(e.owner) && !UNITS[e.k].proj;
+      : e.kind === 'u' && !e.hidden && isOpponent(e.owner) && !UNITS[e.k].proj;
   u.wary =
     foesAbout.nearest(u.x, u.y, TOO_CLOSE + 0.8, close) ?? people.nearest(u.x, u.y, TOO_CLOSE + 0.8, close);
 }
@@ -252,6 +252,7 @@ function stepBack(u: Unit, dt: number, speed: number): boolean {
 /* ---------- Lopen ---------- */
 
 function walk(u: Unit, dt: number, speed: number): void {
+  if (u.order === 'enter') return walkInside(u, dt, speed);
   if (u.order === 'guard') {
     // Terug naar zijn post
     if (dist(u.x, u.y, u.gx, u.gy) > 0.8 || u.path) moveToward(u, u.gx, u.gy, dt, speed);
