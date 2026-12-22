@@ -41,7 +41,7 @@ import './render/models';
 import './render/decals';
 import './render/effects';
 import './render/ghost';
-import './render/icons';
+import { takePhotos } from './render/icons';
 import './render/lighting';
 import './render/minimap';
 import './render/nodes';
@@ -306,6 +306,7 @@ function tick(now: number) {
     renderCmd();
     checkBlessing(); // ligt er een zegening klaar om te kiezen?
   }
+  takePhotos(); // plaatjes voor de menu's: een paar per beeldje, zodat er niets hapert
   tickResourceNumbers(rdt); // grondstofgetallen tellen vloeiend op
   measure('ui', t0);
   miniT -= rdt;

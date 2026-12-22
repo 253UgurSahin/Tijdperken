@@ -1,4 +1,6 @@
-// Pictogrammen en portretten, gemaakt van de 3D-modellen.
+// Pictogrammen en portretten: kleine foto's van de 3D-modellen.
+// Een foto maken kost de computer even tijd, en een menu heeft er soms twintig tegelijk nodig. Daarom staat er eerst
+// een leeg plaatje, en maken we per beeldje een paar foto's. Zo hapert het spel niet als er een menu opengaat.
 import * as T3 from 'three';
 import { TAU } from '../config';
 import { B } from '../data/buildings';
@@ -45,25 +47,57 @@ function snap(obj: T3.Object3D, size = 128, zoom = 1): string {
   IS.remove(obj);
   return url;
 }
-const iconCache: Record<string, string> = {};
+
+// ---- De foto's die er al zijn, en de rij van wat nog moet ----
+
+/** Een doorzichtig plaatje van dezelfde maat. Achter het hekje komt te staan welke foto er straks moet komen. */
+const EMPTY =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'/%3E#foto-";
+/** Hooguit zo lang per beeldje bezig met foto's (milliseconden); er komt er altijd minstens één af. */
+const PHOTO_TIME = 4;
+const photos = new Map<string, string>();
+const waiting = new Map<string, () => T3.Object3D>();
+
+/** De foto als hij er is, en anders voorlopig een leeg plaatje (de foto komt dan in de rij). */
+function photo(key: string, model: () => T3.Object3D): string {
+  const ready = photos.get(key);
+  if (ready) return ready;
+  waiting.set(key, model);
+  return EMPTY + key;
+}
+/** Elk beeldje: maak de volgende foto's uit de rij, en zet ze meteen op de lege plekken in de menu's. */
+export function takePhotos(): void {
+  if (!waiting.size) return;
+  const start = performance.now();
+  for (const [key, model] of waiting) {
+    waiting.delete(key);
+    const url = snap(model());
+    photos.set(key, url);
+    for (const img of document.querySelectorAll<HTMLImageElement>(`img[src$="#foto-${key}"]`)) img.src = url;
+    if (performance.now() - start > PHOTO_TIME) return;
+  }
+}
+
+function roadModel(tier: number): T3.Group {
+  const g = new T3.Group();
+  bx(g, 1, 0.04, 1, `rgb(${RC[tier]!.join(',')})`);
+  bx(g, 1, 0.03, 0.08, '#5a7a3a', 0, 0, 0.55);
+  bx(g, 1, 0.03, 0.08, '#5a7a3a', 0, 0, -0.55);
+  return g;
+}
 export function iconFor(type: string): string {
-  const key = type + (type === 'townhall' || type === 'road' ? G.age : '');
-  if (iconCache[key]) return iconCache[key];
-  let g: T3.Group;
+  const age = G.age;
   if (B[type].road) {
-    g = new T3.Group();
-    const t = roadTier();
-    bx(g, 1, 0.04, 1, `rgb(${RC[t]!.join(',')})`);
-    bx(g, 1, 0.03, 0.08, '#5a7a3a', 0, 0, 0.55);
-    bx(g, 1, 0.03, 0.08, '#5a7a3a', 0, 0, -0.55);
-  } else g = makeBuilding(type, G.age, null);
-  return (iconCache[key] = snap(g));
+    const tier = roadTier();
+    return photo(`weg${tier}`, () => roadModel(tier));
+  }
+  return photo(type + (type === 'townhall' ? age : ''), () => makeBuilding(type, age, null));
 }
 /** Portret van een dorpeling (taak), soldaat (soort), vijand (nummer) of kampioen: zie portraitModel in photo.ts. */
 export function portrait(kind: string, key: string | number): string {
   // (dorpelingen dragen in elk tijdperk andere kleren, en het leger draagt de kleur van zijn speler)
-  const ck = `p${kind}${key}-${kind === 'v' ? G.age : 0}-${G.nr}-${paint.version}`;
-  return (iconCache[ck] ??= snap(portraitModel(kind, key)));
+  const look = `p${kind}${key}-${kind === 'v' ? G.age : 0}-${G.nr}-${paint.version}`;
+  return photo(look, () => portraitModel(kind, key));
 }
 export function circ(c: CanvasRenderingContext2D, x: number, y: number, r: number, col: string) {
   c.fillStyle = col;
