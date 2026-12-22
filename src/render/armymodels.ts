@@ -5,6 +5,7 @@ import { hash2 } from '../util/random';
 import {
   archeryTarget,
   cannonballs,
+  container,
   crenelAt,
   fieldCannon,
   ladder,
@@ -18,13 +19,15 @@ import {
   styleOf,
   timberFrame,
   weaponRack,
+  windowGrid,
 } from './furniture';
-import { around, barrel, crate, logs, planks, railFence, rock, stoneRing, turned } from './goods';
+import { around, barrel, crate, drum, logs, planks, railFence, rock, stoneRing, turned } from './goods';
 import { bush } from './greens';
-import { beam, beams, type Spot } from './ironworks';
+import { beam, beams, lattice, type Spot } from './ironworks';
 import { joined } from './joined';
 import {
   banner,
+  BEACONM,
   bx,
   C,
   chim,
@@ -36,7 +39,6 @@ import {
   flagpole,
   GB,
   gCyl,
-  gIco,
   gr,
   mat,
   mergeStatic,
@@ -48,6 +50,17 @@ import {
   VIOLETM,
   windowAt,
 } from './kit';
+import {
+  airUnit,
+  antenna,
+  archRoof,
+  dish,
+  glassFacade,
+  lampDot,
+  PANEL,
+  panelHall,
+  roundGlass,
+} from './modernparts';
 import type { ModelFn } from './modeltypes';
 import { soldierStatue } from './figures/statue';
 
@@ -461,118 +474,222 @@ export const ARMY_MODELS: Record<string, ModelFn> = {
     flagpole(g, 0.16, 0.39, -0.26, 0.62);
   },
   hangar(g) {
-    bx(g, 1.92, 0.05, 1.92, '#7d8287');
-    const a = mk(gCyl(0.85, 0.85, 16, Math.PI), mat('#9aa2a8', { m: 0.3 }), g, 0, 0, -0.2, 1, 1.5, 1);
-    a.rotation.z = Math.PI / 2;
-    a.rotation.y = Math.PI / 2;
-    a.position.set(-0.75, 0, -0.2);
-    a.scale.set(1, 1.5, 1);
-    bx(g, 1.5, 0.02, 0.5, '#e8c84a', 0, 0.05, 0.7);
-    bx(g, 1.3, 0.02, 0.4, '#7d8287', 0, 0.06, 0.7);
-    cy(g, 0.02, 0.6, C.metal, 0.75, 0.05, -0.75, 5);
-    sp(g, 0.08, '#dfe6ea', 0.75, 0.65, -0.75, 0, 0.5);
-    for (const x of [-0.7, 0.7]) mk(gIco(0), CYANM, g, x, 0.08, 0.95, 0.04, 0.04, 0.04);
+    // Een loods met een boogdak voor drones, met een open deur, een landingsplaats en een kleine verkeerstoren
+    bx(g, 1.9, 0.03, 1.9, C.concrete);
+    const R = 0.66,
+      LONG = 1.16,
+      X = -0.26,
+      Z = -0.34;
+    archRoof(g, X, 0.03, Z, R, LONG, C.corrugated);
+    // De achterwand en het donkere binnenste
+    const inside = joined('hangarwand', j => {
+      const N = 12;
+      for (let k = 0; k < N; k++) {
+        const a = (k / N) * Math.PI,
+          b = ((k + 1) / N) * Math.PI;
+        j.triangle([0, 0, 0, Math.cos(a), Math.sin(a), 0, Math.cos(b), Math.sin(b), 0], [0, 0, 1]);
+        j.triangle([0, 0, 0, Math.cos(b), Math.sin(b), 0, Math.cos(a), Math.sin(a), 0], [0, 0, -1]);
+      }
+    });
+    mk(inside, mat(C.dark), g, X, 0.03, Z + LONG / 2 - 0.3, R - 0.01, R - 0.01, 1);
+    mk(inside, mat(C.corrugated), g, X, 0.03, Z - LONG / 2 + 0.02, R - 0.01, R - 0.01, 1);
+    // Schuifdeuren, half open
+    for (const e of [-1, 1]) {
+      bx(g, 0.2, 0.5, 0.03, PANEL.grey, X + e * 0.5, 0.03, Z + LONG / 2 - 0.03);
+      bx(g, 0.14, 0.12, 0.03, PANEL.grey, X + e * 0.42, 0.42, Z + LONG / 2 - 0.02);
+    }
+    bx(g, 1.2, 0.05, 0.05, PANEL.dark, X, 0.5, Z + LONG / 2);
+    // De landingsplaats met een witte cirkel en lampjes
+    cy(g, 0.33, 0.012, C.asphalt, 0.5, 0.03, 0.56, 20);
+    cy(g, 0.28, 0.004, '#d2cebf', 0.5, 0.042, 0.56, 20);
+    cy(g, 0.25, 0.006, C.asphalt, 0.5, 0.042, 0.56, 20);
+    for (const [w, d, x] of [
+      [0.035, 0.2, -0.065],
+      [0.035, 0.2, 0.065],
+      [0.13, 0.035, 0],
+    ])
+      bx(g, w, 0.003, d, '#d2cebf', 0.5 + x, 0.049, 0.56);
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * TAU;
+      lampDot(g, CYANM, 0.5 + Math.sin(a) * 0.33, 0.055, 0.56 + Math.cos(a) * 0.33, 0.014);
+    }
+    // Een drone op zijn plek
+    const drone = joined('drone', j => {
+      j.add(GB, 0, 0.05, 0, 0.1, 0.035, 0.14);
+      for (const x of [-1, 1])
+        for (const z of [-1, 1]) {
+          beam(j, [0, 0.07, 0], [x * 0.11, 0.075, z * 0.11], 0.012);
+          j.add(gCyl(1, 1, 8), x * 0.11, 0.085, z * 0.11, 0.052, 0.005, 0.052);
+          j.add(GB, x * 0.05, 0, z * 0.06, 0.008, 0.06, 0.008);
+        }
+    });
+    mk(drone, mat(PANEL.black), g, 0.5, 0.05, 0.56, 1, 1, 1, 0.5);
+    // De verkeerstoren
+    bx(g, 0.2, 0.62, 0.2, C.concrete, 0.7, 0.03, -0.66);
+    glassFacade(g, { x: 0.7, y: 0.65, z: -0.66, w: 0.29, h: 0.14, d: 0.29 }, 1, 0.097, PANEL.white);
+    bx(g, 0.34, 0.03, 0.34, PANEL.white, 0.7, 0.79, -0.66);
+    antenna(g, 0.7, 0.82, -0.66, 0.4);
+    lampDot(g, BEACONM, 0.7, 1.23, -0.66);
+    drum(g, 0.72, 0.03, -0.24, PANEL.red, 0.17);
+    drum(g, 0.84, 0.03, -0.18, PANEL.blue, 0.17);
+    crate(g, -0.76, 0.03, 0.6, 0.18, 0.2, 0.7);
   },
   aa(g) {
-    bx(g, 0.84, 0.16, 0.84, C.concrete);
-    cy(g, 0.3, 0.2, C.dmetal, 0, 0.16, 0, 10);
-    // Het geschut met twee lopen draait mee (de lopen wijzen in het model naar achteren)
+    // Luchtafweer: een dubbelloops snelvuurkanon in een ring van zandzakken, met een kleine radar
+    cy(g, 0.46, 0.06, C.concrete, 0, 0, 0, 12);
+    const wall = Array.from({ length: 10 }, (_, k): [number, number] => {
+      const a = 0.5 + (k / 9) * 4.6;
+      return [Math.sin(a) * 0.41, Math.cos(a) * 0.41];
+    });
+    sandbags(g, 'luchtafweer', wall);
+    cy(g, 0.2, 0.1, PANEL.dark, 0, 0.05, 0, 14, 0.16);
+    // Het geschut draait mee (de lopen wijzen in het model naar achteren)
     const t = turret(g, -1);
-    bx(t, 0.36, 0.24, 0.3, '#5b6644', 0, 0.36, 0);
-    for (const x of [-0.08, 0.08]) {
-      const b = cy(t, 0.035, 0.6, C.dmetal, x, 0.5, 0, 6);
-      b.rotation.x = -0.7;
-      b.position.z = -0.05;
+    cy(t, 0.17, 0.05, PANEL.olive, 0, 0.15, 0, 14);
+    for (const e of [-1, 1]) {
+      bx(t, 0.035, 0.24, 0.24, PANEL.olive, e * 0.145, 0.18, 0.02);
+      const barrelShape = joined('afweerloop' + (detail ? 1 : 0), j => {
+        j.add(gCyl(1, 1, 8), 0, 0, 0, 0.026, 0.3, 0.026);
+        j.add(gCyl(1, 1, 8), 0, 0.28, 0, 0.015, 0.36, 0.015);
+        j.add(gCyl(1.2, 0.9, 8), 0, 0.6, 0, 0.022, 0.05, 0.022);
+      });
+      const b = mk(barrelShape, mat(PANEL.black), t, e * 0.06, 0.34, 0.1, 1, 1, 1);
+      b.rotation.x = -0.75;
+      const shieldPlate = bx(t, 0.13, 0.2, 0.014, PANEL.olive, e * 0.085, 0.28, -0.06);
+      shieldPlate.rotation.x = 0.3;
     }
+    bx(t, 0.2, 0.14, 0.2, PANEL.olive, 0, 0.24, 0.08);
+    bx(t, 0.12, 0.03, 0.1, PANEL.black, 0, 0.22, 0.24); // stoeltje van de schutter
     turretDone(t);
+    dish(g, 0.32, 0.05, -0.28, 0.08, 0.7, 0.6);
+    crate(g, -0.3, 0.05, 0.22, 0.13, 0.3, 0.6);
   },
   laser(g) {
-    cy(g, 0.42, 0.25, C.concrete, 0, 0, 0, 12);
-    sp(g, 0.36, '#dfe6ea', 0, 0.25, 0, 1, 0.7);
-    cy(g, 0.06, 0.45, C.metal, 0, 0.45, 0, 8);
-    mk(gIco(0), CYANM, g, 0, 0.92, 0, 0.09, 0.09, 0.09);
-    mk(gCyl(0.43, 0.43, 12), CYANM, g, 0, 0.2, 0, 1, 0.03, 1);
-    for (let k = 0; k < 3; k++) {
-      const an = (k / 3) * TAU;
-      bx(g, 0.04, 0.3, 0.04, C.metal, Math.cos(an) * 0.12, 0.6, Math.sin(an) * 0.12);
+    // Een koepel met een lens die meedraait naar het doel, op een voet met koelribben
+    cy(g, 0.46, 0.06, C.concrete, 0, 0, 0, 16);
+    cy(g, 0.36, 0.2, PANEL.white, 0, 0.05, 0, 18, 0.33);
+    for (let k = 0; k < (detail ? 12 : 0); k++) {
+      const a = (k / 12) * TAU;
+      bx(g, 0.03, 0.17, 0.05, PANEL.dark, Math.sin(a) * 0.35, 0.06, Math.cos(a) * 0.35, a);
     }
-  },
-  command(g) {
-    bx(g, 1.95, 0.12, 1.95, C.concrete);
-    cy(g, 0.85, 0.6, C.white, 0, 0.12, 0, 8, 0.75);
-    cy(g, 0.45, 1.6, '#dfe6ea', 0, 0.72, 0, 8, 0.3);
-    mk(gCyl(0.5, 0.5, 16), CYANM, g, 0, 1.3, 0, 1, 0.05, 1);
-    const d = sp(g, 0.3, C.white, 0.55, 0.95, 0.45, 1, 0.35);
-    d.rotation.x = 0.6;
-    cy(g, 0.03, 0.6, C.metal, 0, 2.3, 0, 5);
-    mk(gIco(0), CYANM, g, 0, 2.9, 0, 0.07, 0.07, 0.07);
-    const d2 = sp(g, 0.22, C.white, -0.6, 0.75, -0.55, 1, 0.35);
-    d2.rotation.x = -0.6;
-    bx(g, 0.04, 0.6, 0.04, C.metal, -0.6, 0.12, -0.55);
-    for (const x of [-0.5, 0.5]) bx(g, 0.5, 0.02, 0.3, '#e8c84a', x, 0.12, 0.75);
-    flagpole(g, -0.75, 0.12, 0.75, 1);
-  },
-  railgun(g) {
-    // Geschutskoepel met twee lange rails waartussen een paarse gloed loopt
-    cy(g, 0.45, 0.18, C.concrete, 0, 0, 0, 8);
-    cy(g, 0.32, 0.1, '#3a3d48', 0, 0.18, 0, 12);
-    // De koepel met de rails draait mee naar de vijand
+    cy(g, 0.345, 0.02, PANEL.dark, 0, 0.25, 0, 18);
     const t = turret(g, 1);
-    bx(t, 0.42, 0.26, 0.44, '#4a4e5a', 0, 0.28, -0.05);
-    for (const x of [-0.25, 0.25]) {
-      bx(t, 0.08, 0.2, 0.3, '#3a3d48', x, 0.28, -0.1);
-      bx(t, 0.085, 0.03, 0.25, VIOLETM, x, 0.42, -0.1);
+    const shell = turned(
+      'laserkoepel',
+      [
+        [1, 0],
+        [0.99, 0.16],
+        [0.88, 0.45],
+        [0.66, 0.7],
+        [0.36, 0.87],
+        [0, 0.94],
+      ],
+      detail ? 24 : 10,
+    );
+    mk(shell, mat(PANEL.white), t, 0, 0.27, 0, 0.32, 0.32, 0.32);
+    // De gleuf in de koepel met de loop erin
+    bx(t, 0.15, 0.22, 0.2, PANEL.black, 0, 0.3, 0.2);
+    const tube = cy(t, 0.052, 0.36, PANEL.grey, 0, 0.42, 0.12, 14, 0.044);
+    tube.rotation.x = 1.25;
+    const lens = cy(t, 0.036, 0.012, CYANM, 0, 0.532, 0.462, 12);
+    lens.rotation.x = 1.25;
+    for (const z of [0.22, 0.34]) {
+      const collar = cy(t, 0.066, 0.03, PANEL.dark, 0, 0.42 + (z - 0.12) * 0.33, z, 14);
+      collar.rotation.x = 1.25;
     }
     turretDone(t);
-    const r = new T3.Group();
-    r.position.set(0, 0.5, -0.05);
-    r.rotation.x = -0.32;
-    for (const x of [-0.08, 0.08]) {
-      bx(r, 0.05, 0.06, 1.05, '#2e3236', x, 0, 0.35);
-      bx(r, 0.02, 0.03, 0.95, VIOLETM, x * 0.55, 0.015, 0.38);
+    bx(g, 0.14, 0.18, 0.12, PANEL.green, -0.36, 0.04, -0.3, 0.7);
+  },
+  command(g) {
+    // Commandocentrum: een schuine bunkervoet, een glazen verkeersring en een dak vol antennes en schotels
+    cy(g, 0.97, 0.05, C.concrete, 0, 0, 0, 8);
+    cy(g, 0.86, 0.44, C.concrete, -0.06, 0.04, -0.06, 8, 0.7);
+    cy(g, 0.72, 0.05, PANEL.dark, -0.06, 0.48, -0.06, 8);
+    cy(g, 0.42, 0.8, PANEL.white, -0.06, 0.5, -0.06, 16, 0.34);
+    roundGlass(g, -0.06, 1.3, -0.06, 0.5, 0.2, PANEL.dark);
+    cy(g, 0.56, 0.05, PANEL.white, -0.06, 1.26, -0.06, 20);
+    cy(g, 0.57, 0.05, PANEL.white, -0.06, 1.5, -0.06, 20, 0.52);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * TAU + 0.39;
+      bx(g, 0.045, 0.78, 0.09, PANEL.grey, -0.06 + Math.sin(a) * 0.4, 0.5, -0.06 + Math.cos(a) * 0.4, a);
     }
-    for (const z of [0.05, 0.35, 0.65]) bx(r, 0.26, 0.12, 0.05, '#4a4e5a', 0, -0.03, z);
+    dish(g, -0.02, 1.55, 0.0, 0.26, 0.7, 0.9);
+    lattice(g, -0.32, 1.54, -0.3, 0.07, 0.02, 0.86, 5, PANEL.dark, 0.012);
+    lampDot(g, BEACONM, -0.32, 2.42, -0.3, 0.02);
+    antenna(g, 0.14, 1.54, -0.36, 0.6);
+    airUnit(g, -0.38, 1.55, 0.06, 0.13);
+    // De ingang met een stalen deur, een lichtstreep en betonblokken
+    bx(g, 0.46, 0.34, 0.2, C.concrete, -0.06, 0.04, 0.72);
+    bx(g, 0.28, 0.27, 0.02, PANEL.blue, -0.06, 0.04, 0.825);
+    bx(g, 0.28, 0.012, 0.024, CYANM, -0.06, 0.325, 0.83);
+    for (const x of [-0.42, 0.3, 0.46]) bx(g, 0.12, 0.09, 0.07, C.concrete, x, 0.04, 0.86, 0.1);
+    dish(g, 0.72, 0.05, 0.42, 0.16, 0.9, 0.7);
+    container(g, 0.62, 0.04, -0.62, 0.42, PANEL.olive);
+    flagpole(g, -0.7, 0.05, 0.7, 1.3);
+  },
+  railgun(g) {
+    // Een geschutskoepel met twee lange rails waartussen een paarse gloed loopt
+    cy(g, 0.47, 0.1, C.concrete, 0, 0, 0, 16);
+    cy(g, 0.36, 0.09, PANEL.black, 0, 0.09, 0, 18, 0.32);
+    // De koepel met de rails draait mee naar de vijand
+    const t = turret(g, 1);
+    cy(t, 0.29, 0.06, PANEL.dark, 0, 0.18, -0.02, 18);
+    bx(t, 0.4, 0.2, 0.42, PANEL.grey, 0, 0.23, -0.06);
+    bx(t, 0.3, 0.08, 0.34, PANEL.grey, 0, 0.42, -0.08);
+    for (const x of [-0.22, 0.22]) {
+      bx(t, 0.07, 0.17, 0.3, PANEL.dark, x, 0.24, -0.08);
+      bx(t, 0.074, 0.012, 0.24, VIOLETM, x, 0.36, -0.08);
+    }
+    bx(t, 0.16, 0.12, 0.12, PANEL.dark, 0.08, 0.5, -0.2);
+    turretDone(t);
+    const r = new T3.Group();
+    r.position.set(0, 0.42, 0.02);
+    r.rotation.x = -0.26;
+    for (const x of [-0.055, 0.055]) {
+      bx(r, 0.045, 0.075, 1.0, PANEL.black, x, 0, 0.42);
+      bx(r, 0.01, 0.026, 0.94, VIOLETM, x * 0.55, 0.026, 0.42);
+    }
+    for (const z of detail ? [0.08, 0.24, 0.4, 0.56, 0.72, 0.88] : [0.24, 0.6])
+      bx(r, 0.19, 0.12, 0.045, PANEL.grey, 0, -0.022, z);
     mergeStatic(r);
     t.add(r);
   },
   mechbay(g) {
-    // Werf voor lopende robots: hal met een gele stelling waarin een mech hangt
-    bx(g, 1.92, 0.05, 1.92, '#7d8287');
-    bx(g, 1.3, 0.95, 0.75, '#9aa2a8', -0.3, 0, -0.55);
-    bx(g, 1.34, 0.06, 0.79, '#6f777e', -0.3, 0.95, -0.55);
-    bx(g, 0.8, 0.75, 0.02, '#2e3236', -0.3, 0, -0.17);
-    bx(g, 1.32, 0.05, 0.77, VIOLETM, -0.3, 0.78, -0.55);
-    for (const x of [-0.75, 0.15]) bx(g, 0.04, 0.75, 0.04, '#e8c84a', x, 0, -0.16);
-    // Gele stelling
-    const geel = '#e0b240';
-    for (const [x, z] of [
-      [0.25, 0.25],
-      [0.9, 0.25],
-      [0.25, 0.9],
-      [0.9, 0.9],
-    ])
-      bx(g, 0.06, 1.35, 0.06, geel, x, 0, z);
-    for (const y of [0.7, 1.32]) {
-      bx(g, 0.71, 0.05, 0.05, geel, 0.575, y, 0.25);
-      bx(g, 0.71, 0.05, 0.05, geel, 0.575, y, 0.9);
-      bx(g, 0.05, 0.05, 0.71, geel, 0.25, y, 0.575);
-      bx(g, 0.05, 0.05, 0.71, geel, 0.9, y, 0.575);
-    }
-    bx(g, 0.2, 0.03, 0.65, C.dmetal, 0.32, 0.72, 0.575);
+    // Werf voor lopende robots: een hoge hal en een gele stelling waarin een mech in elkaar wordt gezet
+    const hall = { x: -0.32, y: 0, z: -0.54, w: 1.24, h: 0.92, d: 0.72 };
+    panelHall(g, hall, PANEL.grey, 0.2, 0.3);
+    bx(g, 0.76, 0.76, 0.02, PANEL.black, -0.32, 0, -0.176);
+    for (const y of [0.56, 0.62, 0.68]) bx(g, 0.76, 0.05, 0.03, PANEL.dark, -0.32, y, -0.172); // roldeur, half open
+    for (const e of [-0.4, 0.4]) bx(g, 0.05, 0.8, 0.05, PANEL.yellow, -0.32 + e, 0, -0.165);
+    bx(g, 0.86, 0.05, 0.05, PANEL.yellow, -0.32, 0.78, -0.165);
+    bx(g, 0.5, 0.014, 0.03, VIOLETM, -0.32, 0.84, -0.17);
+    windowGrid(
+      g,
+      { x: 0.301, z: -0.54, ry: Math.PI / 2 },
+      [-0.2, 0.05],
+      [0.56],
+      0.18,
+      0.14,
+      false,
+      PANEL.dark,
+    );
+    airUnit(g, -0.66, 0.94, -0.6, 0.18);
+    airUnit(g, -0.3, 0.94, -0.6, 0.18);
+    // De stelling met een loopbrug
+    lattice(g, 0.575, 0, 0.575, 0.325, 0.325, 1.36, 3, PANEL.yellow, 0.03);
+    bx(g, 0.18, 0.024, 0.64, PANEL.dark, 0.32, 0.72, 0.575);
     // De mech in de stelling is een stilstaand beeld van het figuur dat je straks kunt bouwen
     const shape = soldierStatue('mech', parseInt(paint.team.slice(1), 16), detail ? 1 : 2);
     shape.userData.merged = true; // (hoort bij dit ene gebouw, zie disposeMerged)
     const m = new T3.Mesh(shape, VCMAT);
     m.castShadow = m.receiveShadow = true;
-    m.position.set(0.6, 0.05, 0.58);
+    m.position.set(0.6, 0.02, 0.58);
     m.rotation.y = 0.6;
     m.scale.setScalar(0.9);
     g.add(m);
-    for (const [x, z] of [
-      [-0.8, 0.4],
-      [-0.6, 0.4],
-    ])
-      bx(g, 0.16, 0.16, 0.16, '#5b6670', x, 0.05, z);
-    bx(g, 1.5, 0.02, 0.06, '#e8c84a', -0.1, 0.05, 0.05);
+    container(g, -0.56, 0, 0.62, 0.46, PANEL.blue);
+    crate(g, -0.1, 0, 0.74, 0.18, 0.2);
+    drum(g, -0.12, 0, 0.44, PANEL.red, 0.17);
+    drum(g, 0.02, 0, 0.42, PANEL.blue, 0.17);
   },
 };

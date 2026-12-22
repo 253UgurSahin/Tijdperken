@@ -146,7 +146,7 @@ function tintTop(group: T3.Object3D, colour: string, h: number) {
     const pos = o.geometry.attributes.position as T3.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
       const t = Math.min(1, Math.max(0, (pos.getY(i) - h * 0.4) / (h * 0.5)));
-      const k = t * t * (3 - 2 * t) * 0.5; // zacht oplopend, hoogstens de helft
+      const k = t * t * (3 - 2 * t) * 0.3; // zacht oplopend; het dak blijft herkenbaar
       col.setXYZ(
         i,
         col.getX(i) + (c.r - col.getX(i)) * k,
