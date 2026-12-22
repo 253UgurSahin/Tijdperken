@@ -56,6 +56,9 @@ function ask(renderer: T3.WebGLRenderer, scene: T3.Object3D, camera: T3.Camera, 
             visit(Object.create(thing, { material: { value: material } }) as Drawn);
           } catch (e) {
             if (e !== NOT_YET) throw e;
+            // Three.js denkt nu dat dit materiaal helemaal klaar is, maar tekent nog met de shader van hiervoor (van
+            // een andere beeldkwaliteit: dan kloppen de kleuren niet). Zo zoekt het bij het tekenen opnieuw de goede.
+            renderer.properties.get(material).__version = -1;
           }
         }
         material.side = own;
