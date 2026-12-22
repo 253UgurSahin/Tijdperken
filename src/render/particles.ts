@@ -94,7 +94,7 @@ function fadeMaterial(additive: boolean) {
             `float turn = vLife.y * 6.283 + ( vLife.y - 0.5 ) * 1.6 * vLife.z;
             float thick = wisp( vQuad, turn );
             float behind = wisp( vQuad + vec2( -0.09, 0.11 ), turn );
-            float seen = smoothstep( vLife.z * 0.32, vLife.z * 0.32 + 0.5, thick );
+            float seen = smoothstep( vLife.z * 0.3, vLife.z * 0.3 + 0.8, thick );
             float shade = 0.96 + 0.7 * ( thick - behind ) + 0.16 * dot( vQuad, vec2( -0.45, 0.55 ) );
             vec4 diffuseColor = vec4( diffuse * uLight * shade, min( 1.0, opacity * vLife.x * 2.0 * seen ) );`,
       );
