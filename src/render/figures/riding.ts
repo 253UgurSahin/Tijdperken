@@ -3,7 +3,7 @@ import { clip } from './bake';
 import { BEAST } from './beastrig';
 import { HORSE_PART } from './beasts';
 import type { Look } from './dress';
-import { aimOf, ownTime, rankOf, struck, wear, type Act, type Fighter } from './fighters';
+import { aimOf, facing, ownTime, rankOf, struck, wear, type Act, type Fighter } from './fighters';
 import { bits, horseLook, type Rider } from './mounts';
 import { dust } from './shots';
 import {
@@ -89,7 +89,7 @@ export function onHorse(rider: Rider): Act {
         if (fast) dust(r, moved, 0.9);
         return;
       }
-      if (angle === angle) turnTo(r, angle, 0.8);
+      facing(r, e, angle, 0.8);
       if (ready >= 0) {
         // (een op de drie klappen steigert het paard)
         play(r, r.hits % 3 === 1 ? 'horseFight' : 'horseDance', ready, 0.14);

@@ -16,7 +16,7 @@ import { defineFigure } from './draw';
 import { HUMAN } from './rig';
 import { KIND, TINT, type ShapeBuilder, type TubeLook } from './shape';
 import { GOLD, KIT, STEEL, person } from './soldiers';
-import { lance, shield, sword } from './weapons';
+import { lance, shield, spear, sword } from './weapons';
 import { belt, brimHat, capHat, cloak, collar, hatRings, hood, shoulderCape, tunic } from './wear';
 
 /** Een grote helm die het hele hoofd bedekt, met een smalle kijkspleet. */
@@ -291,6 +291,13 @@ function charioteer(b: ShapeBuilder): void {
   shoulderGuards(b, { part: KIT.gold, colour: GOLD, big: 0.034, long: 0.42 });
 }
 
+/** De speerwerper naast de menner. */
+function chariotSpear(b: ShapeBuilder): void {
+  charioteer(b);
+  spear(b, 'bronze', { long: 2.3, grip: 0.9 });
+  shield(b, { w: 0.29, h: 0.29, dome: 0.07, rim: '#c08a45', sign: 'ring', signColour: '#e6d9ba' });
+}
+
 /** De naam van een ruiter of bemanningslid als figuur. */
 export const riderKind = (key: string): string => 'ruiter-' + key;
 defineFigure(riderKind('knight'), knight);
@@ -301,3 +308,4 @@ defineFigure('bemanning-3', crewOld);
 defineFigure('bemanning-4', crewPowder);
 defineFigure('bemanning-5', crewModern);
 defineFigure('menner', charioteer);
+defineFigure('wagenstrijder', chariotSpear);

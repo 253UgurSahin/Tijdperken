@@ -8,7 +8,7 @@ import { clip } from './bake';
 import type { Actor } from './draw';
 import type { Look } from './dress';
 import { BLOWS, type Weapon } from './fightclips';
-import { muzzleFire } from './shots';
+import { burn, muzzleFire } from './shots';
 import { frame, moveRole, newRole, play, readPlace, turnTo, walkAlong, type Pace, type Role } from './stage';
 import { teamColour } from './team';
 import { fighterLook, type Uniform } from './uniforms';
@@ -26,6 +26,8 @@ export function fighterKey(e: Fighter): string {
 export interface Act {
   /** Hoe hoog hij is (meters): voor het detail en voor de naam boven een kampioen. */
   tall: number;
+  /** Hoe lang hij is, als dat meer uitmaakt dan zijn hoogte (een tank ziet er eerder grof uit dan een mens). */
+  long?: number;
   /** Straal van zijn ring (tegels). */
   wide: number;
   start(e: Fighter): Role;
@@ -101,6 +103,12 @@ export function aimOf(r: Role, e: Fighter, reach: number, reloads: boolean): Aim
 /** Een tijd die bij elk figuur anders loopt, zodat ze niet allemaal tegelijk om zich heen kijken. */
 export const ownTime = (e: Fighter): number => frame.time / (9 + 2 * pick01(e.id)) + pick01(e.id * 3);
 
+/** Waar hij heen draait als hij stilstaat: naar zijn doel, of anders zoals zijn groep opgesteld staat. */
+export function facing(r: Role, e: Fighter, aimAngle: number, quick: number): void {
+  if (aimAngle === aimAngle) turnTo(r, aimAngle, quick);
+  else if (e.kind === 'u' && e.face !== undefined) turnTo(r, e.face, 0.9);
+}
+
 /** Iemand die valt: naar voren of naar achteren. */
 export function fallDown(r: Role, age: number): number {
   const name = r.e.id % 2 ? 'fallBack' : 'fallFront',
@@ -125,7 +133,7 @@ export function onFoot(uniform: Uniform): Act {
   };
   return {
     tall: 1.76,
-    wide: 0.24,
+    wide: uniform.wide ?? 0.24,
     start(e) {
       const r = newRole(e, fighterLook(uniform, e.id, 0), '');
       r.timerBefore = e.cd;
@@ -142,10 +150,14 @@ export function onFoot(uniform: Uniform): Act {
         return;
       }
       const { angle, ready } = aimOf(r, e, reach, !!uniform.shot);
-      if (angle === angle) turnTo(r, angle, 0.75);
+      facing(r, e, angle, 0.75);
       if (ready >= 0) play(r, moves.fight, ((r.hits % blows) + ready) / blows, 0.12);
       else play(r, moves.guard, ownTime(e), 0.3);
     },
-    fall: fallDown,
+    fall(r, age) {
+      // (een mech ontploft en rookt na)
+      if (uniform.weapon === 'mech') burn(r, age, 1.2);
+      return fallDown(r, age);
+    },
   };
 }

@@ -9,12 +9,14 @@ import '../src/render/figures/people';
 import '../src/render/figures/foes';
 import '../src/render/figures/riders';
 import '../src/render/figures/beasts';
+import '../src/render/figures/mech';
 import { BEAST, HORSE, OX, WOLF } from '../src/render/figures/beastrig';
 import { riderOf } from '../src/render/figures/mounts';
 import { boneMoves } from '../src/render/figures/pose';
 import { BONE_SLOTS, HUMAN, JOINT, mirror } from '../src/render/figures/rig';
 import type { Lod } from '../src/render/figures/shape';
 import { fighterLook, uniformOf } from '../src/render/figures/uniforms';
+import { MACHINES } from '../src/render/figures/vehicles';
 import { BLOWS } from '../src/render/figures/fightclips';
 import { UNITS } from '../src/data/units';
 
@@ -52,11 +54,13 @@ describe('vormen van figuren', () => {
 
   it('wordt verder weg veel eenvoudiger', () => {
     for (const name of figureNames()) {
-      const [near, mid, far] = ([0, 1, 2] as Lod[]).map(l => figureShape(name, l).index.length / 3);
-      expect(near, name).toBeLessThan(6500);
-      expect(mid, name).toBeLessThan(near * 0.62);
+      const [near, mid, far] = ([0, 1, 2] as Lod[]).map(l => figureShape(name, l).index.length / 3),
+        // (een tank is veel groter dan een mens, en er zijn er minder)
+        machine = name.startsWith('machine-');
+      expect(near, name).toBeLessThan(machine ? 8000 : 6500);
+      expect(mid, name).toBeLessThan(near * (machine ? 0.7 : 0.62));
       expect(far, name).toBeLessThan(mid);
-      expect(far, name).toBeLessThan(700);
+      expect(far, name).toBeLessThan(machine ? 1150 : 700);
     }
   });
 });
@@ -157,6 +161,29 @@ describe('dieren en ruiters', () => {
       for (const move of ['Guard', 'Ride', 'Gallop', 'Charge', 'Fight'])
         expect(clipNames(), key).toContain(rider.weapon + move);
     }
+  });
+});
+
+describe('wagens, geschut en machines', () => {
+  it('heeft voor elke machine een vorm, alle bewegingen en een complete bemanning', () => {
+    for (const [key, m] of Object.entries(MACHINES)) {
+      expect(figureNames(), key).toContain(m.kind);
+      for (const move of ['Roll', 'Fire', 'Wait', 'Wreck'])
+        expect(clipNames(), key).toContain(m.moves + move);
+      for (const c of m.crew ?? []) {
+        expect(figureNames(), key).toContain(c.wears.kind);
+        for (const name of [c.fires, c.waits, c.rides]) expect(clipNames(), key).toContain(name);
+      }
+    }
+  });
+
+  it('kent een figuur voor elke soldaat, elke vijand en elke kampioen', () => {
+    const drawn = (key: string) =>
+      !!uniformOf(key) || !!riderOf(key) || key in MACHINES || figureNames().includes('machine-' + key);
+    for (const key of Object.keys(UNITS)) expect(drawn(key), key).toBe(true);
+    for (const key of ['plunder', 'barbarian', 'raider', 'pirate', 'merc', 'armored', 'drone', 'spacepirate'])
+      expect(drawn(key), key).toBe(true);
+    for (let boss = 1; boss <= 7; boss++) expect(drawn('baas' + boss), 'baas ' + boss).toBe(true);
   });
 });
 
