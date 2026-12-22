@@ -264,12 +264,17 @@ function poseTexture(): T3.DataTexture {
   return t;
 }
 
-/** Eén keer: bewegingen uitrekenen en de materialen klaarzetten. `scene` is waar de figuren in komen. */
+/** Eén keer: alle bewegingen uitrekenen. Portretten kunnen dit al nodig hebben voordat het spel iets tekent. */
+export function prepareFigures(): void {
+  if (FIGURE_UNIFORMS.uPoses.value) return;
+  bakeAllClips();
+  FIGURE_UNIFORMS.uPoses.value = poseTexture();
+}
+/** Eén keer: de materialen klaarzetten. `scene` is waar de figuren in komen. */
 export function startFigures(scene: T3.Object3D): void {
   if (parent) return;
   parent = scene;
-  bakeAllClips();
-  FIGURE_UNIFORMS.uPoses.value = poseTexture();
+  prepareFigures();
   material = makeFigureMaterial();
   shadowMaterial = makeFigureShadow();
   hullMaterials = [makeFigureHull('#b8ff9a'), makeFigureHull('#fff4d6')];
@@ -301,6 +306,14 @@ function hullOf(name: string, lod: Lod, which: 0 | 1): Layer {
   return layer;
 }
 const active: Layer[] = [];
+
+/** Eén figuur als los model, buiten de lijsten van het spel om (voor een portret). */
+export function standAlone(a: Actor, look: T3.Material, into: T3.Object3D): T3.Mesh {
+  const layer = new Layer(baseGeometry(a.kind, 0), look, into);
+  layer.add(a, false);
+  layer.end();
+  return layer.mesh;
+}
 
 /** Begin van een beeldje: alle lijsten leeg. */
 export function beginFigures(): void {

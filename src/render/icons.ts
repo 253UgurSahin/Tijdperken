@@ -4,10 +4,10 @@ import { TAU } from '../config';
 import { B } from '../data/buildings';
 import { G } from '../game/state';
 import { roadTier } from '../game/upgrades';
-import { bx } from './kit';
+import { bx, paint } from './kit';
 import { withoutMaterials } from './matload';
 import { makeBuilding } from './models';
-import { FOEK, makeUnit, makeVillager } from './people';
+import { portraitModel } from './figures/photo';
 import { RC } from './terrain';
 
 let IR: T3.WebGLRenderer | null = null,
@@ -59,18 +59,11 @@ export function iconFor(type: string): string {
   } else g = makeBuilding(type, G.age, null);
   return (iconCache[key] = snap(g));
 }
-/** Portret van een dorpeling (taak), soldaat (soort) of vijand (nummer van de vijandsoort). */
+/** Portret van een dorpeling (taak), soldaat (soort), vijand (nummer) of kampioen: zie portraitModel in photo.ts. */
 export function portrait(kind: string, key: string | number): string {
-  const ck = 'p' + kind + key;
-  if (iconCache[ck]) return iconCache[ck];
-  const g =
-    kind === 'v'
-      ? makeVillager(key as string)
-      : kind === 'u'
-        ? makeUnit(key as string, false)
-        : makeUnit(FOEK[key as number] || 'plunder', true);
-  g.rotation.y = -0.5;
-  return (iconCache[ck] = snap(g, 128, 1.25));
+  // (dorpelingen dragen in elk tijdperk andere kleren, en het leger draagt de kleur van zijn speler)
+  const ck = `p${kind}${key}-${kind === 'v' ? G.age : 0}-${G.nr}-${paint.version}`;
+  return (iconCache[ck] ??= snap(portraitModel(kind, key)));
 }
 export function circ(c: CanvasRenderingContext2D, x: number, y: number, r: number, col: string) {
   c.fillStyle = col;

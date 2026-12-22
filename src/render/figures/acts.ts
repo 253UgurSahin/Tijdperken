@@ -15,7 +15,7 @@ function makeAct(key: string): Act | null {
   return uniform ? onFoot(uniform) : rider ? onHorse(rider) : machineAct(key);
 }
 
-/** Hoe deze soldaat of vijand zich gedraagt, of null als sync.ts hem nog tekent. */
+/** Hoe deze soldaat of vijand zich gedraagt (null: van deze soort is er geen figuur). */
 export function actOf(e: Fighter): Act | null {
   const key = fighterKey(e);
   let act = acts.get(key);

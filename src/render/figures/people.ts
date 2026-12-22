@@ -262,7 +262,8 @@ function goldenAge(b: ShapeBuilder, sex: Sex): void {
     loose: 0.02,
     folds: sex === 'm' ? 7 : 11,
   });
-  shoulderCape(b, sex, { part: PART.cloak, tint: TINT.clothB, from: 1.27 });
+  // (ruim genoeg om over de witte kraag te vallen)
+  shoulderCape(b, sex, { part: PART.cloak, tint: TINT.clothB, from: 1.27, loose: 0.05 });
 }
 
 /** Industrie: hemd met vest, broek en pet, of blouse, lange rok en omslagdoek. */

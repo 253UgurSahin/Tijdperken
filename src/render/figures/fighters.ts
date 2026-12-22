@@ -3,11 +3,11 @@ import type { Foe, Target, Unit } from '../../types';
 import { store } from '../../core/store';
 import { B } from '../../data/buildings';
 import { unitRank } from '../../game/army';
-import { FOEK } from '../people';
 import { clip } from './bake';
 import type { Actor } from './draw';
 import type { Look } from './dress';
 import { BLOWS, type Weapon } from './fightclips';
+import { FOE_KEYS } from './foes';
 import { burn, muzzleFire } from './shots';
 import { frame, moveRole, newRole, play, readPlace, turnTo, walkAlong, type Pace, type Role } from './stage';
 import { teamColour } from './team';
@@ -20,7 +20,7 @@ export type Fighter = Unit | Foe;
 export function fighterKey(e: Fighter): string {
   if (e.kind === 'u') return e.k;
   if (e.rival) return e.uk!; // (een soldaat van een rivaal heeft altijd een soort: zie spawnRivalUnit)
-  return e.boss ? 'baas' + e.boss : FOEK[e.type];
+  return e.boss ? 'baas' + e.boss : FOE_KEYS[e.type];
 }
 /** Zo komt een soort soldaat of vijand op het toneel, en zo gedraagt hij zich daar. */
 export interface Act {

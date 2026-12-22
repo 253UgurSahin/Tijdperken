@@ -383,8 +383,19 @@ const KINDS: Record<string, (b: ShapeBuilder) => void> = {
   baas5: colonel,
   baas8: vex,
 };
+/** De sleutel van elke vijandsoort, in dezelfde volgorde als FOES in data/units.ts. */
+export const FOE_KEYS = [
+  'wolf',
+  'plunder',
+  'barbarian',
+  'raider',
+  'pirate',
+  'merc',
+  'armored',
+  'drone',
+  'spacepirate',
+];
 /** De naam van een vijandfiguur: 'vijand-' met de soort (of 'baas' met het tijdperk van een kampioen). */
 export const foeKind = (key: string): string => 'vijand-' + key;
-export const isFootFoe = (key: string): boolean => key in KINDS;
 
 for (const [key, build] of Object.entries(KINDS)) defineFigure(foeKind(key), build);
