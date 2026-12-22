@@ -6,9 +6,11 @@ import { AGES } from '../data/ages';
 import { SET } from '../core/settings';
 import { B, BKEYS, CATS } from '../data/buildings';
 import { RES } from '../data/resources';
+import { MOST_PEOPLE } from '../data/population';
 import { UNITS } from '../data/units';
 import { mul } from '../game/bonus';
 import { has } from '../game/economy';
+import { popCap } from '../game/entities';
 import { ruleAllowsBuilding } from '../game/mods';
 import { buildCost, lackText } from '../game/placement';
 import { G } from '../game/state';
@@ -46,7 +48,9 @@ export function bShort(k: string): string {
   if (d.wonder) return d.perk!;
   if (d.road) return 'Gebouwen aan de weg werken · sleep om aan te leggen';
   if (d.wall) return d.gate ? 'Eigen volk door, vijand niet' : `Muur · ${d.hp} leven · sleep een lijn`;
-  if (d.pop) return `+${d.pop} inwoners`;
+  // (is er al plek voor het hoogste aantal, dan helpt nog een woning niet)
+  if (d.pop)
+    return popCap() < MOST_PEOPLE ? `+${d.pop} inwoners` : `Je hebt al plek voor ${MOST_PEOPLE} inwoners`;
   // Versiering: sfeer voor huizen in de buurt, en soms hulp voor akkers
   if (d.cat === 'deco') return charmText(k);
   // Een molen heeft niets nodig: die maakt vanzelf iets

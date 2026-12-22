@@ -12,6 +12,7 @@ import { placeFor } from './formation';
 import { burn } from './fire';
 import { floater } from './fx';
 import { giveOrder } from './orders';
+import { wantsVillager } from './population';
 import { G } from './state';
 import { mul } from './bonus';
 import { bRate, lvlOf, towerDamage } from './upgrades';
@@ -122,11 +123,13 @@ export function bUpdate(b: Building, dt: number): void {
   if (b.type === 'townhall') {
     if (!G.training) {
       const c = trainCost();
-      if ((G.autoTrain || G.trainQ > 0) && popNow() < popCap() && G.res.food >= c + (G.trainQ > 0 ? 0 : 30)) {
+      // Wat jij vraagt gaat voor. Anders traint het vanzelf, zolang er plek en werk is (zie game/population.ts)
+      const asked = G.trainQ > 0 && popNow() < popCap();
+      if (asked ? G.res.food >= c : G.res.food >= c + 30 && wantsVillager()) {
         G.res.food -= c;
         G.training = true;
         G.trainT = 0;
-        if (G.trainQ > 0) G.trainQ--;
+        if (asked) G.trainQ--;
       }
     } else {
       G.trainT += dt;

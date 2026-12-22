@@ -3,6 +3,7 @@ import type { Errand, Villager } from '../types';
 import { B } from '../data/buildings';
 import { GATHER, RES } from '../data/resources';
 import { avail } from '../game/caches';
+import { campInTheWay } from '../game/sources';
 import { hasNoWork } from '../game/villagers';
 import { G, bById } from '../game/state';
 import { portrait } from '../render/icons';
@@ -79,7 +80,7 @@ function jobChip(job: string, chosen: boolean): string {
     name = job === 'auto' ? 'Vanzelf' : job === 'build' ? 'Bouwen' : RES[job].n,
     missing = !plain && !avail[job];
   let tip = 'Vaste taak: ' + name.toLowerCase();
-  if (missing) tip = 'Niet in je gebied';
+  if (missing) tip = campInTheWay(job) ? 'Een kamp jaagt iedereen daar weg' : 'Niet in je gebied';
   else if (job === 'auto') tip = 'Werkt op wat het hardst nodig is';
   return `<button class="chip ${chosen ? 'on' : ''}" data-job="${job}" ${missing ? 'disabled' : ''} title="${tip}">${plain ? '' : gem(job)}${name}</button>`;
 }

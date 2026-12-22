@@ -8,6 +8,7 @@ import { NI } from '../data/nodes';
 import { GATHER, RES } from '../data/resources';
 import { avail, goal, powerDem, powerRatio, powerSup, usePerMin, wanted } from './caches';
 import { popCap, popNow } from './entities';
+import { noRoomText } from './population';
 import { G } from './state';
 import { darkness } from './time';
 import { roadLinked } from './roads';
@@ -78,7 +79,7 @@ export function waitReason(b: Building): string {
   }
   // Een kazerne of werkplaats: alleen als er iets in de wachtrij staat
   if (!b.q.length) return '';
-  if (b.blocked || popNow() >= popCap()) return 'Geen plek: bouw meer woningen';
+  if (b.blocked || popNow() >= popCap()) return noRoomText() || 'Wacht op een vrije plek';
   return d.power ? powerReason() : '';
 }
 

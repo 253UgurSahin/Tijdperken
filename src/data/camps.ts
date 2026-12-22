@@ -11,6 +11,12 @@ export const GROWN_LOOT = 0.25;
 /** Zoveel bewakers heeft een kamp: meer in een zwaarder kamp, en één erbij voor elke keer dat het groeide. */
 export const campGuards = (tier: number, grown = 0): number => 3 + tier * 2 + grown;
 
+/**
+ * Binnen zoveel tegels van een kamp jagen de bewakers iedereen weg. Daar gaat niemand uit zichzelf werken zolang het
+ * kamp er staat: anders loopt een half dorp de hele dag heen en weer tussen het koper en de schuilplaats.
+ */
+export const GUARDED_WITHIN = 14;
+
 /** Zoveel van hen lopen rondes in plaats van op hun post te staan. */
 export const patrolSize = (guards: number): number => (guards >= 8 ? 2 : guards >= 4 ? 1 : 0);
 

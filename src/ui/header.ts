@@ -9,6 +9,7 @@ import { TECH } from '../data/tech';
 import { powerDem, powerSup } from '../game/caches';
 import { has } from '../game/economy';
 import { popCap, popNow } from '../game/entities';
+import { MOST_PEOPLE } from '../data/population';
 import { isMarching, isRaider } from '../game/military';
 import { buildCost, chunkCost, lackText } from '../game/placement';
 import { G } from '../game/state';
@@ -49,6 +50,10 @@ export function updateHeader() {
   const cap = popCap(),
     pn = popNow();
   $('#popStat b').textContent = `${pn}/${cap}`;
+  $('#popStat').title =
+    cap < MOST_PEOPLE
+      ? 'Inwoners en plek in woningen'
+      : `Je dorp is op zijn grootst: hoogstens ${MOST_PEOPLE} inwoners`;
   $('#popStat').classList.toggle(
     'bad',
     pn >= cap && G.bs.some(b => b.type !== 'townhall' && B[b.type].pop && b.done),

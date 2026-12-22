@@ -2,7 +2,15 @@
 import type { Building, Camp, Cost, Foe, Target } from '../types';
 import { store } from '../core/store';
 import { TAU } from '../config';
-import { GROWN_HP, GROW_DAYS, MOST_GROWN, campGuards, campLoot as lootOf, patrolSize } from '../data/camps';
+import {
+  GROWN_HP,
+  GROW_DAYS,
+  GUARDED_WITHIN,
+  MOST_GROWN,
+  campGuards,
+  campLoot as lootOf,
+  patrolSize,
+} from '../data/camps';
 import { dist } from '../util/math';
 import { mul } from './bonus';
 import { spawnFoe } from './entities';
@@ -25,6 +33,10 @@ export function campById(id: number): Camp | undefined {
   }
   return campMap.get(id);
 }
+
+/** Het kamp dat deze plek bewaakt, als dat er is. */
+export const campGuarding = (x: number, y: number): Camp | undefined =>
+  G.camps.find(c => c.alive && dist(x, y, c.x + 1, c.y + 1) < GUARDED_WITHIN);
 
 /** Wat jij krijgt als je dit kamp verovert. */
 export const campLoot = (c: Camp): Cost => lootOf(c.tier, c.grown, mul('loot'));

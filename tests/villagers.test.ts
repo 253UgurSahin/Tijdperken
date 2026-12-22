@@ -1,18 +1,21 @@
 // Dorpelingen: slim werk kiezen, ieder een eigen plek, klussen met Shift, en vluchten en weer aan het werk.
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Building, Foe, Villager } from '../src/types';
+import type { Building, Camp, Foe, Villager } from '../src/types';
 import { W } from '../src/config';
 import { B } from '../src/data/buildings';
 import { NODES } from '../src/data/nodes';
 import { ELBOW_ROOM, HUNGER_FIRST, MOST_AT_SOURCE, WISH_LASTS, workPull } from '../src/data/work';
-import { computeAvail, computeCaches, litAt } from '../src/game/caches';
+import { avail, computeAvail, computeCaches, litAt } from '../src/game/caches';
 import { runCommand } from '../src/game/commands';
 import { checkCommand } from '../src/game/commands/shapes';
 import { demolish } from '../src/game/demolish';
-import { spawnFoe, spawnVillager } from '../src/game/entities';
+import { placeBuilding, spawnFoe, spawnVillager } from '../src/game/entities';
 import { isCheering } from '../src/game/joy';
+import { canPlace } from '../src/game/placement';
 import { loadGame, serialize } from '../src/game/save';
+import { campInTheWay } from '../src/game/sources';
 import { G, newGame } from '../src/game/state';
+import { areaAround, findWork } from '../src/game/work';
 import { farmSlots } from '../src/game/upgrades';
 import { hasNoWork } from '../src/game/villagers';
 import { dist } from '../src/util/math';
@@ -417,6 +420,104 @@ describe('gevaar', () => {
     expect(v.errand?.id).toBe(site.id);
     G.clock = 7;
     expect(playUntil(() => site.done, 90)).toBe(true);
+  });
+});
+
+describe('een plek waar niemand kan komen', () => {
+  /** Een stukje eigen land van 5 bij 5 met een dichte muur eromheen, zonder poort. */
+  function walledIn(): { x: number; y: number; walls: Building[] } {
+    const spot = build('hut', 9, false),
+      { x, y } = spot,
+      walls: Building[] = [];
+    demolish(spot);
+    for (let dy = -3; dy <= 3; dy++)
+      for (let dx = -3; dx <= 3; dx++) {
+        const i = (y + dy) * W + x + dx;
+        if (node[i]) [node[i], amt[i]] = [0, 0];
+        if (Math.max(Math.abs(dx), Math.abs(dy)) === 3)
+          walls.push(placeBuilding('palisade', x + dx, y + dy, true));
+      }
+    return { x, y, walls };
+  }
+
+  it('daar mag je niet bouwen, en je hoort waarom', () => {
+    const { x, y } = walledIn();
+    expect(canPlace('hut', x, y, true)).toBe('Hier kunnen je dorpelingen niet komen');
+  });
+
+  it('een bouwplaats die er al staat, legt het dorp niet stil', () => {
+    people(6);
+    const { x, y, walls } = walledIn(),
+      site = placeBuilding('hut', x, y, false);
+    play(25);
+    expect(G.vs.some(v => v.tgt?.k === 'site')).toBe(false);
+    expect(G.vs.filter(v => v.state === 'gather' || v.state === 'walk').length).toBeGreaterThan(4);
+    // Gaat de muur open, dan bouwen ze hem alsnog
+    walls.forEach(demolish);
+    expect(playUntil(() => site.done, 60)).toBe(true);
+  });
+
+  it('een bron waar je niet bij kunt, telt niet mee', () => {
+    const { x, y, walls } = walledIn();
+    for (const i of sources('stone')) amt[i] = 0;
+    const rock = NODES.findIndex(n => n?.res === 'stone'),
+      i = y * W + x + 1;
+    [node[i], amt[i]] = [rock, 50];
+    computeAvail();
+    expect(avail.stone).toBeFalsy();
+    demolish(walls[0]);
+    demolish(walls[1]);
+    computeAvail();
+    expect(avail.stone).toBeTruthy();
+  });
+});
+
+describe('een kamp bij de bron', () => {
+  /** Alleen nog steen bij elkaar, met een kamp ernaast. */
+  function stoneWithCamp(): { camp: Camp; at: number } {
+    const [at, ...others] = sources('stone'),
+      x = at % W,
+      y = (at / W) | 0;
+    for (const i of others) if (dist(i % W, (i / W) | 0, x, y) > 4) amt[i] = 0;
+    const camp: Camp = { id: 9001, kind: 'c', x: x + 5, y, tier: 0, hp: 500, mhp: 500, alive: true };
+    G.camps.push(camp);
+    computeAvail();
+    return { camp, at };
+  }
+
+  it('gaat niemand uit zichzelf steen halen, tot het kamp verslagen is', () => {
+    const { camp } = stoneWithCamp(),
+      [v] = people(1);
+    expect(avail.stone).toBeFalsy();
+    expect(campInTheWay('stone')).toBe(camp);
+    expect(findWork(v, 'stone', false)).toBeNull();
+    camp.alive = false;
+    computeAvail();
+    expect(avail.stone).toBeTruthy();
+    expect(campInTheWay('stone')).toBeNull();
+    expect(findWork(v, 'stone', false)).not.toBeNull();
+  });
+
+  it('mag je er zelf wel iemand heen sturen', () => {
+    const { at } = stoneWithCamp(),
+      [v] = people(1);
+    expect(findWork(v, 'stone', false, areaAround(at % W, (at / W) | 0))).not.toBeNull();
+  });
+
+  it('een kamp verder weg houdt niemand tegen', () => {
+    const [near] = sources('wood');
+    G.camps.push({
+      id: 9002,
+      kind: 'c',
+      x: (near % W) + 30,
+      y: (near / W) | 0,
+      tier: 0,
+      hp: 1,
+      mhp: 1,
+      alive: true,
+    });
+    computeAvail();
+    expect(avail.wood).toBeTruthy();
   });
 });
 

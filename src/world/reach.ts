@@ -96,6 +96,11 @@ export function connected(parts: Int32Array, a: number, b: number): boolean {
   const from = partsAt(parts, a);
   return partsAt(parts, b).some(part => from.includes(part));
 }
+/** Kunnen je dorpelingen van tegel a naar tegel b lopen, over je eigen land? */
+export const villagersReach = (a: number, b: number): boolean => connected(partsFor(false), a, b);
+/** Kunnen je dorpelingen vanaf het stamhuis op deze tegel komen? */
+export const reachFromHome = (x: number, y: number): boolean =>
+  villagersReach((G.home.y | 0) * W + (G.home.x | 0), (y | 0) * W + (x | 0));
 function partsAt(parts: Int32Array, i: number): number[] {
   if (parts[i]) return [parts[i]];
   const x = i % W,

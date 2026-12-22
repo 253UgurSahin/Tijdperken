@@ -2,7 +2,7 @@
 import type { Building, VTarget, Villager } from '../types';
 import { W } from '../config';
 import { B } from '../data/buildings';
-import { gatherPull } from '../data/economy';
+import { gatherPull, plentyOf } from '../data/economy';
 import { NODES } from '../data/nodes';
 import { BASEW, GATHER } from '../data/resources';
 import {
@@ -16,7 +16,9 @@ import {
   workPull,
 } from '../data/work';
 import { dist } from '../util/math';
+import { villagersReach } from '../world/reach';
 import { amt, claims, node, unreach } from '../world/world';
+import { campGuarding } from './camps';
 import { avail, broken, farmCnt, litAt, siteCnt, usePerMin, wanted, wished, wr } from './caches';
 import { isRaider } from './military';
 import { isDamaged } from './repair';
@@ -36,6 +38,9 @@ type Area = { x: number; y: number; r: number };
 const middleX = (b: Building): number => b.x + B[b.type].size / 2;
 const middleY = (b: Building): number => b.y + B[b.type].size / 2;
 const farFrom = (v: Villager, b: Building): number => dist(v.x, v.y, middleX(b), middleY(b));
+/** Kan hij bij dit gebouw komen? Anders kiest een heel dorp steeds hetzelfde werk waar niemand bij kan. */
+const canGetTo = (v: Villager, b: Building): boolean =>
+  villagersReach((v.y | 0) * W + (v.x | 0), (middleY(b) | 0) * W + (middleX(b) | 0));
 /** Kun je hier nu werken? Overdag altijd, in het donker alleen bij licht. */
 const canSee = (night: boolean, x: number, y: number): boolean => !night || litAt(x, y);
 /** Kan hij bij deze boom of op deze akker (nog) werken, of is het daar te donker? */
@@ -56,7 +61,7 @@ export function pickSite(v: Villager, night: boolean): Building | null {
     const there = siteCnt.get(b.id) || 0;
     if (there >= most || !canSee(night, b.x + 0.5, b.y + 0.5)) continue;
     const score = farFrom(v, b) + there * BUILDER_THERE;
-    if (score >= bestScore) continue;
+    if (score >= bestScore || dangerFrom(b.x + 0.5, b.y + 0.5, 7) || !canGetTo(v, b)) continue;
     bestScore = score;
     best = b;
   }
@@ -77,7 +82,7 @@ export function pickBroken(v: Villager, night: boolean): Building | null {
     if (b.dead || there >= most || !canSee(needsLight, b.x + 0.5, b.y + 0.5)) continue;
     // (muren en torens gaan voor: die houden de rest veilig)
     const score = farFrom(v, b) + (B[b.type].wall || B[b.type].def || b.fire ? 0 : 12);
-    if (score >= bestScore) continue;
+    if (score >= bestScore || !canGetTo(v, b)) continue;
     bestScore = score;
     best = b;
   }
@@ -118,7 +123,7 @@ export const farmHasRoom = (b: Building, mine = false): boolean =>
 
 /** Werk van deze soort dat het beste bij hem past, of null als het er niet is. */
 export function findWork(v: Villager, res: string, night: boolean, area?: Area): Work | null {
-  const again = backToWork(v, res, night);
+  const again = backToWork(v, res, night, !!area);
   if (again) return again;
   const farm = res === 'food' ? bestFarm(v, night, area) : null;
   for (let k = 0; k < OTHER_TRIES; k++) {
@@ -131,8 +136,11 @@ export function findWork(v: Villager, res: string, night: boolean, area?: Area):
   }
   return farm;
 }
-/** Waar hij net mee bezig was: dezelfde boom of akker, zolang daar nog wat te halen is. */
-function backToWork(v: Villager, res: string, night: boolean): Work | null {
+/**
+ * Waar hij net mee bezig was: dezelfde boom of akker, zolang daar nog wat te halen is. `sentThere`: jij stuurde hem
+ * naar deze plek, dus hij durft ook dicht bij een kamp.
+ */
+function backToWork(v: Villager, res: string, night: boolean, sentThere: boolean): Work | null {
   const { keep } = v;
   if (!keep || keep.k === 'site' || keep.k === 'fix') return null;
   if (keep.k === 'farm') {
@@ -145,6 +153,7 @@ function backToWork(v: Villager, res: string, night: boolean): Work | null {
     y = ((i / W) | 0) + 0.5;
   if (!node[i] || !amt[i] || NODES[node[i]].res !== res) return null;
   if (unreach[i] > G.t || claims[i] > MOST_AT_SOURCE || !canSeeWork(night, keep)) return null;
+  if (!sentThere && campGuarding(x, y)) return null;
   return dangerFrom(x, y, 7) ? null : { res, tgt: keep, trip: dist(v.x, v.y, x, y) };
 }
 /** Een akker geeft altijd eten en raakt nooit op: die telt zoveel tegels dichterbij dan een struik. */
@@ -182,6 +191,15 @@ function goesFirst(res: string): number {
   return (wished[res] || 0) > G.res[res] ? WISH_FIRST : 1;
 }
 
+/**
+ * Is er al ruim genoeg van? Dan gaat niemand er uit zichzelf nog voor lopen: anders groeit een berg voedsel waar je
+ * niets mee kunt. Wie ermee bezig is, gaat iets langer door (twee grenzen, net als bij fabrieken).
+ */
+function isPlenty(v: Villager, res: string): boolean {
+  const goesOn = v.res === res && v.on !== 'rest';
+  return wanted[res] !== undefined && plentyOf(G.res[res], wanted[res], !goesOn);
+}
+
 /** Wat gaat hij halen? Eerst zijn vaste taak. Is daar niets voor, of heeft hij er geen, dan wat het beste past. */
 export function pickWork(v: Villager, night: boolean): Work | null {
   const fixed = v.job !== 'auto' && v.job !== 'build';
@@ -191,7 +209,7 @@ export function pickWork(v: Villager, night: boolean): Work | null {
   }
   if (v.job !== 'auto' && !G.selfWork) return null;
   // Het hardst nodige eerst: dan hoeven we de rest meestal niet eens te zoeken
-  const kinds = GATHER.filter(res => avail[res])
+  const kinds = GATHER.filter(res => avail[res] && !isPlenty(v, res))
     .map(res => ({ res, need: needFor(v, res) }))
     .sort((a, b) => b.need - a.need);
   let best: Work | null = null,
