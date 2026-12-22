@@ -17,6 +17,7 @@ mensen en dieren. Alleen spelen blijft zoals het was, zonder server en zonder in
 - **Samenwerken:** praten (met iedereen of alleen je team), een plek aanwijzen op de kaart en grondstoffen sturen.
 - **Even weg?** Je komt vanzelf terug in je dorp. Een vriend kan je dorp ook overnemen. De server bewaart het spel, dus
   jullie kunnen een andere dag verder.
+- **Verslagen?** Dan kijk je mee met de anderen, of je verlaat het spel.
 - **Eigen server:** één opdracht met Docker en hij draait (zie de README). De server rekent, je eigen computer tekent.
 
 **Beeld**
@@ -25,7 +26,10 @@ mensen en dieren. Alleen spelen blijft zoals het was, zonder server en zonder in
 - **Alle gebouwen opnieuw gemaakt:** van rieten hut met houtstapel tot flat met balkons en een raffinaderij vol buizen.
 - **Echte mensen:** dorpelingen, soldaten en vijanden hebben een echt lichaam, kleren die bij het tijdperk passen, en
   bewegen vloeiend. Ruiters, paarden, vee, wolven, kanonnen, tanks en drones zijn ook nieuw.
-- **Natuur:** bomen met echt blad, rotsen, riet langs het water, golven op zee, en gras dat langs een pad ophoudt.
+- **Wonderen en legendes** zijn echte bouwwerken: een Eiffeltoren van vakwerk, een Colosseum, een kathedraal, een draak
+  op een berg goud, een spookschip in de mist en een wereldboom met lantaarns.
+- **Natuur:** bomen met echt blad, rotsen, riet langs het water, golven op zee, en gras dat langs een pad ophoudt. De
+  bomen zijn op elke beeldkwaliteit gelijk, ook op Laag.
 - **Licht:** zon, schaduw en lucht werken samen zoals buiten. 's Nachts zie je lampen, vuur en verlichte ramen.
 - **Rook en stof** zijn echte pluimen die met de wind meedrijven.
 
@@ -36,6 +40,10 @@ mensen en dieren. Alleen spelen blijft zoals het was, zonder server en zonder in
 - **Een rij klussen:** met Shift en rechtsklik geef je klussen achter elkaar. Een groep verdeelt zich vanzelf.
 - **Een dorp dat leeft:** boeren, houthakkers en bouwers bewegen echt bij hun werk. Karren rijden met lading, op het erf
   liggen voorraden, en 's avonds zitten je mensen bij het vuur. Na een overwinning juicht iedereen.
+- **Een dorp loopt niet meer vast:** een automatische speler heeft hele spellen uitgespeeld en vond drie plekken waar het
+  misging. Een bouwplaats waar niemand kon komen, legde het hele dorp stil. Een kamp naast een ader joeg je mensen steeds
+  naar binnen. En soms vroeg de raadgever iets wat niet kon. Alle drie zijn opgelost.
+- **Hoogstens 200 inwoners** per dorp. Vanzelf trainen houdt plek vrij voor soldaten, en stopt als er geen werk meer is.
 
 **Leger**
 
