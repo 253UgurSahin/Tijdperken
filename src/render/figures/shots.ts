@@ -1,5 +1,5 @@
-// Vuur en rook uit de loop bij een schot.
-import { LAYER, emit } from '../particles';
+// Vuur en rook uit de loop bij een schot, en stof van hoeven en wielen.
+import { LAYER, emit, puff } from '../particles';
 import { METRE, type Role } from './stage';
 
 /** Zwart kruit (veel rook), een geweer, een automatisch wapen of een straal. */
@@ -47,4 +47,26 @@ export function muzzleFire(r: Role, how: Shot): void {
     const push = 0.55 + k * 0.3;
     emit(LAYER.soft, x, y, z, fx * push, 0.15 + k * 0.05, fz * push, long, 0.05, wide, 0xe6e3da, 0.5);
   }
+}
+
+/** Stof van hoeven of wielen: na elke `every` tegels een wolkje. */
+export function dust(r: Role, moved: number, every: number, wide = 0.08): void {
+  r.dusty += moved;
+  if (r.dusty < every) return;
+  r.dusty = 0;
+  const back = 0.18 * r.look.size;
+  puff(
+    LAYER.soft,
+    2,
+    r.x - Math.sin(r.angle) * back,
+    0.04,
+    r.z - Math.cos(r.angle) * back,
+    0.35,
+    0.12,
+    0.9,
+    wide * 0.6,
+    wide * 2.4,
+    0xb5a380,
+    0.32,
+  );
 }

@@ -1,12 +1,16 @@
 // Controleert de figuren: gave vormen, voeten op de grond en bewegingen die netjes rondlopen.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ROW_SIZE, clip, clipNames, poseRows } from '../src/render/figures/bake';
-import { bakeHumanClips } from '../src/render/figures/clips';
+import { bakeAllClips } from '../src/render/figures/clips';
 import { figureNames, figureShape } from '../src/render/figures/draw';
 import { villagerLook } from '../src/render/figures/dress';
 import '../src/render/figures/gear';
 import '../src/render/figures/people';
 import '../src/render/figures/foes';
+import '../src/render/figures/riders';
+import '../src/render/figures/beasts';
+import { BEAST, HORSE, OX, WOLF } from '../src/render/figures/beastrig';
+import { riderOf } from '../src/render/figures/mounts';
 import { boneMoves } from '../src/render/figures/pose';
 import { BONE_SLOTS, HUMAN, JOINT, mirror } from '../src/render/figures/rig';
 import type { Lod } from '../src/render/figures/shape';
@@ -15,7 +19,7 @@ import { BLOWS } from '../src/render/figures/fightclips';
 import { UNITS } from '../src/data/units';
 
 beforeAll(() => {
-  bakeHumanClips();
+  bakeAllClips();
 });
 
 describe('vormen van figuren', () => {
@@ -109,6 +113,49 @@ describe('bewegingen', () => {
         expect(slides.length, name).toBeGreaterThan(2);
         for (const s of slides) expect(Math.abs(s), name).toBeLessThan(0.012);
       }
+    }
+  });
+});
+
+describe('dieren en ruiters', () => {
+  it('laat hoeven en poten niet schuiven bij stappen, draven en rennen', () => {
+    const { rows } = poseRows();
+    for (const [frame, names] of [
+      [HORSE, ['horseWalk', 'horseTrot', 'horseGallop']],
+      [OX, ['oxWalk']],
+      [WOLF, ['wolfWalk', 'wolfTrot', 'wolfRun']],
+    ] as const)
+      for (const name of names) {
+        const c = clip(name);
+        for (const [bone, end] of [
+          [BEAST.foreL, frame.fore[2]],
+          [BEAST.hindL, frame.hind[2]],
+        ] as const) {
+          // (de punt van de hoef: daar kantelt hij om)
+          const toe = (k: number) =>
+            boneMoves(rows, (c.row + k) * ROW_SIZE, bone + 2, [end[0], 0, end[2] + end[1] * 0.75]);
+          let lowest = 9,
+            worst = 0,
+            standing = 0;
+          for (let k = 0; k < c.steps; k++) {
+            lowest = Math.min(lowest, toe(k)[1]);
+            if (toe(k)[1] > 0.004 || toe(k + 1)[1] > 0.004) continue;
+            standing++;
+            worst = Math.max(worst, Math.abs(toe(k + 1)[2] - toe(k)[2] + c.stride / c.steps));
+          }
+          expect(lowest, name).toBeGreaterThan(-0.01);
+          expect(standing, name).toBeGreaterThan(1);
+          expect(worst, name).toBeLessThan(0.03);
+        }
+      }
+  });
+
+  it('heeft voor elke ruiter een vorm en alle bewegingen te paard', () => {
+    for (const key of ['knight', 'cuirassier', 'raider', 'baas3']) {
+      const rider = riderOf(key)!;
+      expect(figureNames(), key).toContain(rider.kind);
+      for (const move of ['Guard', 'Ride', 'Gallop', 'Charge', 'Fight'])
+        expect(clipNames(), key).toContain(rider.weapon + move);
     }
   });
 });

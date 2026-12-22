@@ -1,6 +1,6 @@
 // Tekent alle figuren van één soort in één keer, hoeveel er ook rondlopen, in drie maten van detail.
 import * as T3 from 'three';
-import { bakeHumanClips } from './clips';
+import { bakeAllClips } from './clips';
 import { ROW_SIZE, poseRows } from './bake';
 import {
   FIGURE_UNIFORMS,
@@ -268,7 +268,7 @@ function poseTexture(): T3.DataTexture {
 export function startFigures(scene: T3.Object3D): void {
   if (parent) return;
   parent = scene;
-  bakeHumanClips();
+  bakeAllClips();
   FIGURE_UNIFORMS.uPoses.value = poseTexture();
   material = makeFigureMaterial();
   shadowMaterial = makeFigureShadow();

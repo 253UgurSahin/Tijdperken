@@ -7,22 +7,24 @@ import type { Shot } from './shots';
 import { KIT, soldierKind } from './soldiers';
 import { pick01 } from './vec';
 
-/** Het tenue van een soort soldaat of vijand. */
-export interface Uniform {
+/** De kleren van een soort soldaat of vijand. */
+export interface Dress {
   kind: string;
-  weapon: Weapon;
   /** Grootte ten opzichte van een gewone dorpeling. */
   size: number;
   /** Kleuren waaruit elk zijn eigen kleren kiest. */
   clothA: number[];
   clothB: number[];
-  /** Vuur en rook bij een schot. */
-  shot?: Shot;
   /** Kans op een baard, en hoeveel daarvan een lange is. */
   beard?: number;
   longBeard?: number;
   /** Losse delen: van elk rijtje krijgt iedereen er één (0 = niets). */
   choose?: number[][];
+}
+/** Iemand te voet heeft ook een eigen wapen en misschien vuur en rook bij een schot. */
+export interface Uniform extends Dress {
+  weapon: Weapon;
+  shot?: Shot;
 }
 
 const FURS = [0x8a6a48, 0x7a5a3c, 0x9a7a54, 0x6b4e36],
@@ -249,7 +251,7 @@ export const uniformOf = (key: string): Uniform | undefined => UNIFORMS[key];
 const bit = (part: number): number => (part ? 1 << (part - 1) : 0);
 
 /** Hoe deze soldaat eruitziet: kleren, haar en baard hangen af van zijn nummer, mantel en goud van zijn rang. */
-export function fighterLook(u: Uniform, id: number, rank: number): Look {
+export function fighterLook(u: Dress, id: number, rank: number): Look {
   const r = (n: number) => pick01(id * 13.7 + n * 7.3);
   let parts = bit(r(1) < 0.7 ? KIT.shortHair : KIT.longHair);
   if (r(2) < (u.beard ?? 0)) parts |= bit(r(3) < (u.longBeard ?? 0.12) ? KIT.longBeard : KIT.beard);

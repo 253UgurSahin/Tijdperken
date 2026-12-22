@@ -138,11 +138,11 @@ export interface Holding {
 }
 
 /** Een plek met draaiing: een bot of een ding in de hand. */
-interface Place {
+export interface Place {
   at: V3;
   turn: Rot;
 }
-const onPlace = (p: Place, v: V3): V3 => add(p.at, turned(p.turn, v));
+export const onPlace = (p: Place, v: V3): V3 => add(p.at, turned(p.turn, v));
 
 /** Schrijf de stand van één bot weg: drie rijen van vier getallen (draaiing en verschuiving). */
 export function writeBone(
@@ -181,7 +181,7 @@ export function bendJoint(from: V3, to: V3, a: number, b: number, pole: V3): { m
 }
 
 /** Een bot dat langs `dir` loopt en scharniert om `hinge`: de draaiing vanaf de ruststand. */
-function boneTurn(dir: V3, hinge: V3, restDir: V3, restHinge: V3): Rot {
+export function boneTurn(dir: V3, hinge: V3, restDir: V3, restHinge: V3): Rot {
   const h = square(hinge, dir),
     h0 = square(restHinge, restDir);
   return turnBoth(axesTurn(dir, h, cross(dir, h)), turnBack(axesTurn(restDir, h0, cross(restDir, h0))));

@@ -4,55 +4,55 @@ import { store } from '../../core/store';
 import { B } from '../../data/buildings';
 import { unitRank } from '../../game/army';
 import { FOEK } from '../people';
+import { clip } from './bake';
+import type { Actor } from './draw';
+import type { Look } from './dress';
 import { BLOWS, type Weapon } from './fightclips';
 import { muzzleFire } from './shots';
-import { frame, moveRole, newRole, play, readPlace, turnTo, walkAlong, type Role } from './stage';
+import { frame, moveRole, newRole, play, readPlace, turnTo, walkAlong, type Pace, type Role } from './stage';
 import { teamColour } from './team';
-import { fighterLook, uniformOf, type Uniform } from './uniforms';
+import { fighterLook, type Uniform } from './uniforms';
 import { clamp01, pick01 } from './vec';
 
 export type Fighter = Unit | Foe;
 
-/** De sleutel van zijn tenue: de soort soldaat, de soort vijand, of 'baas' met het tijdperk van een kampioen. */
-function uniformKey(e: Fighter): string {
+/** Wat voor soldaat of vijand het is: de soort, of 'baas' met het tijdperk van een kampioen. */
+export function fighterKey(e: Fighter): string {
   if (e.kind === 'u') return e.k;
   if (e.rival) return e.uk!; // (een soldaat van een rivaal heeft altijd een soort: zie spawnRivalUnit)
   return e.boss ? 'baas' + e.boss : FOEK[e.type];
 }
-/** Het tenue van deze soldaat of vijand, of undefined als hij (nog) niet te voet is. */
-export const uniformFor = (e: Fighter): Uniform | undefined => uniformOf(uniformKey(e));
+/** Zo komt een soort soldaat of vijand op het toneel, en zo gedraagt hij zich daar. */
+export interface Act {
+  /** Hoe hoog hij is (meters): voor het detail en voor de naam boven een kampioen. */
+  tall: number;
+  /** Straal van zijn ring (tegels). */
+  wide: number;
+  start(e: Fighter): Role;
+  /** Eén beeldje: plek, beweging, klappen en schoten. `reach` = hoe ver zijn wapen reikt. */
+  step(r: Role, e: Fighter, reach: number): void;
+  /** Gesneuveld: hoe hij er `age` seconden later bij ligt. Geeft terug hoe lang het vallen duurt (seconden). */
+  fall(r: Role, age: number): number;
+}
+
+/** Kleuren en losse delen van een figuur aantrekken. */
+export function wear(a: Actor, look: Look): void {
+  a.kind = look.kind;
+  a.clothA = look.clothA;
+  a.clothB = look.clothB;
+  a.hair = look.hair;
+  a.skin = look.skin;
+  a.parts = look.parts;
+}
+export const rankOf = (e: Fighter): number => (e.kind === 'u' ? unitRank(e) : 0);
 
 /** De namen van de bewegingen per wapen (één keer samengesteld, niet elk beeldje). */
 const MOVES = Object.fromEntries(
   (Object.keys(BLOWS) as Weapon[]).map(w => [
     w,
-    { guard: w + 'Guard', march: w + 'March', rush: w + 'Rush', run: w + 'Run', fight: w + 'Fight' },
+    { guard: w + 'Guard', fight: w + 'Fight', slow: w + 'March', middle: w + 'Rush', fast: w + 'Run' },
   ]),
-) as Record<Weapon, { guard: string; march: string; rush: string; run: string; fight: string }>;
-
-/** Een nieuwe soldaat of vijand op het toneel. */
-export function fighterRole(e: Fighter, uniform: Uniform): Role {
-  const r = newRole(e, fighterLook(uniform, e.id, 0), '');
-  r.timerBefore = e.cd;
-  dress(r, e, uniform);
-  return r;
-}
-/** Kleren en teamkleur; een nieuwe rang geeft een mantel en later goud. */
-function dress(r: Role, e: Fighter, uniform: Uniform): void {
-  const body = r.actors[0];
-  body.team = teamColour(e);
-  const rank = e.kind === 'u' ? unitRank(e) : 0,
-    key = uniform.kind + rank;
-  if (r.lookKey === key) return;
-  r.lookKey = key;
-  const look = (r.look = fighterLook(uniform, e.id, rank));
-  body.kind = look.kind;
-  body.clothA = look.clothA;
-  body.clothB = look.clothB;
-  body.hair = look.hair;
-  body.skin = look.skin;
-  body.parts = look.parts;
-}
+) as Record<Weapon, Pace & { guard: string; fight: string }>;
 
 const aim = { x: 0, z: 0 };
 /** Waar zijn doel staat (van een gebouw het midden). Geeft false als er geen doel (meer) is. */
@@ -66,37 +66,86 @@ function readAim(t: Target | null): boolean {
 /** Hoe ver hij kan slaan of schieten, met wat ruimte (gebouwen en grote doelen zijn dikker dan een punt). */
 const ALMOST = 1.6;
 
-/** Eén soldaat of vijand bijwerken: plek, beweging, klappen en schoten. */
-export function actFighter(r: Role, e: Fighter, uniform: Uniform, reach: number): void {
-  dress(r, e, uniform);
-  readPlace(e);
-  const moved = moveRole(r, 0, 0),
-    moves = MOVES[uniform.weapon];
-  // De herlaadtijd (cd) springt omhoog op het moment van een klap of schot, en loopt daarna terug naar nul
-  const cd = e.cd;
-  if (cd > r.timerBefore + 0.02) {
+/** Net een klap of schot? De herlaadtijd (cd) springt dan omhoog, en loopt daarna terug naar nul. */
+export function struck(r: Role, e: Fighter): boolean {
+  const cd = e.cd,
+    hit = cd > r.timerBefore + 0.02;
+  if (hit) {
     r.hits++;
     r.rate = cd;
-    if (uniform.shot && r.onScreen) muzzleFire(r, uniform.shot);
   }
   if (cd !== r.timerBefore) r.beat = frame.time;
   r.timerBefore = cd;
-  if (r.speed > 0.35) {
-    walkAlong(r, moved, moves.march, moves.rush, moves.run);
-    return;
-  }
-  const hasAim = readAim(e.tgt),
-    near = hasAim && Math.hypot(aim.x - r.x, aim.z - r.z) < reach + ALMOST,
-    // (bij een geweer hoort herladen erbij, ook als er even niemand meer is)
-    loading = cd > 0 && frame.time - r.beat < 0.25 && (near || !!uniform.shot);
-  if (hasAim) turnTo(r, Math.atan2(aim.x - r.x, aim.z - r.z), 0.75);
-  if (near || loading) {
-    // Hoe ver hij is op weg naar de volgende klap (tussen twee speltikken in doorgerekend)
-    const left = cd + (1 - store.alpha) / 30,
-      ready = loading ? clamp01(1 - left / Math.max(0.05, r.rate)) : 0.9,
-      blows = BLOWS[uniform.weapon];
-    play(r, moves.fight, ((r.hits % blows) + ready) / blows, 0.12);
-    return;
-  }
-  play(r, moves.guard, frame.time / (9 + 2 * pick01(e.id)) + pick01(e.id * 3), 0.3);
+  return hit;
+}
+/** Waar hij op mikt, als er een doel is en dat dichtbij genoeg staat. */
+export interface Aiming {
+  /** Kijkrichting naar het doel (NaN zonder doel). */
+  angle: number;
+  near: boolean;
+  /** Hoe ver hij is op weg naar de volgende klap (0..1), of -1 als hij niet vecht. */
+  ready: number;
+}
+const aiming: Aiming = { angle: NaN, near: false, ready: -1 };
+/** `reloads` = herladen hoort bij het wapen, dus hij gaat ermee door als er even geen vijand meer is. */
+export function aimOf(r: Role, e: Fighter, reach: number, reloads: boolean): Aiming {
+  const hasAim = readAim(e.tgt);
+  aiming.angle = hasAim ? Math.atan2(aim.x - r.x, aim.z - r.z) : NaN;
+  aiming.near = hasAim && Math.hypot(aim.x - r.x, aim.z - r.z) < reach + ALMOST;
+  const loading = e.cd > 0 && frame.time - r.beat < 0.25 && (aiming.near || reloads);
+  // (tussen twee speltikken in doorgerekend)
+  const left = e.cd + (1 - store.alpha) / 30;
+  aiming.ready = loading ? clamp01(1 - left / Math.max(0.05, r.rate)) : aiming.near ? 0.9 : -1;
+  return aiming;
+}
+/** Een tijd die bij elk figuur anders loopt, zodat ze niet allemaal tegelijk om zich heen kijken. */
+export const ownTime = (e: Fighter): number => frame.time / (9 + 2 * pick01(e.id)) + pick01(e.id * 3);
+
+/** Iemand die valt: naar voren of naar achteren. */
+export function fallDown(r: Role, age: number): number {
+  const name = r.e.id % 2 ? 'fallBack' : 'fallFront',
+    long = clip(name).seconds;
+  play(r, name, Math.min(0.9999, age / long), 0.1);
+  return long;
+}
+
+/** Een soldaat of vijand te voet. */
+export function onFoot(uniform: Uniform): Act {
+  const moves = MOVES[uniform.weapon],
+    blows = BLOWS[uniform.weapon];
+  /** Kleren en teamkleur; een nieuwe rang geeft een mantel en later goud. */
+  const dress = (r: Role, e: Fighter) => {
+    const body = r.actors[0],
+      key = uniform.kind + rankOf(e);
+    body.team = teamColour(e);
+    if (r.lookKey === key) return;
+    r.lookKey = key;
+    r.look = fighterLook(uniform, e.id, rankOf(e));
+    wear(body, r.look);
+  };
+  return {
+    tall: 1.76,
+    wide: 0.24,
+    start(e) {
+      const r = newRole(e, fighterLook(uniform, e.id, 0), '');
+      r.timerBefore = e.cd;
+      dress(r, e);
+      return r;
+    },
+    step(r, e, reach) {
+      dress(r, e);
+      readPlace(e);
+      const moved = moveRole(r, 0, 0);
+      if (struck(r, e) && uniform.shot && r.onScreen) muzzleFire(r, uniform.shot);
+      if (r.speed > 0.35) {
+        walkAlong(r, moved, moves);
+        return;
+      }
+      const { angle, ready } = aimOf(r, e, reach, !!uniform.shot);
+      if (angle === angle) turnTo(r, angle, 0.75);
+      if (ready >= 0) play(r, moves.fight, ((r.hits % blows) + ready) / blows, 0.12);
+      else play(r, moves.guard, ownTime(e), 0.3);
+    },
+    fall: fallDown,
+  };
 }

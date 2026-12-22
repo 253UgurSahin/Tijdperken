@@ -1,18 +1,22 @@
 // Alle bewegingen van mensen: staan, lopen, dragen, werken, praten, zitten en vallen.
 import { humanClip } from './bake';
+import { bakeBeastClips } from './beastrig';
 import { bakeFightClips } from './fightclips';
+import { bakeRideClips } from './rideclips';
 import { STAND, type Holding, type Stance } from './pose';
 import { JOG, RUN, WALK, stepStance, type Gait } from './motion';
 import { breathe, carrying, keyed, lean, wave } from './moves';
 
-/** Maakt alle bewegingen van dorpelingen klaar (één keer, bij het starten). */
-export function bakeHumanClips(): void {
+/** Maakt alle bewegingen klaar, van mensen, dieren en machines (één keer, bij het starten). */
+export function bakeAllClips(): void {
   standing();
   walking();
   working();
   resting();
   falling();
   bakeFightClips();
+  bakeRideClips();
+  bakeBeastClips();
 }
 
 // ---- Staan, praten, zwaaien ----

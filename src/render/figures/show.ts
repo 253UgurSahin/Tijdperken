@@ -14,9 +14,9 @@ import { markOrder } from '../effects';
 import { outlineOn } from '../outline';
 import { LAYER, puff } from '../particles';
 import { S3 } from '../scene';
-import { clip } from './bake';
 import { beginFigures, endFigures, startFigures, type Outline } from './draw';
-import { actFighter, fighterRole, uniformFor, type Fighter } from './fighters';
+import { actOf } from './acts';
+import { fallDown, type Fighter } from './fighters';
 import './gear';
 import { MARK, beginMarks, endMarks, mark, startMarks } from './marks';
 import './people';
@@ -27,7 +27,6 @@ import {
   drawRole,
   frame,
   place,
-  play,
   readPlace,
   sawHit,
   selectionRing,
@@ -47,7 +46,9 @@ const villagers = new Map<number, Role>(),
 interface Fallen {
   r: Role;
   at: number;
-  name: string;
+  /** Hoe hij valt (zie Act in fighters.ts), en hoe hoog hij was. */
+  act: (r: Role, age: number) => number;
+  tall: number;
   landed: boolean;
 }
 const fallen: Fallen[] = [];
@@ -102,13 +103,13 @@ function showVillager(v: Villager): void {
   r.onScreen = true;
 }
 /** Heeft deze soldaat of vijand een nieuw figuur? (Paarden, wagens en machines tekent sync.ts nog zelf.) */
-export const onStage = (e: Fighter): boolean => uniformFor(e) !== undefined;
+export const onStage = (e: Fighter): boolean => actOf(e) !== null;
 
 function showFighter(e: Fighter): void {
-  const uniform = uniformFor(e);
-  if (!uniform) return;
+  const act = actOf(e);
+  if (!act) return;
   let r = fighters.get(e.id);
-  if (!r) fighters.set(e.id, (r = fighterRole(e, uniform)));
+  if (!r) fighters.set(e.id, (r = act.start(e)));
   r.e = e;
   r.frame = frame.n;
   const chosen = e.kind === 'u' && sel.us.has(e.id);
@@ -122,7 +123,7 @@ function showFighter(e: Fighter): void {
     r.orderZ = e.gy;
   }
   readPlace(e);
-  const depth = depthInView(place.x, 0.3, place.z, 1.2 * r.look.size);
+  const depth = depthInView(place.x, 0.3, place.z, 1.2 * r.look.size * Math.max(1, act.tall / 1.76));
   // (wie vlucht, vervaagt aan de rand van de kaart)
   r.shown = e.kind === 'f' && e.retreat ? e.alpha : 1;
   if (!depth || r.shown <= 0.05) {
@@ -131,7 +132,7 @@ function showFighter(e: Fighter): void {
     e.ry = r.z;
     return;
   }
-  actFighter(r, e, uniform, e.kind === 'u' ? UNITS[e.k].r : e.r);
+  act.step(r, e, e.kind === 'u' ? UNITS[e.k].r : e.r);
   e.rx = r.x;
   e.ry = r.z;
   if (sawHit(r, e.flash || 0)) sparks(r);
@@ -139,18 +140,19 @@ function showFighter(e: Fighter): void {
     big = e.kind === 'f' && e.boss ? r.look.size : 1;
   if (frame.dots) mark(MARK.dot, r.x, r.z, 0.25 * big * frame.dotGrow, colour, 0.94);
   else {
-    mark(MARK.shade, r.x, r.z, 0.2 * r.look.size, 0, 0.34 * r.shown, 0.02);
-    mark(MARK.ring, r.x, r.z, 0.24 * big, colour, 0.7 * r.shown);
-    drawRole(r, depth, outlineOf(r, chosen));
+    mark(MARK.shade, r.x, r.z, 0.83 * act.wide * r.look.size, 0, 0.34 * r.shown, 0.02);
+    mark(MARK.ring, r.x, r.z, act.wide * big, colour, 0.7 * r.shown);
+    drawRole(r, depth, outlineOf(r, chosen), act.tall);
   }
-  selectionRing(r, chosen, 0.29);
+  selectionRing(r, chosen, act.wide * 1.2);
   r.onScreen = true;
 }
 
 /** Hoe hoog de naam en levensbalk van een kampioen moeten zweven (tegels), of undefined als hij hier niet staat. */
 export function bossTop(f: Foe): number | undefined {
-  const r = fighters.get(f.id);
-  return r && METRE * r.look.size * 2.06;
+  const r = fighters.get(f.id),
+    act = actOf(f);
+  return r && act ? METRE * r.look.size * act.tall * 1.17 : undefined;
 }
 
 /** Buiten beeld: alleen zijn plek onthouden, de rest hoeft niet. */
@@ -169,9 +171,10 @@ function sparks(r: Role): void {
 
 /** Gesneuveld: omvallen in plaats van ineens verdwijnen. */
 function fall(r: Role): void {
-  const name = r.e.id % 2 ? 'fallBack' : 'fallFront';
+  const e = r.e,
+    act = e.kind === 'v' ? null : actOf(e as Fighter);
   r.selectedAt = -9;
-  fallen.push({ r, at: frame.time, name, landed: false });
+  fallen.push({ r, at: frame.time, act: act?.fall ?? fallDown, tall: act?.tall ?? 1.76, landed: false });
 }
 /** Hoe lang een gevallene blijft liggen, en hoe lang het verdwijnen duurt (seconden). */
 const LIE = 3.2,
@@ -181,22 +184,21 @@ function showFallen(): void {
     const f = fallen[i],
       r = f.r,
       age = frame.time - f.at,
-      long = clip(f.name).seconds;
+      depth = depthInView(r.x, 0.2, r.z, 1.5),
+      long = f.act(r, age);
     if (age > long + LIE + VANISH) {
       fallen.splice(i, 1);
       continue;
     }
-    const depth = depthInView(r.x, 0.2, r.z, 1);
     if (!depth || frame.dots) continue;
-    play(r, f.name, Math.min(0.9999, age / long), 0.1);
     if (r.actors[1]) r.actors[1].parts = 0;
     if (!f.landed && age > long * 0.72) {
       f.landed = true;
       puff(LAYER.soft, 4, r.x, 0.05, r.z, 0.5, 0.2, 0.7, 0.05, 0.16, 0xb8a888, 0.5);
     }
     r.shown = 1 - Math.max(0, Math.min(1, (age - long - LIE) / VANISH));
-    mark(MARK.shade, r.x, r.z, 0.26, 0, 0.3 * r.shown, 0.02);
-    drawRole(r, depth, 0);
+    mark(MARK.shade, r.x, r.z, 0.15 * f.tall, 0, 0.3 * r.shown, 0.02);
+    drawRole(r, depth, 0, f.tall);
   }
 }
 

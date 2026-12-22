@@ -4,41 +4,39 @@ import { clamp01, lerp, smooth, type V3 } from './vec';
 
 /** Hoe je van de vorige houding hierheen gaat: vloeiend, met een klap (steeds sneller) of uitlopend. */
 export type Ease = 'flow' | 'hit' | 'settle' | 'even';
-/** Een houding op een moment van de beweging (0..1). */
-export interface Key {
+/** Een houding op een moment van de beweging (0..1). `T` is een houding van een mens of van een dier. */
+export interface KeyOf<T> {
   t: number;
   ease?: Ease;
   /** Wat er anders is dan in de basishouding. */
-  s: Partial<Stance>;
+  s: Partial<T>;
 }
+export type Key = KeyOf<Stance>;
 
-type Field = keyof Stance;
-const FIELDS = Object.keys(STAND) as Field[];
-
-/** Reken voor elk getal van de houding iets uit (rijtjes per getal). */
-function eachNumber(make: (field: Field, slot: number) => number): Stance {
-  const out: Partial<Record<Field, number | number[]>> = {};
-  for (const field of FIELDS) {
-    const example = STAND[field];
-    out[field] = Array.isArray(example) ? example.map((_, k) => make(field, k)) : make(field, 0);
+/** Reken voor elk getal van een houding iets uit. `example` geeft de vorm: getallen en rijtjes getallen. */
+function eachNumber<T extends object>(example: T, make: (field: keyof T, slot: number) => number): T {
+  const out: Partial<Record<keyof T, number | number[]>> = {};
+  for (const field of Object.keys(example) as (keyof T)[]) {
+    const value = example[field];
+    out[field] = Array.isArray(value) ? value.map((_, k) => make(field, k)) : make(field, 0);
   }
-  return out as unknown as Stance; // (alle velden zijn hierboven gevuld, in dezelfde vorm als STAND)
+  return out as T; // (alle velden zijn hierboven gevuld, in dezelfde vorm als het voorbeeld)
 }
-const numberOf = (s: Stance, field: Field, slot: number): number => {
-  const value = s[field];
-  return Array.isArray(value) ? value[slot] : (value as number);
+const numberOf = <T extends object>(s: T, field: keyof T, slot: number): number => {
+  const value: unknown = s[field];
+  return (Array.isArray(value) ? value[slot] : value) as number;
 };
 
 /** Precies tussen twee houdingen in (t = 0 is a, t = 1 is b). */
-export const between = (a: Stance, b: Stance, t: number): Stance =>
-  eachNumber((field, slot) => lerp(numberOf(a, field, slot), numberOf(b, field, slot), t));
+export const between = <T extends object>(a: T, b: T, t: number): T =>
+  eachNumber(a, (field, slot) => lerp(numberOf(a, field, slot), numberOf(b, field, slot), t));
 
 /**
  * Een beweging uit losse houdingen. `loop`: na de laatste volgt weer de eerste. Tussen de houdingen loopt alles
  * vloeiend door (een kromme door de punten), behalve bij een klap: die versnelt tot het raakt.
  */
-export function throughKeys(keys: Key[], base: Stance, loop: boolean): (t: number) => Stance {
-  const full = keys.map(k => ({ ...k, full: { ...base, ...k.s } as Stance }));
+export function throughKeys<T extends object>(keys: KeyOf<T>[], base: T, loop: boolean): (t: number) => T {
+  const full = keys.map(k => ({ ...k, full: { ...base, ...k.s } as T }));
   const n = full.length;
   return t => {
     if (n === 1) return full[0].full;
@@ -68,7 +66,7 @@ export function throughKeys(keys: Key[], base: Stance, loop: boolean): (t: numbe
       tAfter = timeOf(i + 2),
       u2 = u * u,
       u3 = u2 * u;
-    return eachNumber((field, slot) => {
+    return eachNumber(base, (field, slot) => {
       const p0 = numberOf(a.full, field, slot),
         p1 = numberOf(b.full, field, slot);
       const prev = numberOf(before.full, field, slot),
@@ -119,8 +117,11 @@ export interface Gait {
 const TAU = Math.PI * 2;
 const frac = (x: number) => x - Math.floor(x);
 
+/** Wat je van een pas moet weten om te weten waar een voet is. */
+export type StepPath = Pick<Gait, 'stride' | 'contact' | 'ahead' | 'lift' | 'kick' | 'toes' | 'push'>;
+
 /** Waar één voet is op moment p van zijn eigen pas (0 = neerkomen). */
-export function footPath(g: Gait, p: number): { z: number; y: number; tilt: number } {
+export function footPath(g: StepPath, p: number): { z: number; y: number; tilt: number } {
   const off = g.ahead - g.stride * g.contact;
   if (p < g.contact) {
     // Op de grond: de voet gaat precies zo snel naar achteren als het lijf naar voren gaat

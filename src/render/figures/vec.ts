@@ -112,3 +112,6 @@ export function pick01(n: number): number {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return s - Math.floor(s);
 }
+/** Kies er één uit een rijtje met een vast toevalsgetal (0..1). */
+export const pickOne = <T>(list: T[], chance: number): T =>
+  list[Math.min(list.length - 1, Math.floor(chance * list.length))];
