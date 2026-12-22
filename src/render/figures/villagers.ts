@@ -7,9 +7,11 @@ import { G, bById } from '../../game/state';
 import { darkness } from '../../game/time';
 import { hash2 } from '../../util/random';
 import { bmap, inb, node, walkable } from '../../world/world';
+import { LAYER, puff } from '../particles';
 import { newActor } from './draw';
 import { villagerLook } from './dress';
 import { GEAR, gearKind, type Gear } from './gear';
+import { STROLL, endPastime, enjoy, pastimeGoal } from './idling';
 import { packColour } from './look';
 import { PART } from './people';
 import {
@@ -48,6 +50,9 @@ export function dressUp(r: Role, v: Villager): void {
     key = age + v.job + scarf;
   if (r.lookKey === key) return;
   r.lookKey = key;
+  // Een nieuw tijdperk: iedereen juicht
+  if (age > r.ageSeen) r.joyUntil = frame.time + 3 + 1.6 * pick01(v.id);
+  r.ageSeen = age;
   const look = (r.look = villagerLook(v.id, age, v.job)),
     body = r.actors[0];
   body.kind = look.kind;
@@ -135,8 +140,8 @@ function stepAside(r: Role, v: Villager): void {
   for (let k = 1; k < 4; k++) if (toEdge[k] < toEdge[best]) best = k;
   if (r.edge >= 0 && toEdge[r.edge] < toEdge[best] + 0.35) best = r.edge;
   r.edge = best;
-  // (bouwers staan niet allemaal op een rij: ieder een stukje opzij)
-  const along = v.state === 'build' ? (pick01(v.id) - 0.5) * 0.5 : 0;
+  // (bouwers verdelen zich over de hele muur; met deze stap komen nummers na elkaar ver uit elkaar te staan)
+  const along = v.state === 'build' ? (((v.id * 0.618) % 1) - 0.5) * (s - 0.05) : 0;
   if (best < 2) {
     goal.x = best === 0 ? -toEdge[0] : toEdge[1];
     goal.z = along;
@@ -239,25 +244,49 @@ function gather(r: Role, v: Villager): Gear | null {
   return 'pick';
 }
 
-/** Zonder werk: rondkijken, uitrekken, wachten of een praatje maken. */
-function idle(r: Role, v: Villager): void {
+/** Zonder werk: genieten van zijn vrije tijd, of gewoon even staan. Geeft terug wat hij vasthoudt. */
+function idle(r: Role, v: Villager): Gear | null {
   if (r.idleSince === 0) r.idleSince = frame.time;
+  const held = r.pastime ? enjoy(r) : undefined;
+  if (held !== undefined) return held;
   const t = frame.time + v.id * 3.7,
-    slot = Math.floor(t / 9),
-    chance = pick01(v.id * 31 + slot);
-  const other = r.partner;
-  if (other && frame.time - r.idleSince > 0.6) {
-    turnTo(r, Math.atan2(other.x - r.x, other.z - r.z), 0.93);
-    // Om de beurt vertellen en luisteren
-    const first = v.id < other.e.id,
-      turn = Math.floor(frame.time / 8 + Math.min(v.id, other.e.id) * 0.3) % 2 === 0;
-    if (first === turn) play(r, 'talk', t / 7.5, 0.35);
-    else play(r, 'listen', t / 8, 0.35);
-    return;
+    // (de helft houdt het gereedschap van zijn taak bij de hand)
+    tool = pick01(v.id * 5) < 0.5 ? toolOfJob(v.job) : null;
+  if (tool && tool !== 'basket' && tool !== 'can') {
+    restWith(r, tool, t / 9, v.job);
+    return tool;
   }
+  // Rondkijken, wachten met de handen in de zij, en af en toe uitrekken
+  const chance = pick01(v.id * 31 + Math.floor(t / 9));
   if (frame.time - r.idleSince > 4 && chance < 0.12) play(r, 'stretch', ((t / 9) % 1) * 2, 0.35);
   else if (chance < 0.4) play(r, 'wait', t / 10, 0.35);
   else play(r, 'idle', t / 11, 0.3);
+  return null;
+}
+
+/** Bouwen of repareren; bij brand gooit hij emmers water. */
+function build(r: Role, v: Villager): Gear {
+  if (workFacing === workFacing) turnTo(r, workFacing);
+  const own = v.id * 0.37;
+  if (v.tgt?.k === 'fix' && v.tgt.b.fire) {
+    const t = (frame.time / 1.7 + own) % 1;
+    play(r, 'douse', t, 0.3);
+    // Op het moment van de worp vliegt er water uit de emmer
+    if (r.beat < THROWN && t >= THROWN) splash(r);
+    r.beat = t;
+    return 'bucket';
+  }
+  // Bouwers wisselen af: staand timmeren en geknield laag bij de grond
+  const low = Math.floor(frame.time / 7 + v.id * 0.41) % 2 === 1;
+  play(r, low ? 'hammerLow' : 'hammer', frame.time * (1.05 + 0.2 * pick01(v.id)) + own, 0.35);
+  return 'hammer';
+}
+/** Wanneer in de beweging het water uit de emmer vliegt. */
+const THROWN = 0.6;
+function splash(r: Role): void {
+  const x = r.x + Math.sin(r.angle) * 0.32,
+    z = r.z + Math.cos(r.angle) * 0.32;
+  puff(LAYER.soft, 9, x, 0.4, z, 0.55, 0.7, 0.5, 0.02, 0.055, 0x9fc8dc, 0.5, -3);
 }
 
 /** Wat iemand met deze taak bij zich heeft als hij even stilstaat (null: niets). */
@@ -288,39 +317,49 @@ function loadedPace(how: string): Pace {
   return pace;
 }
 
+/** Lopen met een lading van deze grondstof: op de schouder of voor de buik. Geeft terug wat hij draagt. */
+function carryAlong(r: Role, moved: number, res: string): Gear {
+  const [what, how] = LOADS[res] ?? ['ore', 'Front'];
+  walkAlong(r, moved, loadedPace(how));
+  r.actors[1].clothA = loadColour(res);
+  return what;
+}
+/** Een drager op de weg (geen dorpeling uit de spelregels, zie haulage.ts). */
+export function actPorter(r: Role, moved: number, res: string): void {
+  r.actors[1].parts = gearBit(carryAlong(r, moved, res));
+}
+
 /** Eén dorpeling bijwerken: plek, beweging, gereedschap en vracht. */
 export function actVillager(r: Role, v: Villager): void {
   dressUp(r, v);
   readPlace(v);
-  stepAside(r, v);
-  const moved = moveRole(r, goal.x, goal.z),
-    walking = v.state === 'walk' ? r.speed > 0.15 : r.speed > 0.45,
+  if (v.state !== 'idle') {
+    r.idleSince = 0;
+    if (r.pastime) endPastime(r);
+  }
+  const strolls = r.pastime !== null;
+  if (strolls) pastimeGoal(r, goal);
+  else stepAside(r, v);
+  // (van het vuur terug naar zijn werk: in looppas, niet in een flits)
+  const back = Math.hypot(r.offX, r.offZ) > 0.7,
+    moved = moveRole(r, goal.x, goal.z, strolls ? STROLL : back ? 1.8 * Math.max(1, G.speed) : undefined),
+    walking = r.speed > (strolls ? 0.12 : v.state === 'walk' ? 0.15 : 0.45),
     gear = r.actors[1];
   let shows: Gear | null = null;
-  if (v.state !== 'idle' && v.state !== 'hold') r.idleSince = 0;
   if (walking) {
-    r.idleSince = 0;
-    if (v.carry.amt > 0 && v.on !== 'gather') {
-      const [what, how] = LOADS[v.carry.res!] ?? ['ore', 'Front'];
-      walkAlong(r, moved, loadedPace(how));
-      shows = what;
-      gear.clothA = loadColour(v.carry.res!);
-    } else if (v.on === 'shelter') walkAlong(r, moved, PANIC);
+    if (v.carry.amt > 0 && v.on !== 'gather') shows = carryAlong(r, moved, v.carry.res!);
+    else if (v.on === 'shelter') walkAlong(r, moved, PANIC);
     else {
       shows = toolFor(v);
       walkAlong(r, moved, shows === 'hammer' || !shows ? EMPTY : TOOL);
       if (shows === 'hammer') shows = null;
     }
-  } else if (v.state === 'gather') shows = gather(r, v);
-  else if (v.state === 'build') {
-    if (workFacing === workFacing) turnTo(r, workFacing);
-    // Bouwers wisselen af: staand timmeren en geknield laag bij de grond
-    const low = Math.floor(frame.time / 7 + v.id * 0.41) % 2 === 1,
-      t = frame.time * (1.05 + 0.2 * pick01(v.id)) + v.id * 0.37;
-    play(r, low ? 'hammerLow' : 'hammer', t, 0.35);
-    shows = 'hammer';
-  } else if (v.state === 'walk') play(r, 'idle', (frame.time + v.id * 3.7) / 11);
-  else idle(r, v);
+  } else if (frame.time < r.joyUntil) play(r, 'cheer', frame.time / 1.15 + pick01(v.id), 0.25);
+  else if (v.state !== 'walk' && frame.time - r.hitAt < 2) play(r, 'cower', frame.time / 0.9 + v.id, 0.2);
+  else if (v.state === 'gather') shows = gather(r, v);
+  else if (v.state === 'build') shows = build(r, v);
+  else if (v.state === 'walk') play(r, 'idle', (frame.time + v.id * 3.7) / 11);
+  else shows = idle(r, v);
   gear.parts = (shows ? gearBit(shows) : 0) | (darkness() > 0.4 ? gearBit('lantern') : 0);
   // Naar binnen om te slapen of te schuilen: in de deuropening verdwijnen
   r.shown = 1;
@@ -329,31 +368,5 @@ export function actVillager(r: Role, v: Villager): void {
       tz = Math.floor(r.z);
     if (inb(tx, tz) && bmap[tz * W + tx] && !walkable(tx, tz))
       r.shown = clamp01((Math.hypot(r.x - tx - 0.5, r.z - tz - 0.5) - 0.05) / 0.4);
-  }
-}
-
-// ---- Een praatje maken ----
-let nextMeeting = 0;
-/** Een paar keer per seconde: wie staan er zonder werk bij elkaar? Die gaan met elkaar praten. */
-export function pairTalkers(roles: Iterable<Role>): void {
-  if (frame.time < nextMeeting && frame.time > nextMeeting - 5) return;
-  nextMeeting = frame.time + 0.6;
-  const free: Role[] = [];
-  for (const r of roles) {
-    if (r.e.kind !== 'v') continue;
-    r.partner = null;
-    const v = r.e as Villager;
-    if (!v.hidden && r.onScreen && r.idleSince > 0 && r.speed < 0.1) free.push(r);
-  }
-  for (const a of free) {
-    if (a.partner) continue;
-    for (const b of free) {
-      if (b === a || b.partner) continue;
-      const d = Math.hypot(a.x - b.x, a.z - b.z);
-      if (d < 0.22 || d > 1.1) continue;
-      a.partner = b;
-      b.partner = a;
-      break;
-    }
   }
 }

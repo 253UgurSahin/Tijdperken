@@ -46,7 +46,6 @@ import './render/lighting';
 import './render/minimap';
 import './render/nodes';
 import './render/overlay';
-import './render/people';
 import './render/picking';
 import './render/render';
 import './render/sync';

@@ -501,9 +501,11 @@ function cattle(b: ShapeBuilder, kind: number): void {
   );
   b.tube(
     [
-      { at: [0.62, 1.42, 0.74], w: 0.05, f: 0.05 },
-      { at: [0, 1.47, 0.72], w: 0.065, f: 0.065 },
-      { at: [-0.62, 1.42, 0.74], w: 0.05, f: 0.05 },
+      // (het rust op de schoft, met de uiteinden bij de bomen van de kar)
+      { at: [0.48, 1.26, 0.66], w: 0.045, f: 0.045 },
+      { at: [0.2, 1.4, 0.65], w: 0.06, f: 0.06 },
+      { at: [-0.2, 1.4, 0.65], w: 0.06, f: 0.06 },
+      { at: [-0.48, 1.26, 0.66], w: 0.045, f: 0.045 },
     ],
     {
       seg: 7,
@@ -699,8 +701,119 @@ function canine(b: ShapeBuilder, dog: boolean): void {
     );
 }
 
+/** Een schaap op het geraamte van de hond: een dikke wollen romp op dunne pootjes, met een kale kop. */
+function sheep(b: ShapeBuilder): void {
+  const wool: TubeLook = {
+      tint: TINT.skin,
+      kind: KIND.fur,
+      // (bobbels in de wol)
+      fold: (angle, ring) =>
+        1 +
+        0.045 * Math.sin((angle * Math.PI) / 30 + ring * 1.9) +
+        0.03 * Math.sin((angle * Math.PI) / 18 - ring),
+    },
+    skin: TubeLook = { tint: TINT.hair, kind: KIND.coat };
+  trunk(
+    b,
+    [
+      [-0.56, 0.66, 0.05, 0.07, 0.07],
+      [-0.5, 0.66, 0.15, 0.14, 0.17],
+      [-0.34, 0.655, 0.205, 0.17, 0.21],
+      [-0.12, 0.65, 0.22, 0.175, 0.225],
+      [0.1, 0.65, 0.215, 0.175, 0.225],
+      [0.28, 0.665, 0.185, 0.17, 0.2],
+      [0.41, 0.69, 0.13, 0.135, 0.15],
+      [0.49, 0.72, 0.06, 0.07, 0.07],
+    ],
+    { ...wool, seg: 14, dye: angle => 1 - 0.3 * Math.max(0, -Math.sin((angle * Math.PI) / 180)) },
+    [-0.18, 0.12],
+  );
+  b.tube(
+    [
+      { at: [0, 0.71, 0.33], w: 0.14, f: 0.15, b: 0.15, bone: BEAST.chest },
+      { at: [0, 0.8, 0.44], w: 0.105, f: 0.11, b: 0.11, bone: BEAST.neck, bone2: BEAST.chest, share: 0.6 },
+      { at: [0, 0.89, 0.53], w: 0.085, f: 0.08, b: 0.085, bone: BEAST.neck, bone2: BEAST.head, share: 0.4 },
+    ],
+    { seg: 10, ...wool },
+  );
+  // Kop: smal, met hangende oren en een wollen kuif
+  b.tube(
+    [
+      { at: [0, 0.905, 0.51], w: 0.06, f: 0.055, b: 0.06 },
+      { at: [0, 0.905, 0.57], w: 0.064, f: 0.055, b: 0.068 },
+      { at: [0, 0.875, 0.65], w: 0.048, f: 0.045, b: 0.05 },
+      { at: [0, 0.84, 0.73], w: 0.037, f: 0.034, b: 0.032 },
+      { at: [0, 0.825, 0.765], w: 0.026, f: 0.022, b: 0.02, shade: 0.7 },
+    ],
+    { seg: 9, ...skin, front: UP, along: AHEAD, bone: BEAST.head, capStart: 'soft', capEnd: 'soft' },
+  );
+  b.ball([0, 0.95, 0.53], [0.072, 0.045, 0.07], { ...wool, bone: BEAST.head, seg: 8, rows: 4, upTo: 1 });
+  for (const x of [1, -1]) {
+    b.ball([x * 0.1, 0.905, 0.545], [0.052, 0.014, 0.026], {
+      ...skin,
+      bone: BEAST.head,
+      seg: 6,
+      rows: 3,
+      upTo: 1,
+    });
+    b.ball([x * 0.045, 0.905, 0.62], [0.008, 0.01, 0.01], {
+      colour: '#0f0b08',
+      kind: KIND.glass,
+      bone: BEAST.head,
+      seg: 5,
+      rows: 3,
+      upTo: 0,
+    });
+  }
+  const hoof: TubeLook = { kind: KIND.leather, colour: '#241c16' };
+  legPair(
+    b,
+    BEAST.foreL,
+    BEAST.chest,
+    [
+      [[0.09, 0.6, 0.26], 0.062, 0.08, 0.08, -0.4],
+      [[0.09, 0.45, 0.27], 0.042, 0.05, 0.05, 0],
+      [[0.087, 0.32, 0.27], 0.024, 0.028, 0.028, 0.5],
+      [[0.085, 0.19, 0.272], 0.02, 0.022, 0.023, 1, 0],
+      [[0.085, 0.085, 0.28], 0.023, 0.025, 0.026, 1.5],
+      [[0.085, 0.045, 0.29], 0.023, 0.026, 0.025, 2],
+      [[0.085, 0.04, 0.29], 0.027, 0.032, 0.027, 2],
+      [[0.085, 0.0, 0.3], 0.03, 0.038, 0.03, 2],
+    ],
+    skin,
+    hoof,
+  );
+  legPair(
+    b,
+    BEAST.hindL,
+    BEAST.rump,
+    [
+      [[0.085, 0.6, -0.35], 0.08, 0.12, 0.11, -0.5],
+      [[0.09, 0.45, -0.39], 0.05, 0.07, 0.062, 0],
+      [[0.085, 0.31, -0.46], 0.026, 0.03, 0.03, 0.2],
+      [[0.085, 0.24, -0.49], 0.023, 0.025, 0.03, 0.6],
+      [[0.085, 0.15, -0.465], 0.02, 0.022, 0.022, 1, 0],
+      [[0.085, 0.085, -0.44], 0.023, 0.025, 0.025, 1.5],
+      [[0.085, 0.045, -0.425], 0.023, 0.026, 0.025, 2],
+      [[0.085, 0.04, -0.42], 0.027, 0.032, 0.027, 2],
+      [[0.085, 0.0, -0.41], 0.03, 0.038, 0.03, 2],
+    ],
+    skin,
+    hoof,
+  );
+  b.tube(
+    [
+      { at: [0, 0.72, -0.52], w: 0.035, f: 0.035 },
+      { at: [0, 0.64, -0.6], w: 0.042, f: 0.036 },
+      { at: [0, 0.52, -0.62], w: 0.028, f: 0.024 },
+    ],
+    { seg: 7, ...wool, bone: BEAST.tail, capEnd: 'soft' },
+  );
+}
+
 defineFigure('paard', horse, false);
 defineFigure('os', b => cattle(b, KIND.coat), false);
 defineFigure('koe', b => cattle(b, KIND.pied), false);
+defineFigure('schaap', sheep, false);
 defineFigure('wolf', b => canine(b, false), false);
 defineFigure('hond', b => canine(b, true), false);

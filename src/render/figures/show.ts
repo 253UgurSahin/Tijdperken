@@ -18,6 +18,9 @@ import { beginFigures, endFigures, startFigures, type Outline } from './draw';
 import { actOf } from './acts';
 import { fallDown, type Act, type Fighter } from './fighters';
 import './gear';
+import { forgetCarts, showCarts } from './haulage';
+import { forgetPastimes, planFreeTime } from './idling';
+import { forgetLivestock, showLivestock } from './livestock';
 import { MARK, beginMarks, endMarks, mark, startMarks } from './marks';
 import './people';
 import {
@@ -32,8 +35,9 @@ import {
   selectionRing,
   type Role,
 } from './stage';
+import { showStock } from './stock';
 import { markColour } from './team';
-import { actVillager, pairTalkers, villagerRole } from './villagers';
+import { actVillager, villagerRole } from './villagers';
 
 const FG3 = new T3.Group();
 FG3.matrixAutoUpdate = false;
@@ -242,8 +246,11 @@ export function showFigures(): void {
         // (naar binnen gegaan, gevlucht of weggehaald telt niet als gesneuveld)
         if (r.e.dead && !r.e.hidden && !r.e.retreat && r.onScreen) fall(r);
       }
-  pairTalkers(villagers.values());
+  planFreeTime(villagers.values());
   showFallen();
+  showCarts();
+  showStock();
+  showLivestock();
   endFigures(0.0014 * camDist());
   endMarks(1 - 0.5 * Math.min(1, darkness() / 0.78));
 }
@@ -253,4 +260,7 @@ export function clearFigures(): void {
   villagers.clear();
   fighters.clear();
   fallen.length = 0;
+  forgetPastimes();
+  forgetCarts();
+  forgetLivestock();
 }

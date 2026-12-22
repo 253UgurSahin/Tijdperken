@@ -418,6 +418,10 @@ export function bakeBeastClips(): void {
   bakeBeast(OX, 'oxWalk', { stride: 1.5 }, t =>
     beastStep({ ...STEP, stride: 1.5, contact: 0.66, lift: 0.09, neck: 5, nod: 4, sway: 0.02 }, t),
   );
+  // (op een drafje voor een kar)
+  bakeBeast(OX, 'oxTrot', { stride: 2.3 }, t =>
+    beastStep({ ...TROT, stride: 2.3, contact: 0.44, lift: 0.14, bounce: 0.03, neck: 4, nod: 5, tail: 8 }, t),
+  );
   bakeBeast(
     OX,
     'oxStand',
@@ -478,6 +482,18 @@ export function bakeBeastClips(): void {
       { t: 0.55, s: { neck: [34, 0, 0], head: [-14, 0, 0], tail: [6, -10, 0] } },
       { t: 0.68, s: { neck: [38, -8, 0], head: [-12, 0, 0], tail: [6, 8, 0] } },
       { t: 0.85, s: { neck: [2, -24, 0], head: [-4, -8, 0], tail: [0, -6, 0] } },
+    ]),
+  );
+  // Een schaap (zelfde geraamte): door de voorpoten gezakt, met de kop in het gras
+  bakeBeast(
+    WOLF,
+    'sheepGraze',
+    { steps: 24, seconds: 7 },
+    keyed([
+      { t: 0, s: { turn: [7, 0, 0], neck: [66, 4, 0], head: [2, 0, 0] } },
+      { t: 0.25, s: { turn: [7, 0, 0], neck: [70, 12, 0], head: [6, 0, 0], tail: [6, 14, 0] } },
+      { t: 0.5, s: { turn: [7, 0, 0], neck: [66, -4, 0], head: [2, 0, 0], tail: [0, -10, 0] } },
+      { t: 0.75, s: { turn: [7, 0, 0], neck: [70, -14, 0], head: [6, 0, 0] } },
     ]),
   );
   // Bijten: uitvallen op t = 0, dan terug en grommen met de kop laag

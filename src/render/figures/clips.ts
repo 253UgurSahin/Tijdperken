@@ -513,6 +513,57 @@ function working(): void {
   );
   humanClip('hoe', { steps: 24, seconds: 1.7 }, both, hoe);
 
+  // Blussen: de emmer naar achteren zwaaien en het water naar voren gooien
+  const douse = keyed(
+    [
+      {
+        t: 0,
+        s: { tool: [-0.24, 0.88, 0.16], toolUp: [0, 1, 0.1], handL: [-0.02, 0.84, 0.2], spine: [18, -10, 0] },
+      },
+      {
+        t: 0.4,
+        s: {
+          tool: [-0.36, 0.94, -0.2],
+          toolUp: [0.1, 0.85, 0.5],
+          handL: [-0.16, 0.86, 0.02],
+          spine: [12, -36, 0],
+          hips: [-0.03, -0.1, -0.06],
+        },
+      },
+      {
+        t: 0.6,
+        ease: 'hit',
+        s: {
+          tool: [-0.08, 1.22, 0.5],
+          toolUp: [0, 0.3, -0.95],
+          handL: [0.04, 1.08, 0.5],
+          spine: [10, 8, 0],
+          hips: [0, -0.06, 0.08],
+        },
+      },
+      {
+        t: 0.74,
+        s: {
+          tool: [-0.1, 1.16, 0.46],
+          toolUp: [0, 0.4, -0.92],
+          handL: [0.03, 1.02, 0.46],
+          spine: [12, 6, 0],
+        },
+      },
+    ],
+    {
+      toolFace: [1, 0, 0],
+      holdR: 1,
+      reachL: 1,
+      gripR: 0,
+      elbowL: 35,
+      elbowR: 25,
+      footL: [0.16, 0, 0.24],
+      footR: [-0.16, 0, -0.16],
+    },
+  );
+  humanClip('douse', { steps: 28, seconds: 1.7 }, {}, douse);
+
   // Zaaien: een greep uit de zak en met een zwaai uitstrooien
   const sow = keyed(
     [
@@ -789,6 +840,8 @@ function working(): void {
       { t: 0.9, ease: 'hit', s: { tool: [-0.12, 1.05, 0.3], toolUp: [0, 0.35, 0.94], spine: [8, 0, 0] } },
     ],
     {
+      // (het snoer hangt aan de kant van het blad: naar beneden dus)
+      toolFace: [0, -1, 0.1],
       holdR: 1,
       holdL: 1,
       gripR: 0.05,
@@ -844,6 +897,17 @@ function resting(): void {
     },
   ]);
   humanClip('sit', { steps: 36, seconds: 12 }, {}, t => breathe(sit(t), t, 4));
+
+  // Zittend een verhaal vertellen: met één hand wijzen en draaien, en de anderen aankijken
+  const tale = keyed([
+    { t: 0, s: { ...knees, head: [0, 8, 0], handR: [-0.24, 0.54, 0.4], palmR: 50 } },
+    { t: 0.18, s: { ...knees, head: [-4, 26, 0], handR: [-0.36, 0.64, 0.4], spine: [34, 6, 0], palmR: 80 } },
+    { t: 0.32, s: { ...knees, head: [2, 22, 0], handR: [-0.2, 0.52, 0.44], palmR: 40 } },
+    { t: 0.5, s: { ...knees, head: [-3, -18, 0], handR: [-0.38, 0.6, 0.32], spine: [34, -6, 0], palmR: 80 } },
+    { t: 0.64, s: { ...knees, head: [4, -22, 0], handR: [-0.24, 0.68, 0.4], palmR: 30 } },
+    { t: 0.8, s: { ...knees, head: [8, 0, 0], handR: [-0.2, 0.5, 0.42], palmR: 60 } },
+  ]);
+  humanClip('sitTalk', { steps: 32, seconds: 6 }, {}, t => breathe(tale(t), t, 3));
 
   // Op een bank (zitvlak op 45 cm)
   const bench: Partial<Stance> = {

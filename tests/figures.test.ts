@@ -10,6 +10,7 @@ import '../src/render/figures/foes';
 import '../src/render/figures/riders';
 import '../src/render/figures/beasts';
 import '../src/render/figures/mech';
+import '../src/render/figures/cartshapes';
 import { BEAST, HORSE, OX, WOLF } from '../src/render/figures/beastrig';
 import { riderOf } from '../src/render/figures/mounts';
 import { boneMoves } from '../src/render/figures/pose';
@@ -80,7 +81,7 @@ describe('vormen van figuren', () => {
     for (const name of figureNames()) {
       const [near, mid, far] = ([0, 1, 2] as Lod[]).map(l => figureShape(name, l).index.length / 3),
         // (een tank is veel groter dan een mens, en er zijn er minder)
-        machine = name.startsWith('machine-');
+        machine = name.startsWith('machine-') || name.startsWith('kar-');
       expect(near, name).toBeLessThan(machine ? 8000 : 6500);
       expect(mid, name).toBeLessThan(near * (machine ? 0.7 : 0.62));
       expect(far, name).toBeLessThan(mid);

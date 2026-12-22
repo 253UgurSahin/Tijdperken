@@ -21,6 +21,7 @@ export const GEAR = {
   can: 13,
   lantern: 14,
   rod: 15,
+  bucket: 16,
 } as const;
 export type Gear = keyof typeof GEAR;
 
@@ -300,6 +301,7 @@ function gear(b: ShapeBuilder, level: 0 | 1 | 2 | 3): void {
   });
 
   goods(b, level);
+  bucket(b, level);
 
   // Lantaarn aan de riem (voor 's nachts)
   {
@@ -327,7 +329,7 @@ function gear(b: ShapeBuilder, level: 0 | 1 | 2 | 3): void {
   {
     const part = GEAR.rod;
     b.rod([0, -0.1, 0], [0, 1.9, 0], 0.012, { part, colour: '#a5844f', bone: IN_HAND, r2: 0.003, seg: 5 });
-    b.rod([0, 1.89, 0], [0, 1.5, 1.35], 0.002, {
+    b.rod([0, 1.89, 0], [0, 1.3, 2.0], 0.002, {
       part,
       colour: '#e8e4d8',
       kind: KIND.cloth,
@@ -336,6 +338,35 @@ function gear(b: ShapeBuilder, level: 0 | 1 | 2 | 3): void {
       upTo: 0,
     });
   }
+}
+
+/** Een emmer aan zijn hengsel: hij hangt onder de hand. */
+function bucket(b: ShapeBuilder, level: number): void {
+  const part = GEAR.bucket,
+    wooden = level < 2,
+    body: TubeLook = {
+      part,
+      bone: IN_HAND,
+      colour: wooden ? '#8a6540' : '#9aa3a8',
+      kind: wooden ? KIND.wood : KIND.metal,
+    };
+  b.tube(
+    [
+      { at: [0, -0.42, 0], w: 0.1, f: 0.1 },
+      { at: [0, -0.16, 0], w: 0.135, f: 0.135 },
+      { at: [0, -0.165, 0], w: 0.12, f: 0.12, shade: 0.6 },
+      { at: [0, -0.4, 0], w: 0.09, f: 0.09, shade: 0.4, upTo: 0 },
+    ],
+    { ...body, seg: 9, along: UP, capStart: 'hard' },
+  );
+  for (const side of [1, -1])
+    b.rod([side * 0.13, -0.17, 0], [side * 0.03, 0, 0], 0.007, {
+      ...body,
+      colour: '#4a4640',
+      kind: KIND.metal,
+      seg: 4,
+      upTo: 1,
+    });
 }
 
 /** De vracht: op de schouder of voor de buik. De kleur van erts en eten komt van het figuur zelf (clothA). */

@@ -142,6 +142,24 @@ export const ROLLING = {
 } satisfies Record<string, Rolling>;
 export type RollingName = keyof typeof ROLLING;
 
+/** De assen van karren en vrachtwagens (cartshapes.ts bouwt ze met dezelfde getallen). */
+export const CART_AXLES = {
+  oxcart: [{ y: 0.55, z: -1.15, r: 0.55 }],
+  wagon: [
+    { y: 0.46, z: -0.72, r: 0.46 },
+    { y: 0.46, z: -2.02, r: 0.46 },
+  ],
+  lorry: [
+    { y: 0.42, z: 1.3, r: 0.42 },
+    { y: 0.42, z: -1.2, r: 0.42 },
+  ],
+  truck: [
+    { y: 0.42, z: 1.42, r: 0.42 },
+    { y: 0.42, z: -0.78, r: 0.42 },
+    { y: 0.42, z: -1.66, r: 0.42 },
+  ],
+} satisfies Record<string, Axle[]>;
+
 /** De trebuchet: het draaipunt van de arm, de lengte van de lange en de korte kant, en de wielen. */
 export const TREBUCHET = {
   pivot: [0, 2.62, 0] as V3,
@@ -160,17 +178,21 @@ export const TREBUCHET = {
 const rolled = (axles: Axle[], degrees: number): Moving[] =>
   axles.map((a, i) => ({ bone: MACHINE.axle + i, pivot: [0, a.y, a.z], turn: turnAround(AXIS, degrees) }));
 
+/** Rijden (Roll) en stilstaan (Wait) van alles met wielen; `sway` = hoe hij wiegt, `fixed` = andere delen. */
+function bakeWheels(name: string, axles: Axle[], sway: number, fixed: Moving[] = []): void {
+  const wave = (t: number, times: number) => Math.sin(t * times * Math.PI * 2);
+  bake(name + 'Roll', { steps: 20, stride: Math.PI * 2 * axles[0].r }, t => ({
+    shift: [0, 0.008 * wave(t, 2), 0],
+    turn: [sway * 0.6 * wave(t, 1), 0, sway * 0.4 * wave(t + 0.2, 2)],
+    parts: [...rolled(axles, 360 * t), ...fixed],
+  }));
+  bake(name + 'Wait', { steps: 2 }, () => ({ parts: [...rolled(axles, 0), ...fixed] }));
+}
+
 function bakeRolling(name: string, m: Rolling): void {
   const gun = (back: number): Moving[] =>
     m.gun ? [{ bone: MACHINE.gun, pivot: m.gun, shift: [0, 0, -back] }] : [];
-  const stride = Math.PI * 2 * m.axles[0].r,
-    wave = (t: number, times: number) => Math.sin(t * times * Math.PI * 2);
-  bake(name + 'Roll', { steps: 20, stride }, t => ({
-    shift: [0, 0.008 * wave(t, 2), 0],
-    turn: [m.sway * 0.6 * wave(t, 1), 0, m.sway * 0.4 * wave(t + 0.2, 2)],
-    parts: [...rolled(m.axles, 360 * t), ...gun(0)],
-  }));
-  bake(name + 'Wait', { steps: 2 }, () => ({ parts: [...rolled(m.axles, 0), ...gun(0)] }));
+  bakeWheels(name, m.axles, m.sway, gun(0));
   // Het schot valt op t = 0: de loop schiet terug en de romp schommelt na
   const back = throughKeys<{ gun: number; kick: number; rock: number }>(
     [
@@ -309,6 +331,9 @@ function bakeDrones(): void {
 /** Alle bewegingen van machines (één keer, bij het starten). */
 export function bakeMachineClips(): void {
   for (const [name, m] of Object.entries(ROLLING)) bakeRolling(name, m);
+  for (const [name, axles] of Object.entries(CART_AXLES)) bakeWheels(name, axles, 0.9);
+  // Dingen die nooit bewegen, zoals een stapel goederen
+  bake('still', { steps: 2 }, () => ({ parts: [] }));
   bakeTrebuchet();
   bakeDrones();
 }

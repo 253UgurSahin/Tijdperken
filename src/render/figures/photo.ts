@@ -1,10 +1,11 @@
 // Het model voor een portret: een dorpeling, soldaat, vijand of machine in een rustige houding, klaar voor de foto.
 import * as T3 from 'three';
-import type { Foe, Unit, Villager } from '../../types';
+import type { Foe, Unit } from '../../types';
 import { G } from '../../game/state';
 import { actOf } from './acts';
 import { rowAt } from './bake';
 import { prepareFigures, standAlone, type Actor } from './draw';
+import { extraVillager } from './extra';
 import { fighterKey, type Fighter } from './fighters';
 import './gear';
 import { FIGURE_UNIFORMS, makeFigureMaterial } from './look';
@@ -47,23 +48,7 @@ function numberOf(name: string): number {
 const HERE = { x: 0, y: 0, hp: 1, mhp: 1, path: null, tgt: null, anim: 0, dir: 1, cd: 0 };
 
 function villager(job: string): Role {
-  const v: Villager = {
-    ...HERE,
-    id: numberOf('dorpeling' + job),
-    kind: 'v',
-    owner: G.nr,
-    name: '',
-    job,
-    state: 'idle',
-    carry: { res: null, amt: 0 },
-    timer: 0,
-    wait: 0,
-    keep: null,
-    res: null,
-    threat: 0,
-    hidden: false,
-  };
-  const r = villagerRole(v);
+  const r = villagerRole(extraVillager(numberOf('dorpeling' + job), job));
   restWith(r, toolOfJob(job), 0, job);
   return r;
 }

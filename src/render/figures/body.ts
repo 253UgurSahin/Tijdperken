@@ -123,16 +123,29 @@ export function torso(
 
 /** De botten van een rok: links van het midden volgt hij het linkerbeen, rechts het rechterbeen. */
 export function skirtBones(y: number, reach = 1): (angle: number) => Weights {
-  // Bovenaan hangt de rok aan het bekken, lager steeds meer aan de benen
-  const down = smooth(0.98, 0.72, y) * reach;
+  // Bovenaan hangt de rok aan het bekken, lager steeds meer aan de benen. Onder de knie valt hij langs het
+  // onderbeen omlaag: anders staat een lange rok recht vooruit als iemand knielt of zit.
+  const down = smooth(0.98, 0.72, y) * reach,
+    low = smooth(0.62, 0.36, y);
   return angle => {
     const side = Math.cos((angle * Math.PI) / 180),
-      leg = side >= 0 ? BONES.thighL : BONES.thighR,
-      other = side >= 0 ? BONES.thighR : BONES.thighL,
-      far = Math.abs(side);
+      left = side >= 0,
+      far = Math.abs(side),
+      thigh = left ? BONES.thighL : BONES.thighR,
+      shin = left ? BONES.shinL : BONES.shinR,
+      back = smooth(0.1, -0.5, Math.sin((angle * Math.PI) / 180));
+    // De achterkant hangt vooral aan het bekken en gaat maar half mee met de benen: anders wipt de zoom bij elke
+    // stap omhoog, en steekt hij aan de voorkant uit als iemand zit
+    if (low > 0 && back > 0.5) return [shin, BONES.hips, low * (far < 0.45 ? 0.35 : 0.5)];
     // In het midden trekken beide benen even hard; opzij alleen het eigen been, samen met het bekken
-    if (down > 0.5 && far < 0.45) return [leg, other, 0.5 + far * 1.1];
-    return [leg, BONES.hips, clamp01(down * (0.45 + 0.55 * far))];
+    if (down > 0.5 && far < 0.45) {
+      const share = 0.5 + far * 1.1;
+      return low > 0.5
+        ? [shin, left ? BONES.shinR : BONES.shinL, share]
+        : [thigh, left ? BONES.thighR : BONES.thighL, share];
+    }
+    if (low > 0) return [shin, thigh, low];
+    return [thigh, BONES.hips, clamp01(down * (0.45 + 0.55 * far) * (1 - 0.4 * back))];
   };
 }
 

@@ -39,6 +39,29 @@ export interface Mate extends Motion {
   seat: { bone: number; at: V3 } | null;
 }
 
+/** Een kringetje mensen dat staat of zit te praten (zie idling.ts). */
+export interface Circle {
+  x: number;
+  z: number;
+  members: Role[];
+  /** Hoeveel er hoogstens bij passen, waar de eerste staat (hoek), en of ze erbij zitten. */
+  most: number;
+  turn: number;
+  sitting: boolean;
+  until: number;
+}
+/** Wat een dorpeling in zijn vrije tijd doet: waar, welke kant hij dan op kijkt, en tot wanneer. */
+export interface Pastime {
+  what: 'fire' | 'talk' | 'fish' | 'wander';
+  x: number;
+  z: number;
+  face: number;
+  until: number;
+  circle: Circle | null;
+  /** Zijn plek bij het vuur (nummer). */
+  seat: number;
+}
+
 /** Wat we per figuur onthouden tussen twee beeldjes. */
 export interface Role extends Motion {
   e: Figure;
@@ -91,9 +114,13 @@ export interface Role extends Motion {
   /** De bestemming van zijn laatste looporder (om een nieuw order te herkennen). */
   orderX: number;
   orderZ: number;
-  /** Sinds wanneer hij stilstaat zonder werk, en met wie hij praat. */
+  /** Sinds wanneer hij niets te doen heeft, wat hij dan doet, en vanaf wanneer hij weer iets nieuws kiest. */
   idleSince: number;
-  partner: Role | null;
+  pastime: Pastime | null;
+  restUntil: number;
+  /** Tot wanneer hij juicht, en het laatst geziene tijdperk van zijn dorp. */
+  joyUntil: number;
+  ageSeen: number;
 }
 
 export function newRole(e: Figure, look: Look, lookKey: string): Role {
@@ -141,7 +168,10 @@ export function newRole(e: Figure, look: Look, lookKey: string): Role {
     orderX: NaN,
     orderZ: NaN,
     idleSince: 0,
-    partner: null,
+    pastime: null,
+    restUntil: 0,
+    joyUntil: 0,
+    ageSeen: 99,
   };
 }
 
@@ -240,11 +270,13 @@ export function readPlace(e: Figure): void {
   place.z = e.prevY! + (e.y - e.prevY!) * store.alpha;
 }
 
+/** Zo snel schuift een figuur naast zijn plek volgens de spelregels (tegels per seconde). */
+const SHIFT = 3.2;
 /**
  * Zet het figuur op zijn nieuwe plek: volgens de spelregels, plus een verschuiving (goalX, goalZ) waar hij rustig
- * naartoe schuift. Meet meteen hoe hard hij gaat.
+ * naartoe schuift (`pace` tegels per seconde). Meet meteen hoe hard hij gaat.
  */
-export function moveRole(r: Role, goalX: number, goalZ: number): number {
+export function moveRole(r: Role, goalX: number, goalZ: number, pace = SHIFT * Math.max(1, G.speed)): number {
   const jump = Math.abs(place.x - r.ruleX) + Math.abs(place.z - r.ruleZ) > 2;
   r.ruleX = place.x;
   r.ruleZ = place.z;
@@ -256,7 +288,7 @@ export function moveRole(r: Role, goalX: number, goalZ: number): number {
     const dx = goalX - r.offX,
       dz = goalZ - r.offZ,
       far = Math.hypot(dx, dz),
-      most = 3.2 * frame.dt * Math.max(1, G.speed);
+      most = pace * frame.dt;
     const k = far > most ? most / far : 1;
     r.offX += dx * k;
     r.offZ += dz * k;
@@ -334,6 +366,13 @@ function chooseLod(r: Role, pixels: number): Lod {
   r.lod = lod;
   frame.drawn++;
   return lod;
+}
+
+/** Hetzelfde voor iets dat stilligt (een stapel goederen): op deze diepte, zo hoog in meters. */
+export function lodAt(depth: number, tall: number): Lod {
+  const p = (tall * METRE * pixelScale) / depth / frame.crowd;
+  if (frame.coarse) return p > 60 ? 1 : 2;
+  return p > 80 ? 0 : p > 32 ? 1 : 2;
 }
 
 /** Meet een treffer: `flash` springt omhoog als hij geraakt wordt. Geeft true op dat moment. */
