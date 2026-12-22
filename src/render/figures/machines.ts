@@ -92,7 +92,7 @@ function chariotCar(b: ShapeBuilder): void {
   );
 }
 
-// ---- Blijde / trebuchet (middeleeuwen) ----
+// ---- Stormram (middeleeuwen) ----
 
 /** Stormram: een boomstam met een ijzeren ramskop, onder een dak van huiden op vier wielen. */
 function ram(b: ShapeBuilder): void {
@@ -186,6 +186,8 @@ function ram(b: ShapeBuilder): void {
     );
   pennant(b, [0, top + 0.1, -1.66], 0.85, 0.62);
 }
+
+// ---- Blijde / trebuchet (middeleeuwen) ----
 
 function trebuchet(b: ShapeBuilder): void {
   const T = TREBUCHET,

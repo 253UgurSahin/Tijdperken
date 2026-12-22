@@ -354,7 +354,7 @@ export function fighterLook(u: Dress, id: number, rank: number): Look {
     kind: u.kind,
     clothA: pickFrom(u.clothA, r(7)),
     clothB: pickFrom(u.clothB, r(8)),
-    hair: pickFrom(HAIR, r(9)),
+    hair: r(9) < 0.06 ? HAIR[7] : pickFrom(HAIR.slice(0, 7), r(12)),
     skin: pickFrom(SKIN, r(10)),
     parts,
     size: u.size * (0.97 + 0.06 * r(11)),

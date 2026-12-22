@@ -276,4 +276,11 @@ describe('soldaten te voet', () => {
     expect(hero.skin).toBe(fresh.skin);
     expect(hero.clothA).toBe(fresh.clothA);
   });
+
+  it('laat de eerste dorpelingen van een nieuw dorp van elkaar verschillen', () => {
+    const first = [1, 2, 3, 4, 5].map(id => villagerLook(id, 0, 'food'));
+    expect(new Set(first.map(look => look.hair)).size).toBeGreaterThan(3);
+    expect(new Set(first.map(look => look.clothA)).size).toBeGreaterThan(2);
+    expect(new Set(first.map(look => look.woman)).size).toBe(2);
+  });
 });

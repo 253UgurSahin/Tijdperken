@@ -169,7 +169,8 @@ export function stepStance(g: Gait, t: number, extra: Partial<Stance> = {}): Sta
     kneeR: 2,
     armL: [4 - g.swing * wave, 7, g.elbow * (1 - 0.25 * wave), 12],
     armR: [4 + g.swing * wave, 7, g.elbow * (1 + 0.25 * wave), 12],
-    cloak: [8 + g.lean * 0.7 + Math.min(30, g.stride * 9) + 4 * middle, 3 * wave],
+    // (hoe harder hij loopt, hoe verder zijn mantel naar achteren waait)
+    cloak: [5 + g.lean * 0.5 + Math.min(13, g.stride * 4.5) + 3 * middle, 3 * wave],
   };
   return { ...stance, ...extra };
 }

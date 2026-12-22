@@ -65,7 +65,7 @@ function knight(b: ShapeBuilder): void {
   neck(b, 'm');
   hands(b, { fist: true, colour: '#8f959b', tint: TINT.none, kind: KIND.metal });
   arms(b, 'm', { kind: KIND.mail, colour: '#8a8f96', loose: 0.014 });
-  legs(b, 'm', { kind: KIND.mail, colour: '#8a8f96', loose: 0.012 });
+  legs(b, 'm', { kind: KIND.mail, colour: '#8a8f96', loose: 0.012, under: 0.62 });
   tunic(b, 'm', {
     hem: 0.62,
     flare: 0.1,
@@ -100,7 +100,7 @@ function cuirassier(b: ShapeBuilder): void {
   person(b, { hair: false });
   arms(b, 'm', { tint: TINT.team, kind: KIND.cloth, loose: 0.018 });
   limbGuard(b, 'arm', 1.68, 1.96, { kind: KIND.cloth, colour: '#d9d2be', thick: 0.02 });
-  legs(b, 'm', { colour: '#d8d0bc', kind: KIND.cloth, loose: 0.012 });
+  legs(b, 'm', { colour: '#d8d0bc', kind: KIND.cloth, loose: 0.012, under: 0.76 });
   tunic(b, 'm', {
     hem: 0.76,
     flare: 0.07,
@@ -126,7 +126,7 @@ function cuirassier(b: ShapeBuilder): void {
 function raider(b: ShapeBuilder): void {
   person(b, { wild: 0.2 });
   arms(b, 'm', { tint: TINT.clothA, kind: KIND.cloth, loose: 0.02, looseEnd: 0.016 });
-  legs(b, 'm', { tint: TINT.clothB, kind: KIND.cloth, loose: 0.026, looseEnd: 0.03 });
+  legs(b, 'm', { tint: TINT.clothB, kind: KIND.cloth, loose: 0.026, looseEnd: 0.03, under: 0.6 });
   tunic(b, 'm', {
     hem: 0.6,
     flare: 0.09,
@@ -170,7 +170,7 @@ function roderik(b: ShapeBuilder): void {
   const black: TubeLook = { colour: '#3b3d42', kind: KIND.metal };
   hands(b, { fist: true, ...black, tint: TINT.none });
   arms(b, 'm', { kind: KIND.mail, colour: '#4a4c52', loose: 0.016 });
-  legs(b, 'm', { kind: KIND.mail, colour: '#4a4c52', loose: 0.014 });
+  legs(b, 'm', { kind: KIND.mail, colour: '#4a4c52', loose: 0.014, under: 0.6 });
   tunic(b, 'm', { hem: 0.6, flare: 0.1, loose: 0.026, sleeve: 0, tint: TINT.team, trim: GOLD, folds: 6 });
   cuirass(b, { ...black, loose: 0.038, hem: 1.04, ridge: 0.06 });
   shoulderGuards(b, { ...black, big: 0.06, long: 0.5 });
@@ -224,7 +224,7 @@ function crewOld(b: ShapeBuilder): void {
     folds: 6,
   });
   arms(b, 'm', { tint: TINT.skin, from: 1.5 });
-  legs(b, 'm', { tint: TINT.clothB, kind: KIND.cloth, loose: 0.01 });
+  legs(b, 'm', { tint: TINT.clothB, kind: KIND.cloth, loose: 0.01, under: 0.62 });
   belt(b, 'm', { colour: '#4a3322', loose: 0.026, pouch: '#6e4c30' });
   feet(b, { colour: '#3e2c1e', high: 0.15 });
   hood(b, 'm', { tint: TINT.clothA, part: KIT.optionA });
@@ -244,7 +244,7 @@ function crewPowder(b: ShapeBuilder): void {
     trim: '#d8cfb2',
     folds: 5,
   });
-  legs(b, 'm', { tint: TINT.clothB, kind: KIND.cloth, to: 1.15, loose: 0.03, looseEnd: 0.03 });
+  legs(b, 'm', { tint: TINT.clothB, kind: KIND.cloth, to: 1.15, loose: 0.03, looseEnd: 0.03, under: 0.8 });
   legs(b, 'm', { colour: '#cfc6b0', kind: KIND.cloth, from: 1.1, loose: 0.006 });
   belt(b, 'm', { colour: '#3a281b', loose: 0.03, buckle: '#b08a3a', pouch: '#5a3f28' });
   collar(b, 'm', { colour: '#e6dfcd', wide: 0.045, loose: 0.03 });
@@ -259,7 +259,7 @@ function crewModern(b: ShapeBuilder): void {
   person(b, { wild: 0.0 });
   tunic(b, 'm', { hem: 0.78, flare: 0.03, loose: 0.02, tint: TINT.team, sleeveWide: 0.012, folds: 4 });
   arms(b, 'm', { tint: TINT.team, kind: KIND.cloth, loose: 0.014 });
-  legs(b, 'm', { tint: TINT.clothB, kind: KIND.cloth, loose: 0.018, looseEnd: 0.01 });
+  legs(b, 'm', { tint: TINT.clothB, kind: KIND.cloth, loose: 0.018, looseEnd: 0.01, under: 0.78 });
   belt(b, 'm', { colour: '#33241a', loose: 0.028, buckle: '#b9a15a' });
   strap(b, { side: 1, wide: 0.034, out: 0.03, colour: '#33241a' });
   feet(b, { colour: '#1d1612', high: 0.3 });
@@ -281,7 +281,7 @@ function charioteer(b: ShapeBuilder): void {
     folds: 6,
   });
   arms(b, 'm', { tint: TINT.skin, from: 0.45 });
-  legs(b, 'm', { tint: TINT.skin });
+  legs(b, 'm', { tint: TINT.skin, under: 0.62 });
   cuirass(b, { colour: '#7a5638', kind: KIND.leather, loose: 0.026, hem: 1.0 });
   sash(b, { loose: 0.036 });
   limbGuard(b, 'arm', 1.3, 1.9, { kind: KIND.leather, colour: '#5a3d26', thick: 0.012 });

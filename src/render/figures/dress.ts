@@ -16,8 +16,8 @@ export interface Look {
   woman: boolean;
 }
 
-export const SKIN = [0xe0b48e, 0xd3a078, 0xc78f66, 0xb27a52, 0x8f5d3c, 0x6b4430, 0xe8c3a2];
-export const HAIR = [0x241a14, 0x3a2819, 0x5a3d24, 0x7a5530, 0xa67c43, 0xc29c5c, 0x7d3f22, 0x8b867e];
+export const SKIN = [0xe0b48e, 0xd3a078, 0xc78f66, 0xb27a52, 0x8f5d3c, 0x6b4430, 0xdeb491];
+export const HAIR = [0x241a14, 0x3a2819, 0x5a3d24, 0x7a5530, 0xa67c43, 0xc29c5c, 0x7d3f22, 0x7f786d];
 
 /** Kleuren van de kleding per tijdperk: eerst het hoofdkledingstuk, dan de rest (broek, rok, mantel, muts). */
 const CLOTHES: [number[], number[]][] = [
@@ -148,7 +148,8 @@ function chooseParts(age: number, woman: boolean, handsOn: boolean, r: (n: numbe
 
 /** Het uiterlijk van een dorpeling: hangt af van zijn nummer, het tijdperk en zijn taak. */
 export function villagerLook(id: number, age: number, job: string): Look {
-  const r = (n: number) => pick01(id * 17.3 + n * 5.7),
+  // (de verschuiving is uitgezocht: zo lijken de eerste dorpelingen van een nieuw dorp niet op elkaar)
+  const r = (n: number) => pick01(id * 17.3 + n * 5.7 + 714.84),
     a = Math.min(8, Math.max(0, age)),
     woman = r(0) < 0.46,
     [first, second] = CLOTHES[a],
@@ -156,7 +157,7 @@ export function villagerLook(id: number, age: number, job: string): Look {
     handsOn = job !== 'food' && job !== 'auto';
   const main = pickFrom(first, r(10)),
     rest = pickFrom(second, r(11)),
-    old = r(12) < 0.12;
+    old = r(12) < 0.08;
   return {
     kind: villagerKind(a, woman ? 'v' : 'm'),
     clothA: main,

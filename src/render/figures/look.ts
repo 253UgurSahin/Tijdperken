@@ -169,7 +169,7 @@ const COLOUR = `
     float soft = figPixel * 0.9, clear = figSee(0.02);
     vec3 skin = diffuseColor.rgb;
     float socket = 1.0 - smoothstep(0.6, 2.4, length(vec2((side - 0.031) / 0.017, (vRest.y - 1.640) / 0.013)));
-    skin *= 1.0 - (0.5 - 0.2 * clear) * socket * front;
+    skin *= 1.0 - (0.34 - 0.08 * clear) * socket * front;
     vec2 eye = vec2((side - 0.0315) / 0.0135, (vRest.y - 1.6365) / 0.0068);
     float white = (1.0 - smoothstep(1.0 - soft * 60.0, 1.0 + soft * 60.0, length(eye))) * front * clear;
     float iris = 1.0 - smoothstep(0.0045, 0.0045 + soft, length(vec2(side - 0.0312, vRest.y - 1.637)));
@@ -188,13 +188,15 @@ const COLOUR = `
   if (figKind <= ${K.face}.0) {
     figRough = 0.62;
   } else if (figKind == ${K.hair}.0) {
-    // Haar: plukken van boven naar beneden
+    // Haar: lokken, plukken en losse haren van boven naar beneden
+    float curl = figNoise(vec3(vRest.x * 27.0, vRest.y * 5.0, vRest.z * 27.0)), seeCurl = figSee(0.04);
+    diffuseColor.rgb *= mix(1.0, 0.72 + 0.56 * curl, seeCurl);
     float lock = figNoise(vec3(vRest.x * 48.0, vRest.y * 7.0, vRest.z * 48.0)),
       strand = figNoise(vec3(vRest.x * 150.0, vRest.y * 16.0, vRest.z * 150.0));
     float seeLock = figSee(0.02), seeStrand = figSee(0.007);
     diffuseColor.rgb *= mix(1.0, 0.76 + 0.48 * lock, seeLock) * mix(1.0, 0.8 + 0.4 * strand, seeStrand);
-    figBump = lock * 0.008 * seeLock + strand * 0.003 * seeStrand;
-    figRough = 0.66;
+    figBump = curl * 0.012 * seeCurl + lock * 0.008 * seeLock + strand * 0.003 * seeStrand;
+    figRough = 0.84;
   } else if (figKind == ${K.cloth}.0) {
     // Stof: brede plooien die naar beneden lopen, en vlekjes in de wol
     float folds = figNoise(vec3(vRest.x * 15.0, vRest.y * 4.5, vRest.z * 15.0 + 7.0)),
