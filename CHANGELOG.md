@@ -15,6 +15,8 @@ mensen en dieren. Alleen spelen blijft zoals het was, zonder server en zonder in
 - **Drie manieren:** samen tegen de computer, in teams, of ieder voor zich. Het laatste team met een stamhuis wint, of
   wie als eerste het gekozen doel haalt. Met meer spelers wordt de kaart groter.
 - **Samenwerken:** praten (met iedereen of alleen je team), een plek aanwijzen op de kaart en grondstoffen sturen.
+- **De finale beleef je samen:** laadt iemands sterrenpoort op, dan ziet iedereen hoe vol en hoe heel hij is. Je team
+  moet hem beschermen, je tegenstanders moeten hem op tijd verwoesten. Klik op de balk om erheen te gaan.
 - **Even weg?** Je komt vanzelf terug in je dorp. Een vriend kan je dorp ook overnemen. De server bewaart het spel, dus
   jullie kunnen een andere dag verder.
 - **Verslagen?** Dan kijk je mee met de anderen, of je verlaat het spel.

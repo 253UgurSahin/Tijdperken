@@ -130,13 +130,19 @@
 }
 
 /* De sterrenpoort laadt op: een glanzende paarse balk en een stempel dat zacht uitstraalt */
-.topbar.finale .tbb:not(.hp) i {
+.topbar.finale .tbb:not(.hp) i,
+.topbar.gate .tbb:not(.hp) i {
   background: linear-gradient(90deg, var(--star), var(--star-hi), var(--star));
   background-size: 200% 100%;
   animation: tb-shimmer 2.4s linear infinite;
 }
-.topbar.finale .tbi {
+.topbar.finale .tbi,
+.topbar.gate .tbi {
   animation: tb-glow 2s ease-out infinite;
+}
+/* De poort van een tegenstander: rood, want die moet je tegenhouden */
+.topbar.gate.enemy {
+  --mark: var(--bad);
 }
 /* Verwoest: rood en stil, tot er een nieuwe poort staat */
 .topbar.finale.lost {

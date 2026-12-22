@@ -21,6 +21,7 @@ import {
   chargePercent,
   cleanFinale,
   finaleText,
+  othersGateText,
   nightsLeft,
   resetCharge,
   spreadOut,
@@ -194,6 +195,17 @@ describe('finale: opladen', () => {
     expect(finaleText({ hours: 40, need: 42 }, 4).sub).toContain('1 nacht');
     expect(finaleText({ hours: 0, need: 0 }, 12).title).toBe('Sterrenpoort verwoest');
     expect(finaleText({ hours: 0, need: 0 }, 12, true).sub).toContain('in aanbouw');
+  });
+
+  it('samen spelen: je ziet ook de poort van een ander, met wat jij moet doen', () => {
+    const f = { hours: 0.37 * 42, need: 42, done: false };
+    expect(othersGateText('Ada', true, f, 3.5)).toEqual({
+      title: 'Sterrenpoort van Ada: 37%',
+      sub: 'Help hem heel te houden · nog 2 nachten',
+    });
+    expect(othersGateText('Ada', false, { hours: 40, need: 42 }, 4).sub).toBe(
+      'Verwoest hem, anders winnen ze · nog 1 nacht',
+    );
   });
 
   it('in de vredige modus hoef je niet stand te houden: de poort gaat gewoon open', () => {

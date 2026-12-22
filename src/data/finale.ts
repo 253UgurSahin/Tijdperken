@@ -100,6 +100,24 @@ export function finaleText(
   };
 }
 
+/**
+ * De teksten voor de balk over de poort van iemand anders. `mate`: het is een teamgenoot, dus die help je. Anders is het
+ * een tegenstander, en die moet je tegenhouden.
+ */
+export function othersGateText(
+  name: string,
+  mate: boolean,
+  f: Charge,
+  clock: number,
+): { title: string; sub: string } {
+  const nights = nightsLeft(clock, f.need - f.hours, f.hours),
+    time = nights > 1 ? `nog ${nights} nachten` : nights === 1 ? 'nog 1 nacht' : 'bijna vol';
+  return {
+    title: `Sterrenpoort van ${name}: ${chargePercent(chargeFrac(f))}%`,
+    sub: `${mate ? 'Help hem heel te houden' : 'Verwoest hem, anders winnen ze'} · ${time}`,
+  };
+}
+
 // Hoe lang het nog duurt, in nachten. Met aanvallen moet je standhouden; in de vredige modus wacht je alleen.
 function nightsText(nights: number, peaceful: boolean): string {
   if (nights > 1)

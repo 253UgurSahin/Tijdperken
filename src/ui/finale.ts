@@ -1,12 +1,16 @@
 // Balken bovenaan het scherm: hoe vol en hoe heel de sterrenpoort is (de finale), en hoe het met een kampioen staat.
+// Speel je samen, dan zie je ook de poort van een teamgenoot of een tegenstander opladen.
+import type { GameState } from '../types';
 import { store } from '../core/store';
 import { bossForAge, bossName } from '../data/bosses';
-import { chargeFrac, finaleText } from '../data/finale';
+import { chargeFrac, finaleText, othersGateText } from '../data/finale';
 import { liveBoss } from '../game/bosses';
 import { has } from '../game/economy';
 import { finishedGate, gateHealth } from '../game/finale';
+import { manyPlayers } from '../game/players';
 import { repairCost } from '../game/repair';
 import { G } from '../game/state';
+import { fullHp } from '../game/upgrades';
 import { sel } from '../core/sel';
 import { clearSel } from '../input/selection';
 import { centerOn } from '../render/camera';
@@ -20,23 +24,35 @@ import { give } from './send';
 // De balk van de finale: zolang de poort oplaadt, of als hij tijdens het opladen verwoest is
 const showFinale = () => !!(G.finale && !G.finale.done);
 
+/** De poorten van anderen die nu opladen: hoogstens één van je team en één van een tegenstander, elk de volste. */
+function othersCharging(): GameState[] {
+  if (!manyPlayers()) return [];
+  const charging = G.players
+      .filter(p => p.nr !== G.nr && p.finale && !p.finale.done && p.finale.need > 0)
+      .sort((a, b) => chargeFrac(b.finale) - chargeFrac(a.finale)),
+    mate = charging.find(p => p.team === G.team),
+    enemy = charging.find(p => p.team !== G.team);
+  return [mate, enemy].filter(p => p !== undefined);
+}
+
 // Onder de helft kleurt de levensbalk van de poort rood
 const LOW_HP = 0.5;
 
 /*
- * Eén balk: een knop met pictogram, kop, korte regel en de balk zelf. Klik erop om erheen te gaan.
- * De balk van de finale heeft daaronder nog een dunne levensbalk van de poort, en ernaast de knop Herstel.
+ * Eén balk: een knop met pictogram, kop, korte regel en de balk zelf. Klik erop om `go` te bekijken.
+ * De balk van een sterrenpoort heeft daaronder nog een dunne levensbalk, en die van jou ernaast de knop Herstel.
  */
-function barHTML(kind: string, glyph: string, label: string) {
-  const finale = kind === 'finale';
-  const hpBar = finale ? '<span class="tbb hp" title="Levens van de sterrenpoort"><i></i></span>' : '';
-  const fix = finale
-    ? `<button class="cb has-cost tbfix" data-fix="gate" hidden title="Herstel de sterrenpoort">
+function barHTML(kind: string, glyph: string, label: string, go = kind) {
+  const hpBar =
+    kind === 'boss' ? '' : '<span class="tbb hp" title="Levens van de sterrenpoort"><i></i></span>';
+  const fix =
+    kind === 'finale'
+      ? `<button class="cb has-cost tbfix" data-fix="gate" hidden title="Herstel de sterrenpoort">
         <span class="g">${ico('✚')}</span><span class="l">Herstel</span><span class="c"></span>
       </button>`
-    : '';
+      : '';
   return `<div class="topbar ${kind}">
-    <button class="tbgo" data-go="${kind}" aria-label="${label}">
+    <button class="tbgo" data-go="${go}" aria-label="${label}">
       <span class="tbi">${ico(glyph)}</span>
       <span class="tbm"><b></b><small></small><span class="tbb"><i></i></span>${hpBar}</span>
     </button>${fix}
@@ -48,18 +64,21 @@ export function renderTopBars() {
   const el = $('#topbars');
   if (!G) return;
   const finale = showFinale(),
+    others = othersCharging(),
     boss = liveBoss();
   // Alleen opnieuw opbouwen als er een balk bijkomt of weggaat; teksten en breedtes passen we zo aan
   setHTML(
     el,
     'topbars',
-    `${finale}|${boss ? boss.id : ''}`,
+    `${finale}|${others.map(p => p.nr)}|${boss ? boss.id : ''}`,
     () =>
       (finale ? barHTML('finale', '✹', 'Ga naar de sterrenpoort') : '') +
+      others.map(othersBarHTML).join('') +
       (boss ? barHTML('boss', '♛', 'Ga naar de kampioen') : ''),
   );
   // De balken staan er zeker: setHTML hierboven tekende ze (ze zitten in de handtekening)
   if (finale) renderFinaleBar(el.querySelector('.finale')!);
+  others.forEach((p, k) => renderOthersBar(el.querySelectorAll('.gate')[k], p));
   if (boss) {
     // Een kampioen in het veld hoort altijd bij een tijdperk met een kampioen (zie makeBoss)
     const def = bossForAge(boss.boss)!;
@@ -82,11 +101,7 @@ function renderFinaleBar(bar: Element) {
   // (deze balk is er alleen als er een finale is: zie showFinale)
   bar.classList.toggle('lost', !(G.finale!.need > 0));
 
-  const hpBar = bar.querySelector<HTMLElement>('.tbb.hp')!,
-    hpFrac = health ? health.hp / health.max : 0;
-  hpBar.hidden = !health;
-  hpBar.classList.toggle('low', hpFrac < LOW_HP);
-  setWidth(hpBar.querySelector('i')!, hpFrac);
+  showHealth(bar, health ? health.hp / health.max : null);
 
   // Herstel: alleen de poort, en alleen als hij schade heeft
   const gate = health && finishedGate();
@@ -101,6 +116,31 @@ function renderFinaleBar(bar: Element) {
     fix.dataset.cost = html;
     fix.querySelector('.c')!.innerHTML = html;
   }
+}
+
+/** De balk over de poort van speler `p`: paars van een teamgenoot, rood van een tegenstander. */
+const othersBarHTML = (p: GameState) =>
+  barHTML(
+    'gate ' + (p.team === G.team ? 'mate' : 'enemy'),
+    '✹',
+    `Ga naar de sterrenpoort van ${esc(p.name)}`,
+    `gate${p.nr}`,
+  );
+function renderOthersBar(bar: Element, p: GameState) {
+  // (othersCharging geeft alleen spelers met een finale)
+  const { title, sub } = othersGateText(p.name, p.team === G.team, p.finale!, G.clock),
+    gate = gateOf(p);
+  fill(bar, title, sub, chargeFrac(p.finale));
+  showHealth(bar, gate ? gate.hp / fullHp(gate) : null);
+}
+const gateOf = (p: GameState) => p.bs.find(b => b.type === 'stargate' && b.done);
+
+/** De dunne levensbalk van een poort: `frac` van 0 tot 1, of null als hij er niet hoeft te staan. */
+function showHealth(bar: Element, frac: number | null) {
+  const hpBar = bar.querySelector<HTMLElement>('.tbb.hp')!;
+  hpBar.hidden = frac === null;
+  hpBar.classList.toggle('low', (frac ?? 1) < LOW_HP);
+  setWidth(hpBar.querySelector('i')!, frac ?? 0);
 }
 
 // Een heel getal met punten, zoals 12.000 (niet afgekort tot 12.0k)
@@ -147,6 +187,13 @@ $('#topbars').addEventListener('click', e => {
   if (button.dataset.go === 'boss') {
     const boss = liveBoss();
     if (boss) centerOn(boss.x, boss.y);
+    return;
+  }
+  // De poort van iemand anders ('gate2' is die van speler 2)
+  const nr = /^gate(\d+)$/.exec(button.dataset.go!)?.[1];
+  if (nr !== undefined) {
+    const theirs = gateOf(G.players[Number(nr)]);
+    if (theirs) centerOn(theirs.x + 1, theirs.y + 1);
     return;
   }
   // De poort (of de bouwplaats van een nieuwe): erheen, en selecteren, zodat je ziet hoe hij ervoor staat
