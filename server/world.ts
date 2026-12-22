@@ -136,6 +136,7 @@ server.on('message', (message: ToWorld) => {
   if (!player) return;
   const viewer = viewers.get(message.nr);
   if (message.do === 'come') {
+    player.name = message.name; // (wie een plek overneemt, brengt zijn eigen naam mee)
     viewers.set(message.nr, {
       mirror: new OwnMirror(player),
       look: { x: player.home.x, y: player.home.y, r: 40 },

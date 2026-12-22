@@ -54,6 +54,14 @@ listen('end', reason => {
   if (reason) toast(reason, 'bad');
 });
 
+// Neemt iemand een dorp over, dan staat dat dorp vanaf nu op zijn naam
+listen('room', () => {
+  if (!store.online) return;
+  for (const [nr, seat] of (session.room?.seats ?? []).entries())
+    if (G.players[nr]) G.players[nr].name = seat.name;
+  redraw('friends');
+});
+
 listen('connected', yes => {
   if (!store.online) return;
   lost.hidden = yes;

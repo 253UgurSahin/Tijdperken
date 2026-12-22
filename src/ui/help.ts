@@ -117,6 +117,41 @@ const PAGES: Record<string, { name: string; cards?: Card[]; keys?: [string, Key[
       ],
     ],
   },
+  defense: {
+    name: 'Verdediging',
+    cards: [
+      [
+        '⛨',
+        'Torens',
+        'Klik op een toren en kies op wie hij mikt. Met soldaten of dorpelingen erin schiet hij sneller.',
+      ],
+      [
+        '🔔',
+        'Alarmbel',
+        'Luid de bel in het paneel Leger of druk op K: iedereen rent naar binnen. Nog een keer, en ze gaan weer aan het werk.',
+      ],
+      [
+        '⚔',
+        'Wie komt er?',
+        'Dieven stelen, brandstichters gooien fakkels en stormrammen slaan muren stuk. Wijs een vijand aan om te lezen wat je ertegen doet.',
+      ],
+      [
+        '▣',
+        'Muren en poorten',
+        'Vijanden moeten erdoorheen hakken, en ondertussen schieten je torens door. Je eigen mensen gebruiken de poort.',
+      ],
+      [
+        '⚑',
+        'Kampen',
+        'Laat je een vijandelijk kamp met rust, dan groeit het: meer bewakers, maar ook meer buit. Verover het en het land is van jou.',
+      ],
+      [
+        '✚',
+        'Brand en schade',
+        'Dorpelingen blussen en repareren zelf. Haast? Klik ze aan en rechtsklik op het gebouw.',
+      ],
+    ],
+  },
   win: {
     name: 'Winnen',
     cards: [
@@ -204,6 +239,7 @@ const PAGES: Record<string, { name: string; cards?: Card[]; keys?: [string, Key[
           ['F', 'aanvalsmars'],
           ['R', 'patrouille'],
           ['S · T', 'stop · naar huis'],
+          ['K', 'alarmbel'],
         ],
       ],
       [
