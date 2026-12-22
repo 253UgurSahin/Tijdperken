@@ -4,15 +4,42 @@
 
 import type { Formation, Stance, TargetKind } from '../../types';
 import { GROUP_KEYS } from '../../data/army';
+import { LARGEST_MAP } from '../../data/maps';
 import { TOWER_AIM_KEYS } from '../../data/towers';
 
 /** Kijkt of een waarde klopt. Zo weten ook de types wat er in een bevel zit. */
 type Check<T> = (value: unknown) => value is T;
 
-const number: Check<number> = (value): value is number => typeof value === 'number' && Number.isFinite(value);
-/** Een nummer van iets (een soldaat, een gebouw) of van een tegel: een heel getal, niet negatief. */
-const id: Check<number> = (value): value is number => number(value) && Number.isInteger(value) && value >= 0;
-const text: Check<string> = (value): value is string => typeof value === 'string' && value.length <= 40;
+/**
+ * Alle getallen hebben een grens. Dat moet: vraagt iemand met een vals bericht om een muur van een miljard tegels, dan
+ * zou de server daar nooit mee klaar zijn.
+ */
+const between =
+  (low: number, high: number): Check<number> =>
+  (value): value is number =>
+    typeof value === 'number' && value >= low && value <= high;
+/** Een heel getal van 0 tot en met `most`. */
+const upTo =
+  (most: number): Check<number> =>
+  (value): value is number =>
+    between(0, most)(value) && Number.isInteger(value);
+/** Een plek op de kaart. Net buiten de rand mag: daar kun je met de muis ook naar wijzen. */
+const place = between(-LARGEST_MAP, 2 * LARGEST_MAP);
+/** De kolom of de rij van een tegel, en het nummer van een tegel (rij × breedte + kolom). */
+const tile = upTo(LARGEST_MAP - 1),
+  tileNr = upTo(LARGEST_MAP * LARGEST_MAP - 1);
+/** Het nummer van iets in het spel: een soldaat, een gebouw, een kamp. */
+const id = upTo(2 ** 31);
+/** Hoeveel je er in één keer wilt: soldaten, dorpelingen, of de zoveelste uit een rijtje. */
+const few = upTo(200);
+/** Hoeveel je van een grondstof stuurt. */
+const amount = upTo(1_000_000);
+/**
+ * Een naam uit een van onze lijsten, zoals 'house'. Woorden die JavaScript zelf op elke lijst zet (zoals 'toString')
+ * mogen niet: opzoeken zou dan iets geven wat er niet in hoort.
+ */
+const text: Check<string> = (value): value is string =>
+  typeof value === 'string' && value.length <= 40 && !(value in {});
 const yesNo: Check<boolean> = (value): value is boolean => typeof value === 'boolean';
 // Meer nummers dan dit in één bevel kan niet kloppen: zoveel mensen past er niet op de kaart
 const MOST_IDS = 2000;
@@ -38,9 +65,9 @@ export const COMMANDS = {
   // ---- soldaten (us: hun nummers) ----
   // later (met Shift): pas na wat ze al moeten doen
   /** Loop naar een plek. amove: vecht onderweg. patrol: loop heen en weer. together: samen aankomen. */
-  move: { us: ids, x: number, y: number, mode: walkMode, together: maybe(yesNo), later: maybe(yesNo) },
+  move: { us: ids, x: place, y: place, mode: walkMode, together: maybe(yesNo), later: maybe(yesNo) },
   /** Ga op een rij staan, van (x, y) tot (x2, y2). */
-  row: { us: ids, x: number, y: number, x2: number, y2: number, mode: walkMode, later: maybe(yesNo) },
+  row: { us: ids, x: place, y: place, x2: place, y2: place, mode: walkMode, later: maybe(yesNo) },
   /** De opstelling waarin ze lopen en staan: een blok, een rij, een wig of los van elkaar. */
   formation: { us: ids, form: oneOf<Formation>('block', 'line', 'wedge', 'loose') },
   attack: { us: ids, kind: targetKind, id, later: maybe(yesNo) },
@@ -56,10 +83,10 @@ export const COMMANDS = {
   buildAt: { vs: ids, b: id, later: maybe(yesNo) },
   farmAt: { vs: ids, b: id, later: maybe(yesNo) },
   /** Verzamel op tegel i. */
-  gatherAt: { vs: ids, i: id, later: maybe(yesNo) },
+  gatherAt: { vs: ids, i: tileNr, later: maybe(yesNo) },
   /** Breng wat ze dragen naar opslag b. */
   dropAt: { vs: ids, b: id, later: maybe(yesNo) },
-  walkTo: { vs: ids, x: number, y: number, later: maybe(yesNo) },
+  walkTo: { vs: ids, x: place, y: place, later: maybe(yesNo) },
   /** Vergeet alle klussen, en ga verder met je gewone werk. */
   forget: { vs: ids },
   /** Een vaste taak: een grondstof, 'build' (bouwen) of 'auto' (kies zelf). */
@@ -68,7 +95,7 @@ export const COMMANDS = {
   moreWork: { job: text },
   lessWork: { job: text },
   /** Stuur de n dichtstbijzijnde vrije dorpelingen naar tegel i, of naar bouwplaats b. */
-  sendTo: { i: id, n: id },
+  sendTo: { i: tileNr, n: few },
   helpBuild: { b: id },
   trainVillager: {},
   autoTrain: { on: yesNo },
@@ -92,23 +119,23 @@ export const COMMANDS = {
   /** Spaar voor dit gebouw: wie zelf zijn werk kiest, haalt eerst wat je ervoor mist. */
   wish: { type: text },
   /** Zet een gebouw neer. vs: dorpelingen die het gaan bouwen (later: na wat ze al moeten doen). */
-  place: { type: text, x: id, y: id, vs: ids, later: maybe(yesNo) },
+  place: { type: text, x: tile, y: tile, vs: ids, later: maybe(yesNo) },
   /** Een hele rij van hetzelfde (wegen, muren) van (x, y) naar (x2, y2). */
-  placeLine: { type: text, x: id, y: id, x2: id, y2: id, vs: ids, later: maybe(yesNo) },
+  placeLine: { type: text, x: tile, y: tile, x2: tile, y2: tile, vs: ids, later: maybe(yesNo) },
   demolish: { b: id },
-  demolishLine: { x: id, y: id, x2: id, y2: id },
-  roadRemove: { i: id },
+  demolishLine: { x: tile, y: tile, x2: tile, y2: tile },
+  roadRemove: { i: tileNr },
   /** Leg een pad van gebouw b naar de dichtstbijzijnde weg. */
   roadLink: { b: id },
-  buyLand: { cx: id, cy: id },
+  buyLand: { cx: tile, cy: tile },
 
   // ---- gebouwen ----
   /** Gebouw aan of uit. */
   power: { b: id, on: yesNo },
-  rally: { b: id, x: number, y: number },
-  train: { b: id, unit: text, n: id },
+  rally: { b: id, x: place, y: place },
+  train: { b: id, unit: text, n: few },
   /** Haal nummer `index` uit de wachtrij (je krijgt de kosten terug). */
-  cancelTrain: { b: id, index: id },
+  cancelTrain: { b: id, index: few },
   buy: { b: id, res: text },
   sell: { b: id, res: text },
 
@@ -129,14 +156,14 @@ export const COMMANDS = {
   // ---- keuzes ----
   blessing: { k: text },
   skipBlessing: {},
-  event: { choice: id },
+  event: { choice: few },
   /** Antwoord op een aanbod (van de handelaar of van een rivaal). */
   offer: { yes: yesNo },
   diplomacy: { rival: id, action: text },
   /** Samen spelen: stuur grondstoffen naar teamgenoot nummer `to`. */
-  gift: { to: id, res: text, n: id },
+  gift: { to: few, res: text, n: amount },
   peaceful: { on: yesNo },
-  speed: { s: number },
+  speed: { s: few },
 };
 
 type Shapes = typeof COMMANDS;

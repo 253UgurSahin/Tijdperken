@@ -44,7 +44,8 @@ async function findRoom(code: string): Promise<Room | null> {
   rooms.set(code, room);
   return room;
 }
-const tooBusy = (): boolean => [...rooms.values()].filter(room => !room.empty).length >= MAX_GAMES;
+const tooBusy = (): boolean =>
+  [...rooms.values()].filter(room => !room.empty || room.running).length >= MAX_GAMES;
 
 // ---- Verbindingen ----
 
@@ -57,14 +58,18 @@ interface Client {
   budgetAt: number;
   /** Hij is net bezig met binnenkomen. */
   entering: boolean;
+  /** Hoeveel berichten van hem een fout gaven. Ons spel stuurt die nooit. */
+  strange: number;
 }
 const clients = new Map<WebSocket, Client>();
 const PER_SECOND = 60,
   AT_ONCE = 200;
 /** Zoveel browsers tegelijk: alle spellen vol, en nog wat ruimte voor wie net komt kijken. */
 const MOST_CLIENTS = MAX_GAMES * MAX_PLAYERS + 50;
-/** Een spel maken of openen kost de server meer werk dan een gewoon bericht: dat telt voor zoveel berichten. */
-const ENTER_COST = 25;
+/** Een spel maken, openen of beginnen kost de server veel werk: dat telt voor zoveel gewone berichten. */
+const HEAVY_COST = 25;
+/** Wie zo vaak een bericht stuurt dat een fout geeft, sluiten we af. */
+const MOST_STRANGE = 5;
 
 /** Mag deze browser nog een bericht sturen? Zo kan niemand de server overladen. */
 function withinBudget(client: Client): boolean {
@@ -84,7 +89,7 @@ async function enter(socket: WebSocket, client: Client, message: ToServer): Prom
   }
   let room: Room | null = null;
   if (message.m === 'join') {
-    const code = String(message.code).toUpperCase().trim();
+    const code = typeof message.code === 'string' ? message.code.toUpperCase().trim() : '';
     room = isCode(code) ? await findRoom(code) : null;
     if (!room) {
       send(socket, { m: 'no', text: `Er is geen spel met de code ${code.slice(0, 8)}.`, gone: true });
@@ -125,7 +130,7 @@ function hear(socket: WebSocket, client: Client, raw: string): void {
   else if (message.m === 'create' || message.m === 'join') {
     if (client.entering) return;
     client.entering = true;
-    client.budget -= ENTER_COST;
+    client.budget -= HEAVY_COST;
     client.room?.leave(socket, true);
     client.room = null;
     void enter(socket, client, message)
@@ -134,7 +139,10 @@ function hear(socket: WebSocket, client: Client, raw: string): void {
   } else if (message.m === 'leave') {
     client.room?.leave(socket, true);
     client.room = null;
-  } else client.room?.hear(socket, message);
+  } else {
+    if (message.m === 'begin') client.budget -= HEAVY_COST;
+    client.room?.hear(socket, message);
+  }
 }
 
 const http = createServer((req, res) => {
@@ -172,24 +180,36 @@ sockets.on('connection', socket => {
     budget: AT_ONCE,
     budgetAt: Date.now(),
     entering: false,
+    strange: 0,
   };
   clients.set(socket, client);
   socket.on('message', (data, isBinary) => {
-    if (!isBinary) hear(socket, client, data.toString());
+    if (isBinary) return;
+    // Een fout moeten we hier opvangen: anders blijft deze verbinding half open staan, en telt hij eeuwig mee
+    try {
+      hear(socket, client, data.toString());
+    } catch (error) {
+      console.error('Een bericht gaf een fout:', error);
+      if (++client.strange >= MOST_STRANGE) socket.terminate();
+    }
   });
   socket.on('pong', () => (client.alive = true));
-  socket.on('close', () => {
-    clients.delete(socket);
-    client.room?.leave(socket, false);
-  });
+  socket.on('close', () => forget(socket, client));
   socket.on('error', () => socket.terminate());
 });
+/** Deze browser is weg. */
+function forget(socket: WebSocket, client: Client): void {
+  clients.delete(socket);
+  client.room?.leave(socket, false);
+  client.room = null;
+}
 
 // Elke 20 seconden: leeft iedereen nog? (Zonder dit merkt niemand dat een laptop dichtgeklapt is.)
 setInterval(() => {
   for (const [socket, client] of clients) {
     if (!client.alive) {
       socket.terminate();
+      forget(socket, client);
       continue;
     }
     client.alive = false;

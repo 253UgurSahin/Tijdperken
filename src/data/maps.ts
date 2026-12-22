@@ -76,7 +76,7 @@ export const MAP: Record<string, MapDef> = Object.fromEntries(MAPS.map(m => [m.k
 export const DEFAULT_MAP = 'continent';
 
 /** Een bestaande kaartsleutel, of de standaardkaart als de sleutel niet (meer) bestaat of ontbreekt (''). */
-export const cleanMap = (k = ''): string => (MAP[k] ? k : DEFAULT_MAP);
+export const cleanMap = (k = ''): string => (Object.hasOwn(MAP, k) ? k : DEFAULT_MAP);
 
 /** Een kaartgrootte waaruit je kiest: n bij n tegels, met een naam en een korte uitleg. */
 export interface MapSizeDef {
@@ -91,6 +91,9 @@ export const MAP_SIZES: MapSizeDef[] = [
   { n: 384, name: 'Groot', d: 'Meer ruimte, meer kampen en grondstoffen' },
   { n: 512, name: 'Enorm', d: 'Heel veel ruimte, voor een lang spel' },
 ];
+
+/** Zoveel tegels breed is de grootste kaart. Verder weg kan er nooit iets liggen. */
+export const LARGEST_MAP = Math.max(...MAP_SIZES.map(size => size.n));
 
 /** De gewone grootte: oude opslag, uitdagingen en de wereld van de dag (hun tijden zijn daarop afgesteld). */
 export const NORMAL_SIZE = 256;

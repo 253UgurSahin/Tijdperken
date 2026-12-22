@@ -50,6 +50,17 @@ describe('het spel zonder browser', () => {
   it('weigert kapotte bevelen', () => {
     expect(checkCommand({ c: 'place', type: 'house', x: 'nee', y: 3, vs: [] })).toBeNull();
     expect(checkCommand({ c: 'bestaatniet' })).toBeNull();
+    // Een muur van een miljard tegels: daar zou de server nooit mee klaar zijn
+    expect(checkCommand({ c: 'demolishLine', x: 5, y: 5, x2: 1e300, y2: 5 })).toBeNull();
+    expect(checkCommand({ c: 'placeLine', type: 'wall', x: 5, y: 5, x2: 1e9, y2: 5, vs: [] })).toBeNull();
+    // Op elke lijst staat een 'toString', maar het is geen grondstof
+    expect(checkCommand({ c: 'gift', to: 1, res: 'toString', n: 10 })).toBeNull();
+    expect(checkCommand({ c: 'gift', to: 1, res: 'wood', n: 10 })).toEqual({
+      c: 'gift',
+      to: 1,
+      res: 'wood',
+      n: 10,
+    });
     expect(checkCommand(null)).toBeNull();
     expect(checkCommand({ c: 'stop', us: [1, 2] })).toEqual({ c: 'stop', us: [1, 2] });
   });

@@ -150,7 +150,7 @@ export function changeOptions(now: RoomOptions, raw: unknown): RoomOptions {
     diff: cleanDiff(o.diff),
     victories: victories.length ? victories : ['age'],
     raids: !!o.raids,
-    code: cleanCode(String(o.code)) ?? now.code,
+    code: (typeof o.code === 'string' && cleanCode(o.code)) || now.code,
   };
 }
 
@@ -161,14 +161,15 @@ export function changeSeat(now: Seat, raw: unknown, others: Seat[]): Seat {
   return {
     ...now,
     name: c.name === undefined ? now.name : cleanName(c.name),
-    people: typeof c.people === 'string' && PEOPLE[c.people] ? c.people : now.people,
+    people: c.people === undefined ? now.people : cleanPeople(c.people, now.people),
     team: Number.isInteger(c.team) && c.team! >= 0 && c.team! < MAX_PLAYERS ? c.team! : now.team,
     colour: colourFree ? c.colour! : now.colour,
     ready: typeof c.ready === 'boolean' ? c.ready : now.ready,
   };
 }
-export const cleanPeople = (raw: unknown): string =>
-  typeof raw === 'string' && PEOPLE[raw] ? raw : DEFAULT_PEOPLE;
+/** Een volk dat echt bestaat, of anders `instead`. */
+export const cleanPeople = (raw: unknown, instead = DEFAULT_PEOPLE): string =>
+  typeof raw === 'string' && Object.hasOwn(PEOPLE, raw) ? raw : instead;
 
 /** Welk team hoort bij welke plek? Samen zit iedereen in één team; ieder voor zich heeft elk zijn eigen. */
 export const teamOf = (seat: number, seats: Seat[], mode: RoomMode): number =>

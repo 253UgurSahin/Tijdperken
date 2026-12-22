@@ -12,6 +12,7 @@ import {
   changeSeat,
   cleanChat,
   cleanName,
+  cleanPeople,
   firstOptions,
   sizeFor,
   teamOf,
@@ -56,6 +57,13 @@ describe('berichten netjes maken', () => {
     });
     expect(changeOptions(now, { victories: ['onzin'] }).victories).toEqual(['age']);
     expect(changeOptions(now, { rivals: 2 }).rivals).toBe(2);
+  });
+  it('woorden die JavaScript zelf op elke lijst zet, zijn geen kaart of volk', () => {
+    for (const word of ['toString', 'constructor', '__proto__']) {
+      expect(changeOptions(firstOptions(), { map: word }).map).toBe('continent');
+      expect(cleanPeople(word)).toBe('friezen');
+      expect(changeSeat(seat({ people: 'hanze' }), { people: word }, []).people).toBe('hanze');
+    }
   });
   it('tegen elkaar kun je niet winnen met Overleven of Verovering', () => {
     const keys = (mode: 'coop' | 'teams' | 'ffa') => victoriesFor({ mode, rivals: 2 }).map(v => v.k);
@@ -246,6 +254,37 @@ describe('de wachtkamer', () => {
       ['Cem', true],
     ]);
     await room.close();
+  });
+  it('een wereld die vastloopt, gaat vanzelf verder vanaf het laatst bewaarde moment', async () => {
+    // Deze wereld bewaart één keer en blijft dan eeuwig rondjes draaien. Vanaf een bewaard spel gaat het wel goed.
+    const stuckWorld = `import { parentPort, workerData } from 'node:worker_threads';
+      if (!workerData.saved) {
+        parentPort.postMessage({ is: 'save', text: 'bewaard', day: 3, age: 0 });
+        for (;;);
+      }
+      parentPort.on('message', m => {
+        if (m.do === 'come') parentPort.postMessage({ is: 'start', nr: m.nr, world: workerData.saved });
+        if (m.do === 'save') parentPort.postMessage({ is: 'save', text: 'bewaard', day: 3, age: 0 });
+      });`,
+      kept = vi.fn(() => Promise.resolve()),
+      saves = { save: kept } as unknown as Saves,
+      room = new Room('HK4P2', saves, new URL(`data:text/javascript,${encodeURIComponent(stuckWorld)}`)),
+      a = line(),
+      started = () => a.got.some(m => m.m === 'start');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const clock = vi.spyOn(Date, 'now');
+    room.enter(a.socket, { name: 'Ada' });
+    room.hear(a.socket, { m: 'begin' });
+    await vi.waitFor(() => expect(kept).toHaveBeenCalled(), 5000);
+    room.tidy();
+    expect(started()).toBe(false);
+    // Een minuut later zegt hij nog steeds niets
+    clock.mockReturnValue(Date.now() + 60_000);
+    room.tidy();
+    await vi.waitFor(() => expect(started()).toBe(true), 5000);
+    expect(a.got.at(-1)).toEqual({ m: 'start', nr: 0, world: 'bewaard' });
+    await room.close();
+    vi.restoreAllMocks();
   });
   it('praten komt bij iedereen aan', () => {
     const room = newRoom(),

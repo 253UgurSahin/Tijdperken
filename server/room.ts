@@ -44,8 +44,13 @@ const SAVE_EVERY = 60_000;
 const KEEP_SEAT = 45_000;
 // Staat er zoveel klaar voor een speler (bytes), dan kan zijn lijn het niet bijhouden
 const TOO_MUCH = 3_000_000;
+// Een wereld waar iemand speelt, zegt tien keer per seconde iets. Is het zo lang stil, dan is hij vastgelopen.
+// (Een nieuwe wereld maken duurt op een trage server een paar seconden: ook dan is het even stil.)
+const TOO_QUIET = 30_000;
 // Loopt een wereld zo vaak vast binnen een paar minuten, dan houden we op met opnieuw proberen
 const MOST_CRASHES = 3;
+// Zoveel geheugen (MB) mag één wereld gebruiken. Gewoon is het een tiende: zo kan hij de server nooit laten vollopen
+const MOST_MEMORY = 700;
 
 export class Room {
   private seats: OwnSeat[] = [];
@@ -56,6 +61,8 @@ export class Room {
   /** De wereld zoals hij het laatst bewaard is. */
   private saved: string | null = null;
   private day = 1;
+  /** Wanneer de wereld voor het laatst iets zei. */
+  private lastWord = 0;
   private crashes: number[] = [];
   private saveTimer: NodeJS.Timeout | null = null;
   /** Wie wacht er tot de wereld bewaard is? */
@@ -184,9 +191,18 @@ export class Room {
     this.seats.splice(nr, 1);
     if (this.host > nr || this.host >= this.seats.length) this.host = Math.max(0, this.host - 1);
   }
-  /** Ruim plekken op van wie de wachtkamer verliet en niet terugkwam. */
+  /**
+   * De server roept dit steeds aan. In de wachtkamer: ruim plekken op van wie wegging en niet terugkwam. Tijdens het
+   * spel: leeft de wereld nog?
+   */
   tidy(): void {
-    if (this.started) return;
+    if (this.started) {
+      if (!this.world || Date.now() - this.lastWord < TOO_QUIET) return;
+      console.error(`[${this.code}] de wereld zegt niets meer.`);
+      if (this.empty) this.stopWorld();
+      else this.restart();
+      return;
+    }
     const before = this.seats.length;
     for (let nr = this.seats.length - 1; nr >= 0; nr--) {
       const { online, leftAt } = this.seats[nr];
@@ -333,8 +349,12 @@ export class Room {
   }
   private startWorld(): void {
     if (this.world) return;
-    const world = new Worker(this.worldFile, { workerData: this.job() });
+    const world = new Worker(this.worldFile, {
+      workerData: this.job(),
+      resourceLimits: { maxOldGenerationSizeMb: MOST_MEMORY },
+    });
     this.world = world;
+    this.lastWord = Date.now();
     world.on('message', (message: FromWorld) => this.fromWorld(message));
     world.on('error', error => {
       console.error(`[${this.code}] de wereld liep vast:`, error);
@@ -369,6 +389,7 @@ export class Room {
   }
 
   private fromWorld(message: FromWorld): void {
+    this.lastWord = Date.now();
     if (message.is === 'trouble') console.error(`[${this.code}] fout in de spelregels:`, message.text);
     else if (message.is === 'save') void this.keep(message.text, message.day);
     else {
