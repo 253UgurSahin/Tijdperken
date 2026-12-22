@@ -236,11 +236,11 @@ const STACK_SMOKE: Record<
   { up: number; life: number; s0: number; s1: number; col: number; a: number; spread: number }
 > = {
   // Kolen: donker en dik, een zware kolom die langzaam opstijgt
-  coal: { up: 0.55, life: 4.2, s0: 0.14, s1: 0.65, col: 0x4c4843, a: 0.55, spread: 0.05 },
+  coal: { up: 0.55, life: 4.6, s0: 0.18, s1: 0.95, col: 0x4c4843, a: 0.5, spread: 0.06 },
   // Stoom: wit en snel, en meteen weer weg
-  steam: { up: 1.0, life: 1.5, s0: 0.1, s1: 0.55, col: 0xf2f2ee, a: 0.5, spread: 0.06 },
+  steam: { up: 0.9, life: 1.9, s0: 0.14, s1: 0.8, col: 0xf2f2ee, a: 0.42, spread: 0.07 },
   // Stof: laag en beige, waait opzij
-  dust: { up: 0.14, life: 1.8, s0: 0.1, s1: 0.5, col: 0xc9b48a, a: 0.4, spread: 0.4 },
+  dust: { up: 0.14, life: 2.0, s0: 0.14, s1: 0.6, col: 0xc9b48a, a: 0.3, spread: 0.4 },
 };
 /**
  * Of een werkplaats nu aan het werk is. Een fabriek zet b.act maar één keer per ronde; met een ruime marge
@@ -259,7 +259,7 @@ function chimneySmoke(r: BuildingRec, b: Building, d: BuildingDef, dt: number) {
   if (Math.abs(r.g.position.x - cam.x) + Math.abs(r.g.position.z - cam.y) > camDist() * 1.6) return;
   const workplace = !!(d.conv || d.gen),
     working = workplace && isWorking(b, d);
-  r.smokeT = (r.smokeT || Math.random()) - dt * (working ? 2.6 : 1.6);
+  r.smokeT = (r.smokeT || Math.random()) - dt * (working ? 3.6 : 2.4);
   // (Een stilstaande werkplaats rookt niet uit zijn huisschoorsteen; het klokje loopt wel door)
   const house = r.smokeT <= 0 && (working || !workplace);
   if (r.smokeT <= 0) r.smokeT += 1;
@@ -276,15 +276,15 @@ function chimneySmoke(r: BuildingRec, b: Building, d: BuildingDef, dt: number) {
           c[0],
           c[1],
           c[2],
-          0.12 + Math.random() * 0.06,
-          0.32,
-          -0.06,
-          3.2,
-          0.05,
-          0.32,
+          0.05 + Math.random() * 0.06,
+          0.34 + Math.random() * 0.08,
+          -0.03,
+          3.4 + Math.random() * 1.2,
+          0.09,
+          0.42 + Math.random() * 0.2,
           // Een werkplaats die stookt geeft grijzere rook dan een huis
-          workplace ? 0xa8a29a : 0xdedad2,
-          0.5,
+          workplace ? 0x9a948c : 0xd6d2ca,
+          0.36,
         );
     } else if (factory) {
       const k = STACK_SMOKE[style];
