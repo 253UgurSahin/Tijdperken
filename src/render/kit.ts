@@ -18,6 +18,9 @@ import {
 } from './surface';
 import { unfold } from './unfold';
 import { CLOTH_SHADOW, CLOTH_UNIFORMS, CLOTH_WAVE } from './cloth';
+import { bench, weaponRack } from './furniture';
+import { barrel, crate } from './goods';
+import { bush } from './greens';
 
 export { lampSwitchAt, litShares } from './nightclock';
 
@@ -421,6 +424,8 @@ const hex2 = (v: number) =>
  */
 function surfaceOfPart(c: T3.Color, shape: T3.BufferGeometry, placed: T3.BufferGeometry): Surface {
   const look = describeHex(hex2(c.r) + hex2(c.g) + hex2(c.b));
+  // Veel losse latjes aan elkaar (een hek, een ladder): houtnerf, maar geen naden van een plankenwand
+  if (shape.userData.small && look.kind === SURFACE.wood) return { kind: SURFACE.plain, material: 'balk' };
   if (LUMPY_SHAPES.has(shape.type)) {
     // Een gladde bol (fijnheid 1 of meer) is een koepel: die houdt zijn eigen materiaal
     const smooth = ((shape as T3.IcosahedronGeometry).parameters?.detail ?? 0) > 0;
@@ -516,7 +521,9 @@ function bakeColours(items: [SolidMesh, T3.Matrix4][], shade: boolean, seed?: nu
   let k = 0;
   gs.forEach(([q, c], part) => {
     const cnt = q.attributes.position.count,
-      p = (q.attributes.position as T3.BufferAttribute).array;
+      p = (q.attributes.position as T3.BufferAttribute).array,
+      // Sommige vormen (blad, bloemen) hebben zelf lichte en donkere plekken, zie joined.ts
+      shades = q.getAttribute('shade') as T3.BufferAttribute | undefined;
     const family = tints ? paletteFamily(c) : undefined,
       tint = family == null || !tints ? NO_TINT : tints[family];
     pos.set(p, k * 3);
@@ -538,6 +545,7 @@ function bakeColours(items: [SolidMesh, T3.Matrix4][], shade: boolean, seed?: nu
             if (b !== part && blocks[b].containsPoint(tmpV3)) touching++;
           f *= touching === 0 ? 1 : touching === 1 ? 0.84 : 0.74;
         }
+        if (shades) f *= shades.getX(j);
         col[(k + j) * 3] = c.r * f * tr * tint[0];
         col[(k + j) * 3 + 1] = c.g * f * tg * tint[1];
         col[(k + j) * 3 + 2] = c.b * f * tb * tint[2];
@@ -646,8 +654,6 @@ export const CYANM = new T3.MeshStandardMaterial({
   emissive: new T3.Color('#38e6e8'),
   emissiveIntensity: 1.2,
 });
-const FIREM = new T3.MeshBasicMaterial({ color: '#ff9d3a' }),
-  FIREM2 = new T3.MeshBasicMaterial({ color: '#ffe08a' });
 export const TEAM = '#2f6fd6',
   TEAMD = '#204c96',
   FOE = '#b8352c';
@@ -901,8 +907,8 @@ function wallTrim(
     mk(GB, light, g, x + ox * cs + oz * sn, y + 0.05, z - ox * sn + oz * cs, 0.045, h - 0.05, 0.045, ry);
 }
 /**
- * Wat spullen op de vrije hoeken van het erf: bij huizen een struik of bloembak, bij werkplaatsen kisten en
- * tonnen, bij het leger een wapenrek of een stapel kogels. Alleen waar nog niets staat, hoogstens twee.
+ * Wat spullen op de vrije hoeken van het erf: bij huizen een struik of een bankje, bij werkplaatsen kisten en
+ * tonnen, bij het leger een wapenrek of een kist. Alleen waar nog niets staat, hoogstens twee.
  */
 export function props(g: T3.Object3D, size: number, cat: string, seed: number) {
   if (!detail || size < 2) return;
@@ -923,36 +929,19 @@ export function props(g: T3.Object3D, size: number, cat: string, seed: number) {
     const pick = hash01(seed, 10 + i);
     if (cat === 'home') {
       if (pick < 0.5) {
-        cy(g, 0.07, 0.1, C.clay, x, 0.03, z, 8, 0.09); // bloempot met een struikje
-        sp(g, 0.13, '#4d7d38', x, 0.2, z, 0);
+        bush(g, 0.15, x, 0.13, z);
       } else {
-        bx(g, 0.34, 0.03, 0.12, C.wood, x, 0.14, z, 0.4); // bankje
-        for (const e of [-0.13, 0.13])
-          bx(g, 0.03, 0.14, 0.1, C.woodd, x + e * Math.cos(0.4), 0, z - e * Math.sin(0.4), 0.4);
+        bench(g, x, 0, z, 0.4);
       }
     } else if (cat === 'eco') {
       if (pick < 0.5) {
-        bx(g, 0.22, 0.2, 0.22, C.wood, x, 0.03, z, 0.3); // kist
-        bx(g, 0.24, 0.03, 0.24, C.woodd, x, 0.2, z, 0.3);
+        crate(g, x, 0.03, z, 0.2, 0.3);
       } else {
-        cy(g, 0.11, 0.26, C.woodd, x, 0.03, z, 8); // ton met twee hoepels
-        for (const y of [0.08, 0.22]) cy(g, 0.115, 0.02, C.dmetal, x, y, z, 8);
+        barrel(g, x, 0.03, z, 0.26);
       }
     } else if (pick < 0.5) {
-      // Stapel kogels (of keien)
-      for (const [ox, oz] of [
-        [-0.06, -0.04],
-        [0.06, -0.04],
-        [0, 0.06],
-      ])
-        sp(g, 0.06, C.dmetal, x + ox, 0.09, z + oz, 0);
-      sp(g, 0.06, C.dmetal, x, 0.19, z, 0);
-    } else {
-      // Wapenrek: twee palen, een dwarsbalk en speren
-      for (const e of [-0.12, 0.12]) bx(g, 0.03, 0.34, 0.03, C.woodd, x + e, 0.03, z);
-      bx(g, 0.3, 0.03, 0.03, C.woodd, x, 0.32, z);
-      for (const e of [-0.07, 0, 0.07]) cy(g, 0.01, 0.5, C.wood, x + e, 0.03, z + 0.02, 4);
-    }
+      crate(g, x, 0.03, z, 0.18, 0.3);
+    } else weaponRack(g, x, z, 0.2);
     placed++;
   }
 }
@@ -983,6 +972,11 @@ function tintOf(cache: Record<string, string>, c: string, make: (colour: T3.Colo
   return (cache[c] = tint);
 }
 const WHITE = new T3.Color('#ffffff');
+/** Een eigen kleur met het oppervlak van een bekende kleur, zoals groen geverfde golfplaat. */
+export function painted(colour: string, like: string): string {
+  sameSurfaceAs(colour, like);
+  return colour;
+}
 /** Dezelfde kleur (en hetzelfde materiaal), wat donkerder of lichter: voor een plint, een nok of een hoeksteen. */
 export const darker = (c: string) => tintOf(DARKER, c, colour => colour.multiplyScalar(0.8));
 const LIGHTER: Record<string, string> = {};
@@ -1020,35 +1014,13 @@ export function stack(g: T3.Object3D, x: number, y: number, z: number, style: St
   top.userData.chim = style;
   g.add(top);
 }
-/**
- * Een vlammetje. `open` = een open vuur (kampvuur, fakkel) dat vonken en rook geeft; anders zit het in een
- * dicht lantaarnhuisje en flakkert het alleen (zie fireFx in sync.ts).
- */
-export function flame(g: T3.Object3D, x: number, y: number, z: number, s = 1, open = true) {
-  const f = new T3.Group();
-  f.position.set(x, y, z);
-  const a = new T3.Mesh(gCyl(0, 0.09 * s, 6), FIREM);
-  a.scale.y = 0.26 * s;
-  f.add(a);
-  const b = new T3.Mesh(gCyl(0, 0.05 * s, 6), FIREM2);
-  b.scale.y = 0.16 * s;
-  f.add(b);
-  f.userData.fire = open ? 'open' : 'lamp';
-  f.userData.size = s;
-  g.add(f);
-  return f;
-}
-// Alle vlammen delen één materiaal: één keer per beeldje de tint een klein beetje laten schuiven, dan
-// flakkeren ze allemaal tussen dieper oranje en geler
-export function fireFlicker(t: number) {
-  FIREM.color.setHSL(0.07 + 0.01 * Math.sin(t * 13), 1, 0.6);
-}
 /** De vaste kleuren van de bouwdoos. */
 export const C: Record<keyof typeof PAINT, string> = PAINT;
 // Daken, ramen en deuren staan in hun eigen bestand, maar horen bij de bouwdoos
 export { cn, gr, pr } from './roofs';
 export { door, windowAt, wins } from './openings';
-export { banner, flagpole, teamBanner } from './cloth';
+export { awning, banner, flagpole, teamBanner } from './cloth';
+export { flame } from './flame';
 export const GLASS = new T3.MeshStandardMaterial({
   color: '#7ab3cf',
   roughness: 0.15,

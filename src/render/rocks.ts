@@ -13,7 +13,7 @@ import { addSnow } from './weather';
  * Een kei: een bol waar vlakken vanaf geslagen zijn. Punten die buiten zo'n vlak steken, schuiven erop terug: zo krijg je
  * platte breukvlakken met ronde hoeken ertussen, zoals bij echt gesteente. `fine` is hoe fijn de bol is (0 tot 2).
  */
-function boulder(seed: number, fine: number): T3.BufferGeometry {
+export function boulder(seed: number, fine: number): T3.BufferGeometry {
   const g = new T3.IcosahedronGeometry(1, fine),
     p = g.attributes.position as T3.BufferAttribute,
     spot = new T3.Vector3(),

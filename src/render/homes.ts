@@ -2,6 +2,7 @@
 import type { Building, RivalBuilding } from '../types';
 import * as T3 from 'three';
 import { B } from '../data/buildings';
+import { bush, flowers, hedge, tuft, yardTree } from './greens';
 import {
   C,
   CYANM,
@@ -81,7 +82,7 @@ const T = (h: number, run: number) => Math.atan2(h, run);
 
 const SHAPES: Record<string, HomeShape> = {
   hut: {
-    wall: '#a9845a',
+    wall: C.clay,
     roof: C.thatch,
     eave: 0.42,
     top: 0.95,
@@ -241,13 +242,22 @@ const SHAPES: Record<string, HomeShape> = {
 };
 
 // Kleuren van bloemen en groen (dezelfde als bij het bloemperk)
-const FLOWERS = ['#e2574c', '#f2c94c', '#f4f1e8', '#c46bd1'];
+const FLOWERS = ['#b8473d', '#d9b04a', '#e6e0d0', '#8f5a94'];
 // Alleen de bonte bloemkleuren (geen wit): die vallen van ver nog op
 const BRIGHT = [FLOWERS[0], FLOWERS[1], FLOWERS[3]];
-const LEAF = '#4f8a3c',
-  LEAF_DARK = '#3f6f30',
+const LEAF = C.leaf,
+  LEAF_DARK = C.leafdark,
   WEED = '#6d7438',
   ROT = '#4a4038';
+/** Waar de bloemen in een bak of pot staan, gezien vanaf het midden. */
+const IN_BOX: [number, number][] = Array.from({ length: 13 }, (_, k) => [
+    -0.1 + k * 0.0167,
+    (k % 3) * 0.016 - 0.016,
+  ]),
+  IN_POT: [number, number][] = Array.from({ length: 8 }, (_, k) => [
+    Math.cos(k * 2.4) * 0.045,
+    Math.sin(k * 2.4) * 0.045,
+  ]);
 
 /** Een dun plaatje dat schuin op een dakvlak ligt (gat in het riet, een zeil, nieuwe pannen). */
 function slab(g: T3.Object3D, w: number, d: number, c: string, s: Slope, sy: number): void {
@@ -292,17 +302,19 @@ function weather(g: T3.Group): void {
 /** Bloembak onder een raam (of twee potten naast de deur bij een hut). */
 function flowerBox(g: T3.Object3D, x: number, y: number, z: number, era: Era, seed: number): void {
   if (y === 0) {
-    cy(g, 0.06, 0.1, C.clay, x, 0.03, z, 8, 0.08);
-    sp(g, 0.07, LEAF, x, 0.16, z, 0, 0.8);
-    sp(g, 0.03, FLOWERS[seed % 4], x + 0.03, 0.21, z + 0.03);
+    cy(g, 0.055, 0.1, C.earthenware, x, 0, z, 8, 0.075);
+    flowers(g, 'pot' + (seed % 4), IN_POT, [FLOWERS[seed % 4], FLOWERS[(seed + 2) % 4]], 0.09, 1.1, false, [
+      x,
+      z,
+    ]);
     return;
   }
   const box = era === 'wood' ? C.woodd : era === 'brick' ? '#7a4a32' : era === 'iron' ? C.dmetal : C.white;
   // Iets groter dan echt: anders zie je van de gewone afstand niet dat een huis Net is geworden
   bx(g, 0.25, 0.06, 0.08, box, x, y, z + 0.045);
-  bx(g, 0.23, 0.04, 0.07, LEAF_DARK, x, y + 0.06, z + 0.045);
-  for (let k = 0; k < 4; k++)
-    sp(g, 0.034, BRIGHT[(seed + k) % BRIGHT.length], x - 0.09 + k * 0.06, y + 0.105, z + 0.05);
+  bx(g, 0.23, 0.02, 0.06, C.soil, x, y + 0.05, z + 0.045);
+  const colours = [BRIGHT[seed % BRIGHT.length], BRIGHT[(seed + 1) % BRIGHT.length]];
+  flowers(g, 'bak' + (seed % BRIGHT.length), IN_BOX, colours, y + 0.055, 0.95, false, [x, z + 0.045]);
 }
 
 /** Een hekje (hout of ijzer), een lage haag of grachtenpaaltjes langs de gegeven punten. */
@@ -326,7 +338,7 @@ function fence(g: T3.Object3D, pts: [number, number][], era: Era, type: string):
     if (era === 'brick' || era === 'glass') {
       // Een lage geschoren haag (bij glas in een witte bak)
       if (era === 'glass') bx(g, 0.1, 0.06, len + 0.06, C.white, mx, 0.03, mz, ang);
-      bx(g, 0.08, 0.14, len + 0.04, LEAF_DARK, mx, era === 'glass' ? 0.09 : 0.03, mz, ang);
+      hedge(g, len + 0.04, 0.17, 0.09, mx, era === 'glass' ? 0.07 : 0, mz, ang + Math.PI / 2);
     } else {
       const c = era === 'wood' ? C.wood : C.dmetal;
       for (const y of [0.09, 0.17]) bx(g, 0.02, 0.025, len, c, mx, y, mz, ang);
@@ -349,12 +361,10 @@ function lamp(g: T3.Object3D, x: number, z: number, era: Era): void {
 function tree(g: T3.Object3D, x: number, z: number, era: Era): void {
   if (era === 'glass') {
     bx(g, 0.2, 0.1, 0.2, C.white, x, 0.03, z);
-    sp(g, 0.12, LEAF, x, 0.24, z, 1);
+    bush(g, 0.13, x, 0.23, z);
     return;
   }
-  cy(g, 0.03, 0.24, C.woodd, x, 0.03, z, 6);
-  sp(g, 0.14, LEAF, x, 0.34, z, 0, 1.1);
-  if (detail) sp(g, 0.09, LEAF_DARK, x + 0.06, 0.25, z + 0.04);
+  yardTree(g, x, z, 0.7, 0.2);
 }
 
 /** Een dakkapel op een schuin dakvlak: blokje met een raam en een eigen puntdakje. */
@@ -384,8 +394,7 @@ function greenery(g: T3.Object3D, type: string, sy: number): void {
   if (type === 'apartment')
     for (let i = 1; i < 6; i += 2) {
       const y = (0.14 + i * 0.28) * sy + 0.03;
-      sp(g, 0.05, LEAF, 0.1, y + 0.04, 0.49);
-      sp(g, 0.03, FLOWERS[i % 4], 0.28, y + 0.05, 0.5);
+      flowers(g, 'balkon' + (i % 4), IN_BOX, [FLOWERS[i % 4]], y + 0.02, 0.9, false, [0.18, 0.49]);
     }
   else if (type === 'arcology')
     for (let i = 0; i < 3; i++) {
@@ -558,7 +567,7 @@ function rooftop(g: T3.Object3D, type: string, s: HomeShape, sy: number): void {
         [0.33, -0.05],
         [0.12, 0.34],
       ])
-        sp(g, 0.07, LEAF, x, y + 0.05, z);
+        bush(g, 0.08, x, y + 0.05, z);
       cy(g, 0.012, 0.45, C.metal, 0.3, y, -0.3, 4);
       bx(g, 0.2, 0.015, 0.015, C.metal, 0.3, y + 0.38, -0.3);
       break;
@@ -572,7 +581,7 @@ function rooftop(g: T3.Object3D, type: string, s: HomeShape, sy: number): void {
         [0.38, 0.35],
         [0.42, -0.3],
       ])
-        sp(g, 0.13, LEAF, x, y + 0.06, z, 0, 0.8);
+        bush(g, 0.13, x, y + 0.06, z, LEAF, 0.8);
       break;
     }
     case 'arcology': {
@@ -618,7 +627,7 @@ function decay(g: T3.Object3D, type: string, s: HomeShape, sy: number, size: num
     [-half * 0.7, s.front + 0.07],
     [half * 0.9, half * 0.85],
   ])
-    cn(g, 0.06, 0.12, WEED, Math.min(half, x), 0.03, Math.min(half, z), 5);
+    tuft(g, Math.min(half, x), 0, Math.min(half, z), 0.15, WEED);
   if (type === 'hut') sp(g, 0.05, '#7a6448', -0.32, 0.05, 0.28, 0, 0.5); // omgevallen stok
 }
 

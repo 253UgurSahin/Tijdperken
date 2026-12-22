@@ -69,17 +69,18 @@ export function windowAt(
   h: number,
   ry = 0,
   shutters = false,
+  frame: string = FRAME,
 ): void {
   const cs = Math.cos(ry),
     sn = Math.sin(ry);
   mk(PANE, WIN, g, x + sn * 0.004, y, z + cs * 0.004, wd, h, 1, ry);
   if (!detail) {
     // Van ver: alleen een licht vlak achter het glas, dat is genoeg voor een kozijn
-    mk(PANE, mat(FRAME), g, x + sn * 0.002, y - 0.02, z + cs * 0.002, wd + 0.04, h + 0.04, 1, ry).castShadow =
+    mk(PANE, mat(frame), g, x + sn * 0.002, y - 0.02, z + cs * 0.002, wd + 0.04, h + 0.04, 1, ry).castShadow =
       false;
     return;
   }
-  mk(frameShape(wd, h), mat(FRAME), g, x, y, z, 1, 1, 1, ry).castShadow = false;
+  mk(frameShape(wd, h), mat(frame), g, x, y, z, 1, 1, 1, ry).castShadow = false;
   if (!shutters) return;
   const paint = mat(SHUTTERS[Math.abs(Math.round((x + z) * 7)) % SHUTTERS.length]),
     leaf = Math.min(0.05, wd * 0.48);
