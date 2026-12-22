@@ -16,8 +16,8 @@ export interface Look {
   woman: boolean;
 }
 
-const SKIN = [0xe0b48e, 0xd3a078, 0xc78f66, 0xb27a52, 0x8f5d3c, 0x6b4430, 0xe8c3a2];
-const HAIR = [0x241a14, 0x3a2819, 0x5a3d24, 0x7a5530, 0xa67c43, 0xc29c5c, 0x7d3f22, 0x8b867e];
+export const SKIN = [0xe0b48e, 0xd3a078, 0xc78f66, 0xb27a52, 0x8f5d3c, 0x6b4430, 0xe8c3a2];
+export const HAIR = [0x241a14, 0x3a2819, 0x5a3d24, 0x7a5530, 0xa67c43, 0xc29c5c, 0x7d3f22, 0x8b867e];
 
 /** Kleuren van de kleding per tijdperk: eerst het hoofdkledingstuk, dan de rest (broek, rok, mantel, muts). */
 const CLOTHES: [number[], number[]][] = [
@@ -66,7 +66,9 @@ const CLOTHES: [number[], number[]][] = [
     [0x6a7885, 0x515e6a, 0x7d7a85],
   ],
 ];
-const pickFrom = <T>(list: T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))];
+/** Kies uit een rijtje met een toevalsgetal van 0 tot 1. */
+export const pickFrom = <T>(list: T[], r: number): T =>
+  list[Math.min(list.length - 1, Math.floor(r * list.length))];
 const bit = (part: number) => 1 << (part - 1);
 
 /** Losse delen kiezen: hoed of kapsel, baard, schort. `r` geeft steeds een ander toevalsgetal. */

@@ -261,6 +261,20 @@ const COLOUR = `
   } else if (figKind == ${K.glass}.0) {
     figRough = 0.1;
     figMetal = 0.4;
+  } else if (figKind == ${K.stripes}.0) {
+    // Strepen rond het lijf, en op de mouwen rond de arm
+    float along = abs(vRest.x) > 0.2 ? (abs(vRest.x) - 0.17) * 0.616 + (1.397 - vRest.y) * 0.788 : vRest.y;
+    float line = smoothstep(0.2, 0.3, abs(fract(along * 15.0) - 0.5));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.68, 0.58), mix(0.5, line, figSee(0.03)));
+    figRough = 0.94;
+  } else if (figKind == ${K.camo}.0) {
+    // Camouflage: donkere en lichte vlekken door elkaar
+    float dark = figNoise(vRest * 12.0), pale = figNoise(vRest * 17.0 + 5.0), see = figSee(0.05);
+    vec3 cloth = diffuseColor.rgb;
+    cloth = mix(cloth, cloth * vec3(0.5, 0.56, 0.48), smoothstep(0.5, 0.56, dark) * see);
+    cloth = mix(cloth, diffuseColor.rgb * vec3(1.45, 1.3, 1.02), smoothstep(0.6, 0.66, pale) * see);
+    diffuseColor.rgb = cloth;
+    figRough = 0.95;
   } else if (figKind == ${K.straw}.0) {
     float straw = figNoise(vec3(vRest.x * 40.0, vRest.y * 120.0, vRest.z * 40.0)), see = figSee(0.016);
     diffuseColor.rgb *= mix(1.0, 0.78 + 0.4 * straw, see);
@@ -286,7 +300,7 @@ const NORMALS = `
 const EMISSIVE = `
   #include <emissivemap_fragment>
   // (figuren geven zelf een klein beetje licht: zo blijven ze ook in de schaduw van bomen goed te volgen)
-  totalEmissiveRadiance += diffuseColor.rgb * 0.3 + figGlow + vec3(0.6) * vFlash;
+  totalEmissiveRadiance += diffuseColor.rgb * 0.3 + figGlow + (diffuseColor.rgb + vec3(0.1, 0.08, 0.05)) * vFlash;
 `;
 
 /** Het materiaal van alle figuren (één voor allemaal: soort stof en kleur zitten in de hoekpunten). */

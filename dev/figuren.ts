@@ -16,6 +16,8 @@ import {
 } from '../src/render/figures/draw';
 import '../src/render/figures/people';
 import '../src/render/figures/gear';
+import '../src/render/figures/soldiers';
+import '../src/render/figures/foes';
 import type { Lod } from '../src/render/figures/shape';
 import { sunDirAt } from '../src/util/sunpath';
 

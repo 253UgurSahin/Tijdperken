@@ -526,7 +526,7 @@ export function hairKnot(b: ShapeBuilder, how: 'bun' | 'tail' | 'braid', look: T
 }
 
 /** Ringen voor een hoed: [hoogte, straal, tot welk detail, tint]. Een hoofd is langer dan breed, een hoed dus ook. */
-function hatRings(list: [number, number, (0 | 1 | 2)?, number?][], shift = 0, tip = 0): Ring[] {
+export function hatRings(list: [number, number, (0 | 1 | 2)?, number?][], shift = 0, tip = 0): Ring[] {
   return list.map(([y, r, upTo, shade]) => ({
     at: [0, y, -0.004 + shift + (y - 1.7) * tip],
     w: r,
@@ -670,8 +670,12 @@ export function headScarf(b: ShapeBuilder, sex: Sex, look: HeadLook = {}): void 
 }
 
 /** Een kap met een schoudermanteltje. */
-export function hood(b: ShapeBuilder, sex: Sex, look: HeadLook & { cape?: number } = {}): void {
-  const { cape = 1.3, ...paint } = look;
+export function hood(
+  b: ShapeBuilder,
+  sex: Sex,
+  look: HeadLook & { cape?: number; wide?: number } = {},
+): void {
+  const { cape = 1.3, wide = 0.042, ...paint } = look;
   onHead(b, sex, {
     kind: KIND.cloth,
     brow: 1.726,
@@ -681,5 +685,5 @@ export function hood(b: ShapeBuilder, sex: Sex, look: HeadLook & { cape?: number
     crown: 0.012,
     ...paint,
   });
-  shoulderCape(b, sex, { kind: KIND.cloth, ...paint, from: cape, loose: 0.042 });
+  shoulderCape(b, sex, { kind: KIND.cloth, ...paint, from: cape, loose: wide });
 }

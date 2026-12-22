@@ -33,7 +33,8 @@ import { LEGEND_SPARK } from './legendmodels';
 import { homeGradeOf } from './homes';
 import { hideNode, nodesNeedUpdate, rebuildNodes } from './nodes';
 import { FOEK, makeUnit } from './people';
-import { clearFigures, showFigures } from './figures/show';
+import { clearFigures, onStage, showFigures } from './figures/show';
+import { allUnits } from '../game/players';
 import { crowdBegin, crowdEnd, crowdFigure } from './crowd';
 import { drag } from '../input/input';
 import { entitiesInBox } from '../input/selection';
@@ -1189,7 +1190,9 @@ export function syncEntities() {
   // (0,25 tegel is de gewone straal van de schijf onder een soldaat, zie syncEnt)
   dotGrow = dots ? Math.max(1, DOT_PX / (0.25 * pxu())) : 1;
   for (const r of eRec.values()) r.seen = 0;
-  for (const u of G.us) {
+  // (soldaten en vijanden te voet staan bij de nieuwe figuren: zie figures/show.ts)
+  for (const u of allUnits()) {
+    if (onStage(u)) continue;
     const r = syncEnt(u, () => makeUnit(u.k, false));
     const f = r.body.userData.fly as T3.Group | undefined;
     if (f) {
@@ -1209,6 +1212,7 @@ export function syncEntities() {
     showRing(r, sel.us.has(u.id));
   }
   for (const f of G.foes) {
+    if (onStage(f)) continue;
     // Een rivaal heeft gewone soldaten in zijn eigen kleur; andere vijanden hun eigen rode figuren
     // (een soldaat van een rivaal heeft altijd een soort, uk: zie spawnRivalUnit in game/rivals.ts)
     const make = () =>

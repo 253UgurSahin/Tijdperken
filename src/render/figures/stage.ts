@@ -66,6 +66,9 @@ export interface Role {
   sideGoal: number;
   settled: boolean;
   edge: number;
+  /** De bestemming van zijn laatste looporder (om een nieuw order te herkennen). */
+  orderX: number;
+  orderZ: number;
   /** Sinds wanneer hij stilstaat zonder werk, en met wie hij praat. */
   idleSince: number;
   partner: Role | null;
@@ -109,6 +112,8 @@ export function newRole(e: Figure, look: Look, lookKey: string): Role {
     sideGoal: 0,
     settled: false,
     edge: -1,
+    orderX: NaN,
+    orderZ: NaN,
     idleSince: 0,
     partner: null,
   };
@@ -251,7 +256,7 @@ export function walkAlong(r: Role, moved: number, slow: string, middle: string, 
   const now = r.clip === clip(slow) ? 0 : r.clip === clip(middle) ? 1 : r.clip === clip(fast) ? 2 : -1;
   const name = v < (now === 0 ? 3.6 : 3.2) ? slow : v < (now === 2 ? 7.4 : 8) ? middle : fast,
     stride = clip(name).stride * METRE * r.look.size;
-  r.step += Math.min(moved / stride, 3.1 * frame.dt);
+  r.step += Math.min(moved / stride, 2.8 * frame.dt);
   r.step -= Math.floor(r.step);
   play(r, name, r.step, 0.2);
 }
