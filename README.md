@@ -144,8 +144,7 @@ npm run lint       # ESLint + opmaakcontrole
 npm run format     # code netjes opmaken (Prettier)
 ```
 
-Bij elke push naar `main` draait de CI (lint, tests, build) en wordt `dist/` naar GitHub Pages gepubliceerd
-(_Settings → Pages → Source: GitHub Actions_).
+Bij elke push controleert GitHub Actions alles vanzelf: lint, tests, en of het spel en de server bouwen.
 
 Testen gebeurt op twee manieren: `npm test` draait de unittests (speldata, wereldgeneratie, hulpfuncties); de
 spelstand, invoer en weergave worden in een echte browser gecontroleerd (Playwright-scripts, niet in de repo).

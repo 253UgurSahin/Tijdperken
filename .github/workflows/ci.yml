@@ -1,3 +1,4 @@
+# Controleert bij elke push of alles nog klopt: de regels voor de code, de testen, en of het spel en de server bouwen.
 name: CI
 
 on:
@@ -6,8 +7,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 jobs:
   check:
@@ -23,18 +22,3 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run build:server
-      - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/main'
-        with:
-          path: dist
-
-  deploy:
-    if: github.ref == 'refs/heads/main'
-    needs: check
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4

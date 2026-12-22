@@ -17,7 +17,7 @@
   (zegeningen, gebeurtenissen, volken, ...) staat bij die lijst in hetzelfde bestand.
 - Gedeelde toestand die meerdere modules aanpassen staat in `src/core/store.ts` (met het type `Store`).
 - Controleer wijzigingen in de browser; in dev-modus staan hulpjes op `window.__tp`.
-- GitHub Actions draait bij elke push lint, tests, typecheck en build; `main` gaat daarna naar GitHub Pages.
+- GitHub Actions draait bij elke push lint, tests, typecheck en build.
 
 ## Artifact bijhouden (vaste regel)
 - Na elke afgeronde wijziging: `npm run build:artifact` en `dist-artifact/tijdperken.html` publiceren op
