@@ -92,6 +92,8 @@ export function mayFindPath(): boolean {
   }
   return searched < TILES_PER_TICK;
 }
+/** Hoeveel tegels er in deze speltik al bekeken zijn (voor de tests). */
+export const tilesSearched = (): number => searched;
 
 // Dwars door een gebouw lopen telt als zoveel tegels extra: liever eromheen
 const THROUGH_HOUSE = 3;

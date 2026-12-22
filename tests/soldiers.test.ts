@@ -10,7 +10,7 @@ import { G, newGame } from '../src/game/state';
 import { update } from '../src/game/update';
 import { canStand } from '../src/game/walking';
 import { dist } from '../src/util/math';
-import { findPath } from '../src/world/pathfinding';
+import { findPath, tilesSearched } from '../src/world/pathfinding';
 import { BIOME, biome, blk, bmap } from '../src/world/world';
 
 function play(seconds: number): void {
@@ -199,14 +199,15 @@ describe('routes', () => {
     play(4);
     const far = { x: Math.min(W - 20, x + 60), y: Math.min(H - 20, y + 40) };
     runCommand({ c: 'move', us: ids(us), ...far, mode: 'move' });
-    let longest = 0;
+    let busiest = 0;
     for (let k = 0; k < 60; k++) {
-      const start = performance.now();
       update(1 / 30);
-      longest = Math.max(longest, performance.now() - start);
+      busiest = Math.max(busiest, tilesSearched());
     }
-    // (ruim genomen: op een drukke computer duurt alles langer; vroeger was dit honderden milliseconden)
-    expect(longest).toBeLessThan(150);
+    // We tellen het werk en niet de tijd: die hangt af van hoe druk de computer het heeft. Alles in één tik zou
+    // honderdduizenden tegels kosten; nu is het de grens per tik, plus hooguit het laatste zoekwerk dat al bezig was.
+    expect(busiest).toBeGreaterThan(0);
+    expect(busiest).toBeLessThan(30000);
     expect(us.filter(u => dist(u.x, u.y, x + 4, y + 5) > 2).length).toBeGreaterThan(100);
   });
 });
