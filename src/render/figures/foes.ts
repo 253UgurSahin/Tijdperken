@@ -21,6 +21,7 @@ import { defineFigure } from './draw';
 import { HUMAN } from './rig';
 import { KIND, TINT, type ShapeBuilder, type TubeLook } from './shape';
 import { GOLD, IRON, KIT, person } from './soldiers';
+import type { V3 } from './vec';
 import { battleAxe, club, handAxe, longGun, mace, rayGun, shield, sword } from './weapons';
 import {
   beard,
@@ -29,12 +30,16 @@ import {
   capHat,
   cloak,
   collar,
+  hood,
   onHead,
   openCoat,
   shoulderCape,
   tunic,
   wraps,
 } from './wear';
+
+const UP: V3 = [0, 1, 0],
+  RIGHT = HUMAN.toolR;
 
 /** Plunderaar: vodden, een vacht over de schouder en een knots of bijl. */
 function plunderer(b: ShapeBuilder): void {
@@ -104,6 +109,121 @@ function barbarian(b: ShapeBuilder): void {
     boss: 'iron',
     sign: 'halves',
     signColour: '#2c2621',
+  });
+}
+
+/** Wat een schurk bij zich heeft (losse delen): een mes of een fakkel, en een zak met gestolen spullen. */
+export const ROGUE = { knife: KIT.optionA, torch: KIT.optionB, loot: KIT.optionC } as const;
+/** De top van zijn fakkel, vanaf de hand (meters): daar komen de vlammen uit. */
+export const TORCH_TOP: V3 = [0, 0.56, 0];
+
+/** Dief, brandstichter en sluiper: kap op, doek voor de mond, donkere kleren en zachte laarzen. */
+function rogue(b: ShapeBuilder): void {
+  person(b, { hair: false, gloves: '#2a211a' });
+  tunic(b, 'm', { hem: 0.7, flare: 0.04, loose: 0.016, sleeve: 0.95, tint: TINT.clothA, folds: 4 });
+  legs(b, 'm', { tint: TINT.clothB, kind: KIND.cloth, from: 0.1, loose: 0.01 });
+  wraps(b, 'm', { colour: '#3a2d22', kind: KIND.leather, from: 1.2, thick: 0.012 });
+  feet(b, { colour: '#2a2019', high: 0.13 });
+  belt(b, 'm', { colour: '#241a13', loose: 0.024, high: 0.06, pouch: '#4b3826' });
+  strap(b, { side: -1, wide: 0.045, out: 0.02, low: 1.02, colour: '#33261b' });
+  limbGuard(b, 'arm', 1.3, 1.92, { kind: KIND.leather, colour: '#33271d', thick: 0.01 });
+  hood(b, 'm', { tint: TINT.clothB, cape: 1.24, wide: 0.05 });
+  // Een doek voor neus en mond, in de vijandkleur
+  b.tube(
+    [
+      { at: [0, 1.49, 0.006], w: 0.066, f: 0.07, b: 0.075 },
+      { at: [0, 1.545, 0.004], w: 0.068, f: 0.094, b: 0.085 },
+      { at: [0, 1.6, 0.002], w: 0.074, f: 0.108, b: 0.09 },
+      { at: [0, 1.625, 0.0], w: 0.075, f: 0.104, b: 0.09 },
+    ],
+    {
+      seg: 12,
+      along: UP,
+      kind: KIND.cloth,
+      tint: TINT.team,
+      bone: HUMAN.head,
+      arc: [0, 180],
+      twoSided: true,
+    },
+  );
+  // Het mes
+  b.rod([0, -0.05, 0], [0, 0.07, 0], 0.014, { part: ROGUE.knife, bone: RIGHT, colour: '#3a2a1c', seg: 5 });
+  b.tube(
+    [
+      { at: [0, 0.07, 0], w: 0.006, f: 0.021 },
+      { at: [0, 0.26, 0.004], w: 0.005, f: 0.018 },
+      { at: [0, 0.35, 0.014], w: 0.001, f: 0.002 },
+    ],
+    { seg: 4, along: UP, kind: KIND.metal, colour: IRON, bone: RIGHT, part: ROGUE.knife },
+  );
+  // De fakkel: een stok met een pekprop en een vlam
+  b.rod([0, -0.14, 0], [0, 0.4, 0], 0.017, { part: ROGUE.torch, bone: RIGHT, colour: '#5e4429', r2: 0.022 });
+  b.ball([0, 0.44, 0], [0.044, 0.07, 0.044], {
+    part: ROGUE.torch,
+    bone: RIGHT,
+    kind: KIND.cloth,
+    colour: '#2b1d13',
+    seg: 7,
+    rows: 4,
+  });
+  b.tube(
+    [
+      { at: [0, 0.4, 0], w: 0.03, f: 0.03 },
+      { at: [0, 0.47, 0], w: 0.062, f: 0.062 },
+      { at: [0.004, 0.56, -0.012], w: 0.046, f: 0.046 },
+      { at: [-0.006, 0.66, -0.03], w: 0.02, f: 0.02 },
+      { at: [0, 0.74, -0.045], w: 0.002, f: 0.002 },
+    ],
+    { seg: 7, along: UP, kind: KIND.glow, colour: '#ff9a34', part: ROGUE.torch, bone: RIGHT },
+  );
+  // De zak met buit, met een touw over zijn schouder
+  const loot: TubeLook = { part: ROGUE.loot, kind: KIND.cloth, colour: '#b59a68', bone: HUMAN.chest };
+  b.ball([0.04, 1.1, -0.29], [0.2, 0.25, 0.19], { ...loot, seg: 11, rows: 6, square: 2.3 });
+  b.tube(
+    [
+      { at: [0.05, 1.3, -0.26], w: 0.1, f: 0.09 },
+      { at: [0.06, 1.37, -0.22], w: 0.035, f: 0.035 },
+      { at: [0.07, 1.44, -0.2], w: 0.075, f: 0.06 },
+    ],
+    { ...loot, seg: 8, along: UP },
+  );
+  strap(b, { ...loot, side: 1, wide: 0.03, out: 0.05, low: 1.05, colour: '#6d5836' });
+}
+
+/** Wat een aanvoerder draagt boven op zijn gewone kleren: een mantel met bont en een banier op zijn rug. */
+function leaderGear(b: ShapeBuilder): void {
+  cloak(b, { hem: 0.5, wide: 0.13, tint: TINT.team, trim: '#caa24a' });
+  shoulderCape(b, 'm', { kind: KIND.fur, colour: '#3d2e22', from: 1.36, loose: 0.075, ragged: true });
+  const pole: TubeLook = { bone: HUMAN.chest, kind: KIND.wood, colour: '#6a4b2e' },
+    top = 2.62;
+  b.rod([-0.13, 0.95, -0.17], [-0.13, top + 0.1, -0.3], 0.016, pole);
+  b.rod([-0.36, top, -0.29], [0.1, top, -0.29], 0.012, pole);
+  b.ball([-0.13, top + 0.14, -0.305], [0.035, 0.05, 0.035], {
+    bone: HUMAN.chest,
+    kind: KIND.metal,
+    colour: GOLD,
+    seg: 7,
+    rows: 4,
+    upTo: 1,
+  });
+  // De vlag: hangt aan de dwarslat en loopt onderaan in twee punten uit
+  const row = (y: number, wave: number): V3[] =>
+    [-0.35, -0.13, 0.09].map((x, i) => [x, i === 1 ? y + 0.02 : y, -0.3 - wave * (i - 1)] as V3);
+  const flag: TubeLook = { bone: HUMAN.chest, kind: KIND.cloth, tint: TINT.team, twoSided: true, seg: 4 };
+  b.grid(
+    [
+      row(top - 0.68, 0.02).map(([x, y, z], i) => [x, i === 1 ? y + 0.14 : y, z] as V3),
+      row(top - 0.4, -0.03),
+      row(top - 0.01, 0),
+    ],
+    { ...flag, closed: false, angles: [0, 90, 180] },
+  );
+  b.box([-0.13, top - 0.24, -0.3], [0.17, 0.17, 0.02], {
+    bone: HUMAN.chest,
+    kind: KIND.metal,
+    colour: GOLD,
+    up: [1, 1, 0],
+    upTo: 1,
   });
 }
 
@@ -377,6 +497,8 @@ const KINDS: Record<string, (b: ShapeBuilder) => void> = {
   pirate,
   merc: mercenary,
   spacepirate: spacePirate,
+  rogue,
+  aanvoerder: leaderGear,
   baas1: grimnar,
   baas2: brennos,
   baas4: redbeard,

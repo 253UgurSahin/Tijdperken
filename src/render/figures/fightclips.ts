@@ -12,7 +12,18 @@ import { add, scale, smooth, turnToward, turned, unit, type V3 } from './vec';
 
 /** Soorten wapens met een eigen manier van staan, lopen en vechten. */
 type HandWeapon =
-  'spear' | 'sword' | 'great' | 'javelin' | 'sling' | 'bow' | 'musket' | 'rifle' | 'pike' | 'gun';
+  | 'spear'
+  | 'sword'
+  | 'great'
+  | 'javelin'
+  | 'sling'
+  | 'bow'
+  | 'musket'
+  | 'rifle'
+  | 'pike'
+  | 'gun'
+  | 'knife'
+  | 'torch';
 /** Een mech vecht met de kanonnen in zijn armen (zie mechclips.ts). */
 export type Weapon = HandWeapon | 'mech';
 /** Hoeveel slagen er in één ronde van de vechtbeweging zitten. */
@@ -27,6 +38,8 @@ export const BLOWS: Record<Weapon, number> = {
   rifle: 1,
   pike: 2,
   gun: 1,
+  knife: 2,
+  torch: 1,
   mech: 2,
 };
 /** Rennende soldaten leunen minder voorover dan een vluchtende dorpeling. */
@@ -432,6 +445,74 @@ const FAMILIES: Record<HandWeapon, Family> = {
         looseSize: gone ? 0 : 1,
       };
     },
+  },
+
+  // Mes: geduckt, met één vrije hand om iets weg te grissen
+  knife: {
+    held: {},
+    guard: [
+      { t: 0, s: { head: [0, 8, 0] } },
+      { t: 0.25, s: { head: [-4, 38, 0], hips: [0.02, -0.1, 0] } },
+      { t: 0.55, s: { head: [0, -6, 0] } },
+      { t: 0.8, s: { head: [-4, -40, 0], hips: [-0.02, -0.1, 0] } },
+    ],
+    march: {
+      holdR: 1,
+      tool: [-0.27, 0.98, 0.22],
+      toolUp: [0.08, 0.15, 0.98],
+      toolFace: [0, 1, -0.1],
+      elbowR: 24,
+    },
+    rush: {
+      holdR: 1,
+      tool: [-0.29, 1.04, 0.16],
+      toolUp: [0.05, 0.3, 0.95],
+      toolFace: [0, 1, -0.3],
+      elbowR: 24,
+    },
+    fightBase: { ...ready, holdR: 1, elbowR: 40, armL: [40, 26, 60, 0], toolFace: [0, 1, 0] },
+    fight: [
+      { t: 0, ease: 'hit', s: { ...lunge, tool: [-0.03, 1.2, 0.52], toolUp: [0.08, 0.05, 1] } },
+      { t: 0.09, ease: 'settle', s: { tool: [-0.16, 1.1, 0.22], toolUp: [0.1, 0.1, 1] } },
+      { t: 0.3, s: { tool: [-0.26, 1.16, 0.12], toolUp: [0.1, 0.4, 0.9] } },
+      { t: 0.42, s: { spine: [4, -22, 0], tool: [-0.34, 1.42, 0.04], toolUp: [-0.2, 0.8, 0.5] } },
+      { t: 0.5, ease: 'hit', s: { ...lunge, tool: [0.05, 1.12, 0.46], toolUp: [0.6, -0.2, 0.75] } },
+      { t: 0.6, ease: 'settle', s: { tool: [0.02, 1.0, 0.3], toolUp: [0.5, -0.1, 0.85] } },
+      { t: 0.85, s: { hips: [0, -0.08, -0.05], tool: [-0.26, 1.06, 0.08], toolUp: [0.06, 0.15, 1] } },
+    ],
+  },
+
+  // Fakkel: hoog in de hand, en met een zwaai over het hoofd naar het dak gooien
+  torch: {
+    held: {},
+    guard: [
+      { t: 0, s: lean(1, { head: [3, 4, 0] }) },
+      { t: 0.3, s: lean(1, { head: [-6, 30, 0] }) },
+      { t: 0.5, s: lean(-1, { head: [3, 0, 0] }) },
+      { t: 0.8, s: lean(-1, { head: [-6, -28, 0] }) },
+    ],
+    march: {
+      holdR: 1,
+      tool: [-0.3, 1.36, 0.25],
+      toolUp: [-0.08, 1, 0.12],
+      toolFace: [0, -0.1, 1],
+      elbowR: 30,
+    },
+    rush: {
+      holdR: 1,
+      tool: [-0.32, 1.44, 0.2],
+      toolUp: [-0.1, 0.95, -0.22],
+      toolFace: [0, 0.2, 1],
+      elbowR: 30,
+    },
+    fightBase: { ...ready, holdR: 1, elbowR: 50, armL: [50, 24, 30, 0] },
+    fight: [
+      { t: 0, ease: 'hit', s: { ...lunge, tool: [-0.12, 1.62, 0.42], toolUp: [0.05, 0.55, 0.83] } },
+      { t: 0.1, ease: 'settle', s: { ...lunge, tool: [-0.04, 1.24, 0.46], toolUp: [0.12, 0.6, 0.8] } },
+      { t: 0.35, s: { tool: [-0.28, 1.32, 0.28], toolUp: [-0.06, 1, 0.12] } },
+      { t: 0.7, s: { spine: [2, -16, 0], tool: [-0.31, 1.5, 0.02], toolUp: [0, 0.9, -0.4] } },
+      { t: 0.92, s: { spine: [-5, -24, 0], tool: [-0.28, 1.72, -0.18], toolUp: [0, 0.6, -0.8] } },
+    ],
   },
 
   // Boog: loslaten, een pijl uit de koker, en weer spannen
@@ -884,6 +965,25 @@ const AT_EASE: Record<HandWeapon, Partial<Stance>> = {
     gripR: 0.2,
     toolUp: [0.03, 1, 0.02],
     elbowR: 20,
+  },
+  knife: {
+    hips: [0, -0.09, 0],
+    spine: [17, 0, 0],
+    footL: [0.13, 0, 0.14],
+    footR: [-0.14, 0, -0.14],
+    armL: [34, 20, 50, 0],
+    holdR: 1,
+    tool: [-0.25, 1.0, 0.3],
+    toolUp: [0.12, 0.2, 0.97],
+    toolFace: [0, 1, -0.1],
+    elbowR: 30,
+  },
+  torch: {
+    holdR: 1,
+    tool: [-0.31, 1.33, 0.26],
+    toolUp: [-0.08, 1, 0.12],
+    toolFace: [0, -0.1, 1],
+    elbowR: 30,
   },
   sling: { holdR: 1, tool: [-0.29, 0.86, 0.1], toolUp: [0, -1, 0.02], toolFace: [0, 0, 1], elbowR: 14 },
   bow: {

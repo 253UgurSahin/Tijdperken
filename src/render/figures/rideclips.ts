@@ -341,6 +341,42 @@ function crew(): void {
       toolSize: 0,
     };
   });
+  // De balk van een stormram: meezwaaien, en bij de klap naar voren gooien
+  const heave = keyed(
+    [
+      {
+        t: 0,
+        ease: 'hit',
+        s: { hips: [0, -0.13, 0.14], spine: [32, 0, 0], handL: [0.2, 1.0, 0.62], handR: [-0.2, 1.0, 0.62] },
+      },
+      { t: 0.12, ease: 'settle', s: { hips: [0, -0.1, 0.1], spine: [26, 0, 0] } },
+      { t: 0.4, s: {} },
+      {
+        t: 0.82,
+        s: {
+          hips: [0, -0.12, -0.12],
+          spine: [6, 0, 0],
+          head: [-6, 0, 0],
+          handL: [0.2, 1.06, 0.36],
+          handR: [-0.2, 1.06, 0.36],
+        },
+      },
+    ],
+    {
+      hips: [0, -0.07, 0],
+      spine: [18, 0, 0],
+      footL: [0.15, 0, 0.3],
+      footR: [-0.15, 0, -0.3],
+      reachL: 1,
+      reachR: 1,
+      handL: [0.2, 1.02, 0.52],
+      handR: [-0.2, 1.02, 0.52],
+      elbowL: 40,
+      elbowR: 40,
+      toolSize: 0,
+    },
+  );
+  humanClip('crewRam', { steps: 40 }, {}, heave);
   // Rustig bij het geschut staan
   const wait = keyed([
     { t: 0, s: lean(1, { head: [3, 10, 0] }) },

@@ -86,6 +86,15 @@ export function rowAt(c: Clip, t: number): number {
   return c.row + Math.min(c.steps - 0.0005, at * c.steps);
 }
 
+/** Waar een punt van een bot terechtkomt in deze houding (meters, vanaf de voeten van het figuur). */
+export function pointOn(row: number, bone: number, p: readonly number[], out: number[]): void {
+  const at = Math.round(row) * ROW_SIZE + bone * 12;
+  for (let k = 0; k < 3; k++) {
+    const i = at + k * 4;
+    out[k] = rows[i] * p[0] + rows[i + 1] * p[1] + rows[i + 2] * p[2] + rows[i + 3];
+  }
+}
+
 /** Zijn de bewegingen al uitgerekend? */
 export const bakedOk = (): boolean => used > 0;
 /** De hele tabel tot nu toe. */

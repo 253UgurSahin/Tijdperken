@@ -94,6 +94,99 @@ function chariotCar(b: ShapeBuilder): void {
 
 // ---- Blijde / trebuchet (middeleeuwen) ----
 
+/** Stormram: een boomstam met een ijzeren ramskop, onder een dak van huiden op vier wielen. */
+function ram(b: ShapeBuilder): void {
+  const [, top] = ROLLING.ram.gun;
+  ROLLING.ram.axles.forEach((a, i) => {
+    const bone = MACHINE.axle + i;
+    for (const s of SIDES) {
+      b.tube(
+        [
+          { at: [s * 0.72 - 0.05, a.y, a.z], w: a.r, f: a.r, crease: true },
+          { at: [s * 0.72 + 0.05, a.y, a.z], w: a.r, f: a.r, crease: true },
+        ],
+        { seg: 14, along: [1, 0, 0], ...OAK, bone, capStart: 'hard', capEnd: 'hard' },
+      );
+      b.box([s * 0.775, a.y, a.z], [0.03, 0.09, a.r * 1.7], { ...DARK_OAK, bone, upTo: 0 });
+    }
+    b.rod([-0.78, a.y, a.z], [0.78, a.y, a.z], 0.045, { ...DARK_OAK, bone, upTo: 1 });
+  });
+  for (const s of SIDES) {
+    b.box([s * 0.55, 0.46, 0], [0.13, 0.16, 3.0], OAK);
+    for (const z of [1.3, 0, -1.3])
+      b.rod([s * 0.55, 0.5, z], [s * 0.05, top, z], 0.055, { ...OAK, seg: 4, r2: 0.045 });
+    // De bomen waar de mannen tegenaan duwen
+    for (const z of [1.0, -0.5]) b.rod([s * 0.45, 1.0, z], [s * 1.2, 1.0, z], 0.032, { ...DARK_OAK, seg: 5 });
+    // Het dak: huiden over latten, met een rafelige onderkant
+    const eave = (y: number, x: number, sag: number): V3[] =>
+      [-1.62, -0.8, 0, 0.8, 1.62].map(
+        (z, i) => [s * (x + (i % 2 ? sag : 0)), y - (i % 2 ? sag : 0), z] as V3,
+      );
+    b.grid(
+      s > 0
+        ? [eave(1.28, 0.62, 0.05), eave(1.75, 0.36, 0.03), eave(top + 0.09, 0.02, 0)]
+        : [eave(top + 0.09, 0.02, 0), eave(1.75, 0.36, 0.03), eave(1.28, 0.62, 0.05)],
+      { closed: false, twoSided: true, kind: KIND.leather, colour: '#6b5138', seg: 5 },
+    );
+    for (const z of [1.62, 0.55, -0.55, -1.62])
+      b.rod([s * 0.66, 1.24, z], [s * 0.02, top + 0.12, z], 0.022, { ...DARK_OAK, seg: 4, upTo: 1 });
+  }
+  b.rod([0, top + 0.1, -1.72], [0, top + 0.1, 1.72], 0.05, DARK_OAK);
+  for (const z of [1.42, -1.42]) b.box([0, 0.46, z], [1.1, 0.13, 0.14], DARK_OAK);
+  // De balk met de kop, aan vier touwen
+  const beam: TubeLook = { bone: MACHINE.gun, kind: KIND.wood, colour: '#7a5a3a' };
+  b.tube(
+    [
+      { at: [0, 1.0, -1.75], w: 0.13, f: 0.13 },
+      { at: [0, 1.0, 0], w: 0.16, f: 0.16 },
+      { at: [0, 1.0, 1.72], w: 0.165, f: 0.165 },
+    ],
+    { seg: 10, front: UP, along: AHEAD, ...beam, capStart: 'hard', capEnd: 'hard' },
+  );
+  for (const z of [1.0, 0.1, -0.9])
+    b.tube(
+      [
+        { at: [0, 1.0, z - 0.05], w: 0.175, f: 0.175 },
+        { at: [0, 1.0, z + 0.05], w: 0.175, f: 0.175 },
+      ],
+      { seg: 10, front: UP, along: AHEAD, ...IRON, bone: MACHINE.gun, upTo: 1 },
+    );
+  for (const z of [1.0, -0.9])
+    for (const s of SIDES)
+      b.rod([s * 0.14, 1.05, z], [s * 0.03, top, z], 0.014, {
+        kind: KIND.cloth,
+        colour: '#b49a6a',
+        bone: MACHINE.gun,
+        seg: 4,
+        upTo: 1,
+      });
+  const head: TubeLook = { ...IRON, colour: '#77757a', bone: MACHINE.gun };
+  b.tube(
+    [
+      { at: [0, 1.0, 1.66], w: 0.19, f: 0.2, crease: true },
+      { at: [0, 1.0, 1.84], w: 0.185, f: 0.2 },
+      { at: [0, 0.96, 2.02], w: 0.135, f: 0.15 },
+      { at: [0, 0.9, 2.14], w: 0.1, f: 0.1 },
+    ],
+    { seg: 10, front: UP, along: AHEAD, ...head, capStart: 'hard', capEnd: 'soft' },
+  );
+  // Gekrulde horens
+  for (const s of SIDES)
+    b.tube(
+      [0, 0.25, 0.5, 0.75, 1].map(t => {
+        const a = 0.9 + t * 4.4,
+          r = 0.17 - 0.05 * t;
+        return {
+          at: [s * (0.17 + 0.09 * t), 1.0 + Math.sin(a) * r, 1.84 - Math.cos(a) * r] as V3,
+          w: 0.055 * (1 - t) + 0.008,
+          f: 0.055 * (1 - t) + 0.008,
+        };
+      }),
+      { seg: 6, ...head, colour: '#8d8778', upTo: 1 },
+    );
+  pennant(b, [0, top + 0.1, -1.66], 0.85, 0.62);
+}
+
 function trebuchet(b: ShapeBuilder): void {
   const T = TREBUCHET,
     [, top] = T.pivot;
@@ -1010,6 +1103,7 @@ function drone(b: ShapeBuilder, boss: boolean): void {
 /** De naam van een voertuig of machine als figuur. */
 export const machineKind = (key: string): string => 'machine-' + key;
 defineFigure(machineKind('chariot'), chariotCar, false);
+defineFigure(machineKind('ram'), ram, false);
 defineFigure(machineKind('trebuchet'), trebuchet, false);
 defineFigure(machineKind('bombard'), bombard, false);
 defineFigure(machineKind('fieldgun'), fieldgun, false);

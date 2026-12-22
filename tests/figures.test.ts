@@ -17,10 +17,11 @@ import { boneMoves } from '../src/render/figures/pose';
 import { BONE_SLOTS, HUMAN, JOINT, mirror } from '../src/render/figures/rig';
 import type { Lod } from '../src/render/figures/shape';
 import { sculpt } from '../src/render/figures/statue';
-import { fighterLook, uniformOf } from '../src/render/figures/uniforms';
+import { fighterLook, foeFigure, uniformOf } from '../src/render/figures/uniforms';
 import { MACHINES } from '../src/render/figures/vehicles';
 import { BLOWS } from '../src/render/figures/fightclips';
-import { UNITS } from '../src/data/units';
+import { roleFor } from '../src/data/foes';
+import { FOES, UNITS } from '../src/data/units';
 
 beforeAll(() => {
   bakeAllClips();
@@ -209,6 +210,24 @@ describe('wagens, geschut en machines', () => {
     for (const key of ['plunder', 'barbarian', 'raider', 'pirate', 'merc', 'armored', 'drone', 'spacepirate'])
       expect(drawn(key), key).toBe(true);
     for (let boss = 1; boss <= 7; boss++) expect(drawn('baas' + boss), 'baas ' + boss).toBe(true);
+  });
+});
+
+describe('rollen van vijanden', () => {
+  it('heeft voor elke rol van elke soort vijand een figuur', () => {
+    for (let type = 0; type < FOES.length; type++)
+      for (let nth = 0; nth < 10; nth++) {
+        const role = roleFor(type, nth, 9),
+          key = foeFigure(type, role);
+        expect(
+          key === 'wolf' ||
+            !!uniformOf(key) ||
+            !!riderOf(key) ||
+            key in MACHINES ||
+            figureNames().includes('machine-' + key),
+          `${type} ${role}: ${key}`,
+        ).toBe(true);
+      }
   });
 });
 

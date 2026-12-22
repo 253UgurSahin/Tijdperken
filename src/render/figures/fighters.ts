@@ -4,24 +4,32 @@ import { store } from '../../core/store';
 import { B } from '../../data/buildings';
 import { unitRank } from '../../game/army';
 import { clip } from './bake';
-import type { Actor } from './draw';
+import { newActor, type Actor } from './draw';
 import type { Look } from './dress';
 import { BLOWS, type Weapon } from './fightclips';
-import { FOE_KEYS } from './foes';
-import { burn, muzzleFire } from './shots';
+import { ROGUE, TORCH_TOP, foeKind } from './foes';
+import { burn, muzzleFire, torchFlame } from './shots';
+import { HUMAN } from './rig';
 import { frame, moveRole, newRole, play, readPlace, turnTo, walkAlong, type Pace, type Role } from './stage';
 import { teamColour } from './team';
-import { fighterLook, type Uniform } from './uniforms';
+import { fighterLook, foeFigure, type Uniform } from './uniforms';
 import { clamp01, pick01 } from './vec';
 
 export type Fighter = Unit | Foe;
 
-/** Wat voor soldaat of vijand het is: de soort, of 'baas' met het tijdperk van een kampioen. */
+/** Wat voor soldaat of vijand het is: de soort, zijn rol, of 'baas' met het tijdperk van een kampioen. */
 export function fighterKey(e: Fighter): string {
   if (e.kind === 'u') return e.k;
   if (e.rival) return e.uk!; // (een soldaat van een rivaal heeft altijd een soort: zie spawnRivalUnit)
-  return e.boss ? 'baas' + e.boss : FOE_KEYS[e.type];
+  return e.boss ? 'baas' + e.boss : foeFigure(e.type, e.role);
 }
+/** Heeft hij de moed verloren? Dan rent hij weg, ook als hij niet hard vooruitkomt. */
+export const isFleeing = (e: Fighter): boolean => e.kind === 'f' && e.plan === 'flee';
+/** Is hij de aanvoerder van zijn groep? Dan draagt hij een mantel en een banier (zie leaderGear in foes.ts). */
+export const isLeader = (e: Fighter): boolean => e.kind === 'f' && e.role === 'leader' && e.type > 0;
+export const LEADER_GEAR = foeKind('aanvoerder');
+/** Zoveel groter is een aanvoerder dan zijn mannen. */
+const LEADER_SIZE = 1.1;
 /** Zo komt een soort soldaat of vijand op het toneel, en zo gedraagt hij zich daar. */
 export interface Act {
   /** Hoe hoog hij is (meters): voor het detail en voor de naam boven een kampioen. */
@@ -117,6 +125,7 @@ export function fallDown(r: Role, age: number): number {
   return long;
 }
 
+const LOOT = 1 << (ROGUE.loot - 1);
 /** Een soldaat of vijand te voet. */
 export function onFoot(uniform: Uniform): Act {
   const moves = MOVES[uniform.weapon],
@@ -125,11 +134,15 @@ export function onFoot(uniform: Uniform): Act {
   const dress = (r: Role, e: Fighter) => {
     const body = r.actors[0],
       key = uniform.kind + rankOf(e);
-    body.team = teamColour(e);
-    if (r.lookKey === key) return;
-    r.lookKey = key;
-    r.look = fighterLook(uniform, e.id, rankOf(e));
-    wear(body, r.look);
+    for (const a of r.actors) a.team = teamColour(e);
+    if (r.lookKey !== key) {
+      r.lookKey = key;
+      r.look = fighterLook(uniform, e.id, rankOf(e));
+      if (isLeader(e)) r.look.size *= LEADER_SIZE;
+      wear(body, r.look);
+    }
+    // Een dief met buit draagt een zak op zijn rug
+    body.parts = e.kind === 'f' && e.loot ? r.look.parts | LOOT : r.look.parts;
   };
   return {
     tall: 1.76,
@@ -137,6 +150,7 @@ export function onFoot(uniform: Uniform): Act {
     start(e) {
       const r = newRole(e, fighterLook(uniform, e.id, 0), '');
       r.timerBefore = e.cd;
+      if (isLeader(e)) r.actors.push(newActor(LEADER_GEAR));
       dress(r, e);
       return r;
     },
@@ -145,8 +159,9 @@ export function onFoot(uniform: Uniform): Act {
       readPlace(e);
       const moved = moveRole(r, 0, 0);
       if (struck(r, e) && uniform.shot && r.onScreen) muzzleFire(r, uniform.shot);
+      if (uniform.torch && r.onScreen) torchFlame(r, HUMAN.toolR, TORCH_TOP);
       if (r.speed > 0.35) {
-        walkAlong(r, moved, moves);
+        walkAlong(r, moved, moves, isFleeing(e));
         return;
       }
       const { angle, ready } = aimOf(r, e, reach, !!uniform.shot);

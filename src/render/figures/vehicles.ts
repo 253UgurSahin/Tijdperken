@@ -63,6 +63,28 @@ const gunner = (age: 3 | 4 | 5, more: Partial<Dress> = {}): Dress => ({
 });
 
 export const MACHINES: Record<string, Machine> = {
+  ram: {
+    kind: machineKind('ram'),
+    moves: 'ram',
+    size: 0.92,
+    wide: 0.5,
+    tall: 2.4,
+    long: 3.7,
+    paint: BARE,
+    // Vier man duwen hem naar je muur en laten daar de balk zwaaien
+    crew: [
+      [1, 0.48],
+      [-1, 0.48],
+      [1, -1.02],
+      [-1, -1.02],
+    ].map(([side, z]) => ({
+      ...PUSHING,
+      wears: gunner(3, { choose: [[7, 8]], clothA: [0x4a4038, 0x54463a, 0x3f3a36] }),
+      post: { at: [side * 0.86, 0, z], turn: 0 },
+      fires: 'crewRam',
+      waits: 'crewWait',
+    })),
+  },
   trebuchet: {
     kind: machineKind('trebuchet'),
     moves: 'trebuchet',

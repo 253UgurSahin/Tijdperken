@@ -79,11 +79,22 @@ export interface Rolling {
   rock?: number;
   /** Hoe hij op en neer wiegt bij het rijden (graden). */
   sway: number;
+  /** Een stormram: in plaats van een schot zwaait de balk naar achteren en slaat dan naar voren. */
+  swings?: boolean;
 }
 
 /** De maten van alle voertuigen; machines.ts bouwt ze met dezelfde getallen. */
 export const ROLLING = {
   chariot: { axles: [{ y: 0.47, z: -1.1, r: 0.47 }], sway: 1.2 },
+  ram: {
+    axles: [
+      { y: 0.34, z: 0.95, r: 0.34 },
+      { y: 0.34, z: -0.95, r: 0.34 },
+    ],
+    gun: [0, 2.15, 0],
+    sway: 0.9,
+    swings: true,
+  },
   bombard: {
     axles: [{ y: 0.56, z: 0, r: 0.56 }],
     gun: [0, 0.92, 0],
@@ -207,15 +218,40 @@ function bakeRolling(name: string, m: Rolling): void {
     { gun: 0, kick: 0, rock: 0 },
     true,
   );
-  bake(name + 'Fire', { steps: 64 }, t => {
-    const s = back(t),
-      far = (m.kick ?? 0) * s.kick;
-    return {
-      shift: [0, 0, -far],
-      turn: [(m.rock ?? 0) * s.rock, 0, 0],
-      parts: [...rolled(m.axles, ((-far / m.axles[0].r) * 180) / Math.PI), ...gun((m.recoil ?? 0) * s.gun)],
-    };
-  });
+  const swing = throughKeys<{ far: number; rock: number }>(
+    [
+      { t: 0, ease: 'hit', s: { far: 0.55, rock: 1 } },
+      { t: 0.1, ease: 'settle', s: { far: 0.1, rock: -0.4 } },
+      { t: 0.24, s: { far: -0.25 } },
+      { t: 0.4, s: { far: 0.1 } },
+      { t: 0.8, s: { far: -0.8, rock: -0.3 } },
+      { t: 0.86, s: { far: -0.82, rock: -0.3 } },
+    ],
+    { far: 0, rock: 0 },
+    true,
+  );
+  if (m.swings)
+    bake(name + 'Fire', { steps: 48 }, t => {
+      const { far, rock } = swing(t);
+      // (de balk hangt aan touwen: hoe verder hij uitzwaait, hoe hoger hij komt)
+      return {
+        turn: [1.6 * rock, 0, 0],
+        parts: [
+          ...rolled(m.axles, 0),
+          { bone: MACHINE.gun, pivot: m.gun!, shift: [0, 0.35 * far * far, far] as V3 },
+        ],
+      };
+    });
+  else
+    bake(name + 'Fire', { steps: 64 }, t => {
+      const s = back(t),
+        far = (m.kick ?? 0) * s.kick;
+      return {
+        shift: [0, 0, -far],
+        turn: [(m.rock ?? 0) * s.rock, 0, 0],
+        parts: [...rolled(m.axles, ((-far / m.axles[0].r) * 180) / Math.PI), ...gun((m.recoil ?? 0) * s.gun)],
+      };
+    });
   // Uitgeschakeld: scheef gezakt, de loop hangt
   bake(name + 'Wreck', { steps: 12, seconds: 0.6, loop: false }, t => {
     const k = 1 - (1 - t) * (1 - t);
