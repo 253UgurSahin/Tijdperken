@@ -3,31 +3,30 @@ import { TAU } from '../config';
 import { B } from '../data/buildings';
 import { windowGrid } from './furniture';
 import { barrel, logs, pot, stoneRing } from './goods';
+import { bush, hedge } from './greens';
 import { homeExtras, homeGradeOf } from './homes';
 import { joined } from './joined';
 import {
+  BEACONM,
   bx,
   C,
   chim,
   cn,
   cy,
-  CYANM,
   darker,
   detail,
   door,
   GB,
   gCyl,
-  gIco,
-  GLASS,
   gr,
   mat,
   mk,
   painted,
-  sp,
   VIOLETM,
   WIN,
   windowAt,
 } from './kit';
+import { airUnit, antenna, balcony, flatRoof, glassFacade, lampDot, PANEL, planter } from './modernparts';
 import type { ModelFn } from './modeltypes';
 
 /** Bouwt het model van één soort gebouw in groep g; `a` is het tijdperk van de speler. */
@@ -166,54 +165,136 @@ export const HOME_MODELS: Record<string, ModelFn> = {
     homeExtras(g, 'rowhouse', homeGradeOf(b), B.rowhouse.size);
   },
   apartment(g, _a, b) {
-    bx(g, 0.86, 1.85, 0.86, '#cfc5b2');
-    for (let i = 0; i < 6; i++) bx(g, 0.88, 0.11, 0.88, GLASS, 0, 0.2 + i * 0.28, 0);
-    bx(g, 0.3, 0.2, 0.3, '#9a9d97', 0.1, 1.85, -0.1);
-    door(g, 0, 0.86, 0.18, 0.22, '#2b2f35');
-    for (let i = 1; i < 6; i += 2) {
-      bx(g, 0.3, 0.03, 0.12, C.concrete, 0.2, 0.14 + i * 0.28, 0.48); // balkon
-      bx(g, 0.3, 0.08, 0.02, C.dmetal, 0.2, 0.17 + i * 0.28, 0.535);
+    // Een flat van zes verdiepingen: gestucte gevel, een glazen trappenhuis en balkons met een hekje
+    const WALL = painted('#cfc5b2', C.plaster),
+      FLOOR = 0.28;
+    bx(g, 0.86, 1.85, 0.86, WALL);
+    bx(g, 0.88, 0.16, 0.88, C.concrete);
+    for (let i = 1; i < 6; i++) bx(g, 0.875, 0.02, 0.875, C.concrete, 0, 0.12 + i * FLOOR, 0);
+    const heights = [0, 1, 2, 3, 4, 5].map(i => 0.19 + i * FLOOR);
+    windowGrid(g, { x: 0, z: 0.431 }, [-0.31], heights.slice(1), 0.12, 0.15, false, '#dcdad2');
+    windowGrid(g, { x: 0.431, z: 0, ry: Math.PI / 2 }, [-0.28, 0.26], heights, 0.13, 0.15, false, '#dcdad2');
+    windowGrid(
+      g,
+      { x: -0.431, z: 0, ry: -Math.PI / 2 },
+      [-0.26, 0.26],
+      heights,
+      0.13,
+      0.15,
+      false,
+      '#dcdad2',
+    );
+    windowGrid(
+      g,
+      { x: 0, z: -0.431, ry: Math.PI },
+      [-0.26, 0.05, 0.3],
+      heights,
+      0.12,
+      0.15,
+      false,
+      '#dcdad2',
+    );
+    // Het trappenhuis: een smalle strook glas van boven tot onder
+    glassFacade(g, { x: -0.12, y: 0.32, z: 0.4, w: 0.13, h: 1.5, d: 0.1 }, 10, 0.07, PANEL.white);
+    // Balkons met een brede pui erachter
+    for (let i = 0; i < 6; i++) {
+      const y = 0.14 + i * FLOOR;
+      windowAt(g, 0.18, y + 0.03, 0.431, 0.26, 0.19, 0, false, '#dcdad2');
+      if (i) balcony(g, 0.18, y, 0.43, 0.34, 0, 0.12);
     }
-    bx(g, 0.9, 0.04, 0.9, '#9a9d97', 0, 1.85, 0);
+    for (const i of [1, 2, 3, 4, 5]) balcony(g, 0.43, 0.14 + i * FLOOR, -0.01, 0.24, Math.PI / 2, 0.09);
+    windowGrid(
+      g,
+      { x: 0.431, z: 0.01, ry: Math.PI / 2 },
+      [0],
+      heights.slice(1).map(y => y - 0.02),
+      0.14,
+      0.19,
+      false,
+      '#dcdad2',
+    );
+    // De ingang met een luifel
+    bx(g, 0.16, 0.23, 0.02, PANEL.dark, -0.12, 0, 0.436);
+    mk(GB, WIN, g, -0.12, 0.02, 0.445, 0.12, 0.18, 0.01).castShadow = false;
+    bx(g, 0.26, 0.022, 0.14, C.concrete, -0.12, 0.25, 0.49);
+    flatRoof(g, { x: 0, y: 0, z: 0, w: 0.86, h: 1.85, d: 0.86 }, 0.05, C.concrete);
+    bx(g, 0.24, 0.16, 0.26, WALL, 0.24, 1.85, -0.22);
+    airUnit(g, 0.24, 1.86, 0.12, 0.13);
+    antenna(g, 0.24, 2.0, -0.22, 0.34);
     homeExtras(g, 'apartment', homeGradeOf(b), B.apartment.size);
   },
   towerblock(g, _a, b) {
-    bx(g, 1.2, 3, 1.2, '#e8edf0');
-    for (let i = 0; i < 10; i++) bx(g, 1.22, 0.18, 1.22, GLASS, 0, 0.25 + i * 0.27, 0);
-    bx(g, 1.3, 0.1, 1.3, C.white, 0, 3, 0);
-    sp(g, 0.25, '#6fae58', 0.2, 3.05, 0.2, 0, 0.6);
-    mk(gCyl(0.04, 0.04, 6), CYANM, g, -0.4, 3, -0.4, 1, 0.5, 1);
-    bx(g, 0.6, 0.25, 0.1, GLASS, 0, 0, 0.62); // lobby
-    bx(g, 0.7, 0.04, 0.2, C.white, 0, 0.25, 0.65);
-    for (const [x, z] of [
-      [0.5, 0.85],
-      [-0.5, 0.85],
+    // Een woontoren van glas met witte vloerranden en balkons op de hoeken, op een open begane grond
+    bx(g, 1.34, 0.03, 1.34, C.paving);
+    glassFacade(g, { x: 0, y: 0.03, z: 0, w: 1.02, h: 0.3, d: 1.02 }, 1, 0.17, PANEL.grey);
+    for (const x of [-0.56, 0.56])
+      for (const z of [-0.56, 0.56]) bx(g, 0.07, 0.32, 0.07, C.concrete, x, 0.02, z);
+    const TOWER = { x: 0, y: 0.36, z: 0, w: 1.16, h: 2.62, d: 1.16 },
+      FLOORS = 11;
+    glassFacade(g, TOWER, FLOORS, 0.166, PANEL.grey);
+    for (let f = 0; f <= FLOORS; f++)
+      bx(g, 1.22, 0.034, 1.22, PANEL.white, 0, 0.33 + (f * TOWER.h) / FLOORS, 0);
+    // Een witte kern tegen de gevel, en balkons op de voorste hoek
+    for (const [x, z, w, d] of [
+      [-0.36, 0.585, 0.2, 0.05],
+      [0.585, -0.36, 0.05, 0.2],
     ])
-      sp(g, 0.12, '#6fae58', x, 0.1, z, 0, 1.1);
+      bx(g, w, TOWER.h, d, PANEL.white, x, TOWER.y, z);
+    for (let f = 1; f < FLOORS; f++) {
+      const y = 0.345 + (f * TOWER.h) / FLOORS;
+      balcony(g, 0.42, y, 0.6, 0.34, 0, 0.1);
+      balcony(g, 0.6, y, 0.42, 0.34, Math.PI / 2, 0.1);
+    }
+    // Het dak: een tuin, een machinekamer en een helikopterlicht
+    flatRoof(g, { ...TOWER, h: 2.65 }, 0.06, PANEL.white);
+    bx(g, 0.44, 0.2, 0.4, PANEL.grey, -0.26, 3.0, -0.26);
+    airUnit(g, 0.16, 3.02, -0.34, 0.18);
+    airUnit(g, 0.38, 3.02, -0.34, 0.15);
+    bx(g, 0.5, 0.05, 0.4, C.concrete, 0.24, 3.01, 0.26);
+    for (const [x, z] of [
+      [0.12, 0.2],
+      [0.34, 0.32],
+      [0.38, 0.16],
+    ])
+      bush(g, 0.085, x, 3.1, z, C.leaf);
+    antenna(g, -0.3, 3.2, -0.3, 0.5);
+    lampDot(g, BEACONM, -0.3, 3.71, -0.3);
+    planter(g, -0.72, 0.36, 0.22, 0.22);
+    planter(g, 0.72, -0.4, 0.22, 0.22);
     homeExtras(g, 'towerblock', homeGradeOf(b), B.towerblock.size);
   },
   arcology(g, _a, b) {
-    // Getrapte woontoren met groene tuinen op elk terras en banden van glas
-    const lagen = 4;
-    for (let i = 0; i < lagen; i++) {
+    // Een getrapte woonberg: elke laag een glazen gevel met een tuin op het dak eronder
+    const LAYERS = 4;
+    for (let i = 0; i < LAYERS; i++) {
       const w = 1.7 - i * 0.34,
-        y = i * 0.6;
-      bx(g, w, 0.6, w, '#e8edf0', 0, y, 0);
-      bx(g, w + 0.02, 0.2, w + 0.02, GLASS, 0, y + 0.25, 0);
-      bx(g, w - 0.04, 0.04, w - 0.04, '#6fae58', 0, y + 0.6, 0);
-      if (i < lagen - 1) {
-        const r = w / 2 - 0.1;
-        for (const [x, z] of [
-          [r, r],
-          [-r, r],
-          [r, -r],
-        ])
-          sp(g, 0.08, '#4f8a3c', x, y + 0.68, z, 0, 1.2);
+        y = i * 0.6,
+        half = w / 2;
+      glassFacade(g, { x: 0, y: y + 0.02, z: 0, w: w - 0.06, h: 0.55, d: w - 0.06 }, 2, 0.17, PANEL.white);
+      bx(g, w + 0.02, 0.05, w + 0.02, PANEL.white, 0, y + 0.55, 0);
+      // Witte vinnen op de hoeken
+      for (const x of [-1, 1])
+        for (const z of [-1, 1])
+          bx(g, 0.09, 0.58, 0.09, PANEL.white, x * (half - 0.05), y, z * (half - 0.05));
+      if (i === LAYERS - 1) break;
+      // Het terras: gras, een haag langs de rand en een paar boompjes
+      const step = 0.17;
+      bx(g, w - 0.03, 0.02, w - 0.03, C.grass, 0, y + 0.595, 0);
+      hedge(g, w - 0.12, 0.06, 0.05, 0, y + 0.61, half - 0.05);
+      hedge(g, w - 0.12, 0.06, 0.05, half - 0.05, y + 0.61, 0, Math.PI / 2);
+      for (const u of [-0.32, 0.08, 0.42]) {
+        const r = 0.055 + (Math.abs(u) % 0.1) * 0.2;
+        bush(g, r, u * w, y + 0.68, half - step * 0.62, u < 0.1 ? C.leaf : C.leafdark, 1.2);
+        bush(g, r, half - step * 0.62, y + 0.68, -u * w, u > 0.1 ? C.leaf : C.leafdark, 1.2);
       }
     }
-    cy(g, 0.03, 0.6, C.metal, 0, 2.44, 0, 5);
-    mk(gIco(0), VIOLETM, g, 0, 3.06, 0, 0.06, 0.06, 0.06);
-    bx(g, 0.3, 0.3, 0.03, '#2b2f35', 0, 0, 0.855);
+    flatRoof(g, { x: 0, y: 1.8, z: 0, w: 0.68, h: 0.6, d: 0.68 }, 0.05, PANEL.white);
+    bx(g, 0.34, 0.02, 0.34, C.grass, 0.08, 2.41, 0.08);
+    antenna(g, -0.2, 2.41, -0.2, 0.62);
+    lampDot(g, VIOLETM, -0.2, 3.04, -0.2, 0.022);
+    bx(g, 0.34, 0.3, 0.05, PANEL.dark, 0, 0, 0.83);
+    mk(GB, WIN, g, 0, 0.02, 0.855, 0.26, 0.24, 0.008).castShadow = false;
+    bx(g, 0.46, 0.025, 0.16, PANEL.white, 0, 0.3, 0.89);
     homeExtras(g, 'arcology', homeGradeOf(b), B.arcology.size);
   },
 };

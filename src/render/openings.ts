@@ -34,7 +34,7 @@ class Sheets {
 }
 
 /** Eén vlak van 1 bij 1 dat naar voren kijkt, met de onderkant op 0: het glas in een raam. */
-const PANE = (() => {
+export const PANE = (() => {
   const s = new Sheets();
   s.strip(-0.5, 0, 0.5, 1, 0);
   return s.shape();
