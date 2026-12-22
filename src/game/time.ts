@@ -12,6 +12,7 @@ import { eachPlayer } from './players';
 import { G } from './state';
 import { bossComesTonight, bossFled } from './bosses';
 import { isCharging } from './finale';
+import { celebrate } from './joy';
 import { bossName } from '../data/bosses';
 import { FINALE_SIDES } from '../data/finale';
 import { hasT } from './upgrades';
@@ -112,6 +113,7 @@ function morning(): void {
       'good',
     );
     sfx('done');
+    celebrate();
     out.screenEffect('win');
   }
   let n = 0,

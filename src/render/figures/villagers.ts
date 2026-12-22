@@ -3,6 +3,7 @@ import type { Villager } from '../../types';
 import { W } from '../../config';
 import { B } from '../../data/buildings';
 import { RES } from '../../data/resources';
+import { isCheering } from '../../game/joy';
 import { G, bById } from '../../game/state';
 import { darkness } from '../../game/time';
 import { hash2 } from '../../util/random';
@@ -362,7 +363,8 @@ export function actVillager(r: Role, v: Villager): void {
       walkAlong(r, moved, shows === 'hammer' || !shows ? EMPTY : TOOL);
       if (shows === 'hammer') shows = null;
     }
-  } else if (frame.time < r.joyUntil) play(r, 'cheer', frame.time / 1.15 + pick01(v.id), 0.25);
+  } else if (frame.time < r.joyUntil || isCheering(v.owner))
+    play(r, 'cheer', frame.time / 1.15 + pick01(v.id), 0.25);
   else if (v.state !== 'walk' && frame.time - r.hitAt < 2) play(r, 'cower', frame.time / 0.9 + v.id, 0.2);
   else if (v.state === 'gather') shows = gather(r, v);
   else if (v.state === 'build') shows = build(r, v);

@@ -33,6 +33,7 @@ import { everyoneOut } from './crew';
 import { lootBack } from './roles';
 import { theWonder } from '../data/wonders';
 import { hallFell } from './fall';
+import { celebrate } from './joy';
 import { foesAbout, people } from './near';
 import { NOBODY, asPlayer, isOpponent, manyPlayers, opponents, playerOnLand } from './players';
 import { middle } from './walking';
@@ -164,6 +165,7 @@ function campDestroyed(c: Camp) {
   toast(`Vijandelijk kamp veroverd! Buit binnengehaald.${extra}`, 'good');
   commonEnemyBeaten('camp'); // een gezamenlijke vijand minder: rivalen vinden dat goed (zie game/diplomacy.ts)
   sfx('age');
+  celebrate();
   floater(c.x + 1, c.y + 1, 'BUIT', '#e2b92c');
   computeAvail();
   store.uiDirty = true;

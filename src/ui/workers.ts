@@ -21,12 +21,14 @@ function doingText(v: Villager): string {
   if (v.state === 'build') return v.tgt?.k === 'fix' ? 'Repareert' : 'Bouwt';
   if (v.state === 'hold') return 'Wacht hier';
   if (hasNoWork(v)) return 'Heeft geen werk';
-  return v.state === 'walk' ? walkingText(v) : 'Denkt even na';
+  if (v.state === 'walk') return walkingText(v);
+  return v.on === 'evening' ? 'Heeft even vrij' : 'Denkt even na';
 }
 function walkingText(v: Villager): string {
   if (v.on === 'drop') return 'Brengt spullen weg';
   if (v.on === 'sleep') return 'Gaat naar huis';
   if (v.on === 'shelter') return v.errand?.do === 'enter' ? 'Gaat de toren in' : 'Vlucht naar binnen';
+  if (v.on === 'evening') return 'Gaat naar de anderen';
   if (v.on === 'gather') return `Gaat ${RES[v.res!].n.toLowerCase()} halen`;
   if (v.on === 'build') return v.tgt?.k === 'fix' ? 'Gaat repareren' : 'Gaat bouwen';
   return 'Onderweg';
