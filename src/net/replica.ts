@@ -27,7 +27,9 @@ import { RES, RKEYS } from '../data/resources';
 import { UNITS } from '../data/units';
 import { computeAvail, computeCaches } from '../game/caches';
 import { chips } from '../game/fx';
-import { isDead, tpos } from '../game/military';
+import { scorch } from '../game/meteors';
+import { isDead } from '../game/military';
+import { middle } from '../game/walking';
 import { NOBODY, startWith } from '../game/players';
 import { bindRival, rbById, rebuildLand, rivalById } from '../game/rivals';
 import { markRoadsChanged } from '../game/roads';
@@ -71,12 +73,15 @@ export function startReplica(start: WorldStart, nr: number): void {
   Object.assign(clocks, { caches: 0, avail: 0, history: 0 });
 }
 
-/** De eerste berichten zijn binnen: alles uitrekenen wat het scherm nodig heeft, en dan mag het beeld aan. */
-export function replicaReady(): void {
+/**
+ * Het eerste bericht is binnen: alles uitrekenen wat het scherm nodig heeft, en dan mag het beeld aan.
+ * `fresh`: je begint net (en komt niet terug na een korte storing).
+ */
+export function replicaReady(fresh = true): void {
   for (const e of moving()) forgetPath(e);
   recount();
   computeAvail();
-  out.worldReady(true);
+  out.worldReady(fresh);
 }
 
 // ---- Wat er veranderde ----
@@ -300,14 +305,9 @@ function worldChanged(row: unknown[]): void {
   const fell = G.meteor?.falling ? G.meteor : null;
   const changed = setFields(WORLD, G, row);
   if (changed.includes('speed')) redraw('speed');
-  if (fell && !G.meteor) crater(fell.x, fell.y);
+  // Net ingeslagen: de grond is zwart. (De ertsen eromheen komen als gewone tegels binnen.)
+  if (fell && !G.meteor) scorch(Math.floor(fell.x), Math.floor(fell.y));
 }
-/** Na een inslag is de grond zwart. (De ertsen eromheen komen als gewone tegels binnen.) */
-let crater: (x: number, y: number) => void = () => {};
-/** De regels van een inslag geven hier door hoe een krater gemaakt wordt. */
-export const setCrater = (make: (x: number, y: number) => void): void => {
-  crater = make;
-};
 
 /** Een bestaand ding is veranderd (of een nieuw ding krijgt zijn velden). */
 function change(row: unknown[], land: { changed: boolean }): void {
@@ -499,7 +499,7 @@ export function showShot(from: number, at: number, x: number, y: number, look: S
     shooter = things.get(from);
   if (shooter?.kind === 'b') shooter.cd = B[shooter.type].def?.rate ?? 1;
   if (!t) return;
-  const aim = tpos(t);
+  const aim = middle(t);
   const shot: Projectile = {
     ...look,
     x,
@@ -524,7 +524,7 @@ export function flyShots(dt: number): void {
   for (const p of G.proj) {
     p.prevX = p.x;
     p.prevY = p.y;
-    if (!isDead(p.t)) ({ x: p.lx, y: p.ly } = tpos(p.t));
+    if (!isDead(p.t)) ({ x: p.lx, y: p.ly } = middle(p.t));
     const dx = p.lx - p.x,
       dy = p.ly - p.y,
       away = Math.hypot(dx, dy),

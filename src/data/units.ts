@@ -388,3 +388,12 @@ export function bonusMul(unit: UnitDef, target: BonusTarget | null | undefined):
   const match = b.vs === 'camp' ? ['c', 'rb', 'b'].includes(target.kind) : !!target[b.vs];
   return match ? b.mul : 1;
 }
+
+/** Welke soldaten sterk zijn tegen `unit`, van dit tijdperk en de twee ervoor: daar moet hij voor oppassen. */
+export function beatenBy(unit: UnitDef, age: number): string[] {
+  const target = { ...unit, kind: 'u', air: unit.fly };
+  return Object.keys(UNITS).filter(k => {
+    const U = UNITS[k];
+    return !U.people && U.age <= age && U.age >= age - 2 && bonusMul(U, target) >= 1.5;
+  });
+}

@@ -1,9 +1,9 @@
-// Kleine dingen op de grond rond de camera: grasplukjes, bloemetjes en steentjes.
+// Kleine dingen op de grond rond de camera: grasplukjes, bloemetjes, steentjes en riet langs het water.
 // Alleen dichtbij (verder weg zie je ze toch niet) en alleen op middel/hoog.
 import * as T3 from 'three';
 import { H, TAU, W } from '../config';
 import { G } from '../game/state';
-import { hash2 } from '../util/random';
+import { hash2, vnoise } from '../util/random';
 import { camDist, s2t } from './camera';
 import { WIND } from './nodes';
 import { S3, VH, VW, cam } from './scene';
@@ -50,7 +50,62 @@ function tuftGeometry() {
       h,
       oz + Math.sin(a) * h * lean,
     );
-    col.push(0.78, 0.78, 0.74, 0.78, 0.78, 0.74, 1.2, 1.22, 1.05);
+    col.push(0.66, 0.68, 0.62, 0.66, 0.68, 0.62, 1.04, 1.06, 0.9);
+  }
+  const g = new T3.BufferGeometry();
+  g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new T3.Float32BufferAttribute(col, 3));
+  g.setAttribute(
+    'normal',
+    new T3.Float32BufferAttribute(
+      pos.map((_v, i) => (i % 3 === 1 ? 1 : 0)),
+      3,
+    ),
+  );
+  return g;
+}
+// Riet: hoge smalle bladeren die bovenaan ombuigen, met een paar bruine sigaren ertussen
+function reedGeometry() {
+  const pos: number[] = [],
+    col: number[] = [],
+    corner = (x: number, y: number, z: number, c: readonly number[]) => {
+      pos.push(x, y, z);
+      col.push(...c);
+    };
+  const LOW = [0.5, 0.52, 0.42],
+    HIGH = [1.05, 1.05, 0.9],
+    CIGAR = [0.62, 0.36, 0.26];
+  for (let b = 0; b < 8; b++) {
+    const a = (b / 8) * TAU + hash2(b, 3, 5) * 0.9,
+      far = 0.03 + hash2(b, 4, 5) * 0.09,
+      h = 0.3 + hash2(b, 5, 5) * 0.2,
+      x = Math.cos(a) * far,
+      z = Math.sin(a) * far,
+      sx = -Math.sin(a) * 0.011,
+      sz = Math.cos(a) * 0.011,
+      // De knik zit op tweederde: daarboven hangt het blad naar buiten
+      kx = x + Math.cos(a) * 0.03,
+      kz = z + Math.sin(a) * 0.03;
+    corner(x - sx, 0, z - sz, LOW);
+    corner(x + sx, 0, z + sz, LOW);
+    corner(kx + sx, h * 0.66, kz + sz, HIGH);
+    corner(x - sx, 0, z - sz, LOW);
+    corner(kx + sx, h * 0.66, kz + sz, HIGH);
+    corner(kx - sx, h * 0.66, kz - sz, HIGH);
+    corner(kx - sx, h * 0.66, kz - sz, HIGH);
+    corner(kx + sx, h * 0.66, kz + sz, HIGH);
+    corner(kx + Math.cos(a) * 0.1, h * 0.92, kz + Math.sin(a) * 0.1, HIGH);
+  }
+  for (let k = 0; k < 3; k++) {
+    const x = (hash2(k, 6, 5) - 0.5) * 0.12,
+      z = (hash2(k, 7, 5) - 0.5) * 0.12,
+      h = 0.4 + hash2(k, 8, 5) * 0.12,
+      cigar = new T3.OctahedronGeometry(1, 0).scale(0.013, 0.05, 0.013).translate(x, h, z),
+      at = cigar.attributes.position as T3.BufferAttribute;
+    corner(x - 0.004, 0, z, LOW);
+    corner(x + 0.004, 0, z, LOW);
+    corner(x, h, z, HIGH);
+    for (let i = 0; i < at.count; i++) corner(at.getX(i), at.getY(i), at.getZ(i), CIGAR);
   }
   const g = new T3.BufferGeometry();
   g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
@@ -82,7 +137,8 @@ function pebbleGeometry() {
 
 // Gras wiegt mee met de wind (met vlagen), net als de bomen (zie nodes.ts). In de winter zakt het weg in de
 // sneeuw: hoe meer sneeuw, hoe korter de sprieten (dan steken alleen de stroachtige puntjes er nog uit).
-function swaying(m: T3.MeshLambertMaterial): T3.MeshLambertMaterial {
+// `most`: tot welk deel van hun lengte ze wegzakken. (Riet blijft ook in de winter boven de sneeuw staan.)
+function swaying(m: T3.MeshLambertMaterial, most = 0.8): T3.MeshLambertMaterial {
   m.onBeforeCompile = shader => {
     shader.uniforms.uWind = WIND;
     shader.uniforms.uSnow = SNOW_COVER;
@@ -97,17 +153,18 @@ function swaying(m: T3.MeshLambertMaterial): T3.MeshLambertMaterial {
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vec3 ip = vec3(instanceMatrix[3][0], 0.0, instanceMatrix[3][2]);
-        float sink = 1.0 - uSnow * 0.8;
+        float sink = 1.0 - uSnow * ${most.toFixed(2)};
         transformed.y *= sink;
         float sway = (sin(uWind * 2.1 + ip.x * 0.9 + ip.z * 1.1) * 0.25 + sin(uWind * 4.3 + ip.x * 2.3) * 0.08) * ${WIND_GUST};
         transformed.x += sway * position.y * sink;
         transformed.z += sway * position.y * 0.5 * sink;`,
       );
   };
-  m.customProgramCacheKey = () => 'grass-wind';
+  m.customProgramCacheKey = () => 'grass-wind-' + most;
   return m;
 }
 const TUFT_MAT = swaying(new T3.MeshLambertMaterial({ vertexColors: true, side: T3.DoubleSide }));
+const REED_MAT = swaying(new T3.MeshLambertMaterial({ vertexColors: true, side: T3.DoubleSide }), 0.35);
 const FLOWER_MAT = swaying(new T3.MeshLambertMaterial({ color: '#ffffff' }));
 const PEBBLE_MAT = new T3.MeshStandardMaterial({ color: '#ffffff', flatShading: true, roughness: 0.9 });
 
@@ -121,14 +178,18 @@ const PER_TILE: Record<number, Record<string, number>> = {
   [BIOME.SALT]: { tuft: 0, flower: 0, pebble: 0.3 },
   [BIOME.MOUNTAIN]: { tuft: 1, flower: 0.1, pebble: 1.5 },
 };
-const FLOWER_COLORS = ['#f4f0e6', '#f2d24a', '#b48ae0', '#e8606a', '#f29a3a'].map(c => new T3.Color(c));
+// (madeliefjes en boterbloemen het meest, met hier en daar een klaproos of een klokje)
+const FLOWER_COLORS = ['#e4e0d2', '#dcd8c8', '#d8b944', '#e4e0d2', '#c9ac3e', '#8f7cb4', '#b8453f'].map(
+  c => new T3.Color(c),
+);
 // (bloemen: ruim genoeg voor de lente, met bijna twee keer zoveel; anders blijft er onderaan een strook leeg,
 // want het strooisel wordt rij voor rij neergezet)
-const MAX: Record<string, number> = { tuft: 14000, flower: 5000, pebble: 3500 };
+const MAX: Record<string, number> = { tuft: 14000, flower: 5000, pebble: 3500, reed: 1200 };
 const KINDS: Record<string, T3.InstancedMesh> = {
   tuft: new T3.InstancedMesh(tuftGeometry(), TUFT_MAT, MAX.tuft),
   flower: new T3.InstancedMesh(flowerGeometry(), FLOWER_MAT, MAX.flower),
   pebble: new T3.InstancedMesh(pebbleGeometry(), PEBBLE_MAT, MAX.pebble),
+  reed: new T3.InstancedMesh(reedGeometry(), REED_MAT, MAX.reed),
 };
 for (const m of Object.values(KINDS)) {
   m.count = 0;
@@ -136,8 +197,19 @@ for (const m of Object.values(KINDS)) {
   m.receiveShadow = true;
   m.frustumCulled = false;
   m.instanceMatrix.setUsage(T3.DynamicDrawUsage);
+  // (alvast één kleur zetten: anders rekent de videokaart later niet met een eigen kleur per plukje)
+  m.setColorAt(0, new T3.Color());
   m.visible = false;
   S3.add(m);
+}
+
+const REED = new T3.Color('#7f8a4a');
+/** Riet op een tegel aan het water: alleen waar gras of bos aan het water grenst, en niet overal. */
+function reedsAt(x: number, y: number): Record<string, number> | null {
+  const land = biome[y * W + x];
+  if (land !== BIOME.GRASS && land !== BIOME.FOREST && land !== BIOME.HILLS) return null;
+  const amount = vnoise(x / 3.5, y / 3.5, 131);
+  return amount > 0.46 ? { reed: 2 + amount * 6 } : null;
 }
 
 let density = 0;
@@ -161,6 +233,7 @@ const STRAW = new T3.Color(0.55, 0.5, 0.38);
  */
 export function setScatterLook(tint: T3.Color, strawAmount: number, flowers: number): void {
   TUFT_MAT.color.copy(tint);
+  REED_MAT.color.copy(tint);
   const s = Math.round(strawAmount * 12) / 12;
   if (s === straw && flowers === flowerAmount) return;
   straw = s;
@@ -215,7 +288,7 @@ export function updateScatter() {
   placed.wear = wearVersion;
   placed.age = G.age;
   const thin = density * Math.min(1, 30 / d),
-    n: Record<string, number> = { tuft: 0, flower: 0, pebble: 0 },
+    n: Record<string, number> = { tuft: 0, flower: 0, pebble: 0, reed: 0 },
     x0 = Math.max(0, Math.floor(cam.x - R)),
     x1 = Math.min(W - 1, Math.ceil(cam.x + R)),
     y0 = Math.max(0, Math.floor(cam.y - R)),
@@ -227,9 +300,10 @@ export function updateScatter() {
       const i = y * W + x,
         t = ter[i];
       if (t === TER.WATER || bmap[i] || road[i]) continue;
-      // Naast water ligt het wateroppervlak deels over de tegel: daar geen gras, anders steekt het uit het water
-      if (nextToWater(x, y)) continue;
-      const per = PER_TILE[biome[i]];
+      // Naast water ligt het wateroppervlak deels over de tegel: daar geen gras, anders steekt het uit het water.
+      // Riet hoort daar juist wel: in groepjes langs meren en rivieren.
+      const shore = nextToWater(x, y),
+        per = shore ? reedsAt(x, y) : PER_TILE[biome[i]];
       if (!per) continue;
       // Rand van het gebied: kleiner, zodat er geen harde grens te zien is
       const edge = Math.min(1, (R - dist) / (R * 0.25)),
@@ -237,7 +311,7 @@ export function updateScatter() {
         busy = node[i] ? 0.5 : 1, // rond een boom of rots wat minder
         // Platgelopen (erf of paadje, zie wear.ts): daar groeit geen gras en bloeit niets, steentjes blijven
         trodden = wearAt(x, y) > 0.45;
-      for (const kind of ['tuft', 'flower', 'pebble']) {
+      for (const kind in per) {
         if (trodden && kind !== 'pebble') continue;
         let want = per[kind] * thin * busy;
         if (kind === 'tuft' && t === TER.ROCK) want *= 0.3;
@@ -261,8 +335,12 @@ export function updateScatter() {
           // Kleur: gras en steentjes nemen de kleur van de grond eronder over, bloemen hebben eigen kleuren
           const g = i * 3;
           if (kind === 'flower') _c.copy(FLOWER_COLORS[(h1 * FLOWER_COLORS.length) | 0]);
-          else if (kind === 'tuft') {
-            _c.setRGB((ground[g] / 255) * 1.1, (ground[g + 1] / 255) * 1.12, (ground[g + 2] / 255) * 0.95);
+          else if (kind === 'reed') {
+            _c.copy(REED).multiplyScalar(0.85 + h2 * 0.3);
+            if (straw) _c.lerp(STRAW, straw * 0.8);
+          } else if (kind === 'tuft') {
+            // (gras op de foto is doffer dan de kleur van het landschap; de plukjes horen daarbij te passen)
+            _c.setRGB((ground[g] / 255) * 0.88, (ground[g + 1] / 255) * 0.98, (ground[g + 2] / 255) * 0.8);
             // Winter: dof strogele plukjes (elk net iets anders), die hier en daar uit de sneeuw steken
             if (straw) _c.lerp(_straw.copy(STRAW).multiplyScalar(0.9 + h2 * 0.2), straw);
           } else {

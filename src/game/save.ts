@@ -1,6 +1,7 @@
 // Een spel omzetten naar tekst en terug. Waar die tekst bewaard wordt, staat in ui/storage.ts (browser).
 import type {
   Building,
+  Formation,
   GameOpts,
   GameState,
   Offer,
@@ -27,7 +28,7 @@ import { OLD_AGE } from '../data/saveslots';
 import { cleanScenarioState } from '../data/scenarios';
 import { VICTORY } from '../data/victories';
 import { cleanWonders } from '../data/wonders';
-import { cleanGroups } from '../data/army';
+import { FORMATIONS, cleanGroups } from '../data/army';
 import { restoreKills } from './army';
 import { computeAvail, computeCaches } from './caches';
 import { settleLoadedGrades } from './houses';
@@ -148,6 +149,7 @@ const savedTown = () => ({
     st: u.stance || 'guard',
     id: u.id,
     kills: u.kills || 0,
+    form: u.form, // de gekozen opstelling (leeg = gewoon in een blok)
   })),
 });
 /**
@@ -227,7 +229,16 @@ interface SavedTown {
   })[];
   /** Opslag van vóór de groepen heeft geen id bij dorpelingen, en van vóór de veteranen geen kills. */
   vs: { x: number; y: number; name: string; job: string; hp: number; id?: number }[];
-  us: { k: string; x: number; y: number; hp: number; st?: Stance; id?: number; kills?: number }[];
+  us: {
+    k: string;
+    x: number;
+    y: number;
+    hp: number;
+    st?: Stance;
+    id?: number;
+    kills?: number;
+    form?: Formation;
+  }[];
 }
 /** Een speler in de opslag: wie het is, en (behalve bij de eerste) zijn dorp. */
 interface SavedPlayer extends PlayerSetup, Partial<SavedTown> {
@@ -529,6 +540,7 @@ function loadTown(town: SavedTown): void {
     restoreKills(u, o.kills); // opslag van vóór de veteranen: 0 overwinningen
     u.hp = Math.min(o.hp, u.mhp);
     u.stance = o.st || 'guard';
+    if (o.form && o.form in FORMATIONS) u.form = o.form;
     if (o.id) u.id = o.id;
   }
 }

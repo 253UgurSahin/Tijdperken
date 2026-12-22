@@ -121,6 +121,7 @@ import { renderChronicle } from './ui/objectives';
 import { renderDefense } from './ui/panes/defense';
 import { renderJobs } from './ui/panes/jobs';
 import { renderLog } from './ui/panes/log';
+import { renderFriends } from './ui/friends';
 import { renderUpgrades } from './ui/panes/upgrades';
 import { renderRivals } from './ui/rivals';
 import { renderTopBars } from './ui/finale';
@@ -134,7 +135,10 @@ import { isRaider } from './game/military';
 import { setColorBlind } from './render/kit';
 import { COARSE, initQuality, tickQuality } from './render/quality';
 import { precompileNightShaders } from './render/lighting';
-import { setSpeed, toast } from './ui/hud';
+import { menuSpeed, setSpeed, toast } from './ui/hud';
+import { playOnline } from './online/play';
+import { codeFromLink } from './online/session';
+import { serverHere } from './online/server';
 import { AGES } from './data/ages';
 import { QUICK_AGE } from './data/victories';
 import { pruneSelection } from './input/selection';
@@ -238,7 +242,8 @@ function tick(now: number) {
   if (store.shake > 0) store.shake = Math.max(0, store.shake - rdt);
   refreshMouseTile(); // de camera kan verschoven zijn: dan ligt er een andere tegel onder de muis
   let t0 = performance.now();
-  if (G.speed && !G.over) {
+  if (store.online) playOnline(rdt);
+  else if (G.speed && !G.over) {
     // Hit-stop: na een grote klap (kampioen verslagen, kamp veroverd) loopt de tijd heel even bijna stil.
     // Dat geeft gewicht aan het moment; het spel zelf rekent gewoon door, alleen langzamer.
     const slow = store.hitStop > 0 ? 0.12 : 1;
@@ -256,7 +261,7 @@ function tick(now: number) {
   }
   // Hoe ver we tussen twee speltikken zitten (0..1): figuren worden daar tussenin getekend,
   // zodat ze ook op een 120 Hz-scherm vloeiend lopen terwijl het spel 30 keer per seconde rekent.
-  store.alpha = G.speed && !G.over ? Math.min(1, acc * 30) : 1;
+  if (!store.online) store.alpha = G.speed && !G.over ? Math.min(1, acc * 30) : 1;
   measure('sim', t0);
   t0 = performance.now();
   // Achter een venster (pauze, een keuze) is de wereld wazig en staat hij meestal stil: dan is 30 beeldjes
@@ -295,6 +300,7 @@ function tick(now: number) {
     renderRivals();
     renderTopBars(); // balken bovenaan: de sterrenpoort die oplaadt en een kampioen
     renderLog();
+    renderFriends(); // samen spelen: wie er meedoen
     renderInspector();
     renderGroups(); // groepenbalk boven de onderbalk (zie ui/army.ts)
     renderCmd();
@@ -430,7 +436,7 @@ let started = false;
 function start(data?: HotData) {
   if (started) return; // (de hot-reload-omgeving mag dit niet twee keer laten draaien: dan liepen er twee lussen)
   started = true;
-  errorHooks.pause = () => setSpeed(0);
+  errorHooks.pause = () => menuSpeed(0);
   setColorBlind(!!SET.colorblind);
   errorHooks.toast = msg => toast(msg, 'bad');
   initQuality(); // kiest de beeldkwaliteit en zet daarna de schermgrootte
@@ -448,16 +454,18 @@ function start(data?: HotData) {
   }
   const fromHot = ok;
   if (!ok) ok = load();
+  // Kwam je binnen via de link van een vriend? Dan eerst het spel van die vriend.
+  const invited = !!codeFromLink() && serverHere();
   // De allereerste keer (geen opslag en nog nooit een spel gespeeld): meteen spelen, met een snel spel van
   // ongeveer 25 minuten. Het titelscherm met alle keuzes komt pas daarna.
-  const firstVisit = !ok && (store.profile?.games ?? 0) === 0;
+  const firstVisit = !ok && !invited && (store.profile?.games ?? 0) === 0;
   if (!ok) newGame(firstVisit ? FIRST_GAME : {});
   if (fromHot) {
     // (verder spelen na een nieuwe versie van de pagina: geen titelscherm)
   } else if (firstVisit) {
     setSpeed(1);
     toast(`Welkom! Bereik de ${AGES[QUICK_AGE].n} in een snel spel. Volg de stap bovenin.`, 'age');
-  } else showTitle();
+  } else showTitle({ friends: invited });
   measureHud();
   requestAnimationFrame(frame);
 }
@@ -466,7 +474,7 @@ const hot = window.claude && window.claude.hot;
 if (hot && hot.snapshot)
   try {
     // (op het titelscherm met de camera van de speler, niet het draaiende titelshot)
-    hot.snapshot(() => ({ save: G ? withPlayCamera(gameText) : null }));
+    hot.snapshot(() => ({ save: G && !store.online ? withPlayCamera(gameText) : null }));
   } catch (e) {}
 if (hot && hot.ready) hot.ready(start);
 else start((hot && hot.data) || {});

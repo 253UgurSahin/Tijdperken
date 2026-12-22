@@ -190,7 +190,7 @@ function apply(name: string, later?: boolean) {
   setMaterialsOn(L.materials, R3);
   setScatterDensity(L.scatter);
   setFineDetail(L.fine, !!L.richGround);
-  setNodeDetail(L.fine, L.lushTrees);
+  setNodeDetail(L.fine, L.lushTrees, L.materials && R3.capabilities.isWebGL2);
   // Lampen die uit staan doen niet mee in de shaders: op Laag kost een nacht zo net zoveel als een dag
   PL.forEach((p, i) => (p.visible = i < L.lamps));
   // Een ander aantal lampen geeft andere nachtshaders: die maken we klaar, anders hapert de eerste

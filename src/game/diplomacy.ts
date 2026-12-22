@@ -64,7 +64,8 @@ import type { Fighter } from '../data/rivals';
 import { UNITS } from '../data/units';
 import { gain, has, pay } from './economy';
 import { dayLength, th } from './events';
-import { isDead, isMarching, isRaider, moveToward } from './military';
+import { isDead, isMarching, isRaider } from './military';
+import { moveToward } from './walking';
 import { hasRule } from './mods';
 import { recallArmy, resText, rivalArmy, rivalById, spawnRivalUnit } from './rivals';
 import { G } from './state';
@@ -939,7 +940,7 @@ export function helperThink(f: Foe, dt: number): boolean {
     return false;
   }
   const h = th();
-  if (h) moveToward(f, h.x + 1, h.y + 3, dt, f.spd, f.air);
+  if (h) moveToward(f, h.x + 1, h.y + 3, dt, f.spd);
   return false;
 }
 

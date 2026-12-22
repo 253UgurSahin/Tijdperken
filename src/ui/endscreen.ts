@@ -2,6 +2,7 @@
 // Bij een uitdaging komen kop, medaille en knoppen uit ui/challengeend.ts.
 import type { GameResult, ScoreRow } from '../types';
 import { sfx } from '../audio/sound';
+import { store } from '../core/store';
 import { AGES } from '../data/ages';
 import { ACHIEVEMENT } from '../data/achievements';
 import { RES } from '../data/resources';
@@ -20,7 +21,7 @@ import { victoryFacts } from '../game/victory';
 import { achievementIcon, clearAchievementCards, medalHTML, scoreText } from './achievements';
 import { challengeEndParts } from './challengeend';
 import { openChallengeList, retryChallenge } from './challenges';
-import { ageTimeline, fmt, gem, theAge } from './format';
+import { ageTimeline, esc, fmt, gem, theAge } from './format';
 import { ico } from './glyphs';
 import { closeModalAndPlay, openModal, showTitle } from './modals';
 import { chartKeys, drawChart } from './panes/log';
@@ -139,6 +140,26 @@ function freePlayParts(won: boolean, result: GameResult) {
   };
 }
 
+/**
+ * Samen spelen: het spel loopt door op de server, dus je kunt verder spelen of kijken, of weggaan. Verloor je omdat
+ * een ander team won, dan zegt de kop wie.
+ */
+function togetherParts(won: boolean, result: GameResult) {
+  const parts = freePlayParts(won, result);
+  const winner = won ? undefined : G.players.find(p => p.won && p.team !== G.team);
+  if (winner) {
+    const names = G.players.filter(p => p.team === winner.team).map(p => p.name);
+    parts.head = `<div class="eyebrow">Dag ${G.day}</div><h1>${esc(names.join(' en '))} ${names.length > 1 ? 'winnen' : 'wint'}.</h1>`;
+    // Ging je stamhuis eraan, of was een ander gewoon eerder bij het doel?
+    parts.story = G.over
+      ? `Je stamhuis is gevallen. ${placeName()} hield ${G.day} ${G.day === 1 ? 'dag' : 'dagen'} stand en bereikte ${theAge(G.age)}.`
+      : `Het doel was: ${VICTORY[winner.wonBy]?.d ?? 'winnen'}. ${placeName()} kwam tot ${theAge(G.age)}.`;
+  }
+  const stay = won ? 'Verder bouwen' : G.over ? 'Blijven kijken' : 'Verder spelen';
+  parts.buttons = `<button class="primary" data-m="close">${stay}</button><button data-m="leave">Spel verlaten</button>`;
+  return parts;
+}
+
 /** Kop, verhaal, medaille en knoppen bij een uitdaging (zie ui/challengeend.ts). De score staat eronder. */
 function challengeParts(won: boolean, result: GameResult, def: ScenarioDef) {
   const parts = challengeEndParts(won, result, def);
@@ -159,7 +180,9 @@ export function showEndScreen(won: boolean) {
   const def = currentChallenge();
   const { head, story, timelineAge, score, buttons } = def
     ? challengeParts(won, result, def)
-    : freePlayParts(won, result);
+    : store.online
+      ? togetherParts(won, result)
+      : freePlayParts(won, result);
   // Speelden er rivalen mee? Dan ook hoeveel je er versloeg
   const rivalsLine = () =>
     G.rivals.length ? `, ${G.stats.rivals || 0} van ${G.rivals.length} rivalen verslagen` : '';

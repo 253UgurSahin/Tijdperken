@@ -60,6 +60,11 @@ const ageHp = (b: Building): number => (b.type === 'townhall' && G ? (1 + 0.3 * 
 const towerHp = (b: Building): number => (B[b.type].def && b.type !== 'townhall' ? mul('tower.hp') : 1);
 export const bMaxHp = (b: Building, l = lvlOf(b)): number =>
   B[b.type].hp * ageHp(b) * (1 + 0.35 * l) * mul('bld.hp') * towerHp(b);
+/**
+ * De meeste levens van een gebouw van wie dan ook. Speel je samen, dan weet je browser niet welke bonussen een ander
+ * heeft: dan staat het antwoord van de server in b.mhp (zie net/mirror.ts).
+ */
+export const fullHp = (b: Building): number => (b.owner === G.nr ? bMaxHp(b) : (b.mhp ?? bMaxHp(b)));
 /** Plek voor inwoners zonder de welvaart: groeit met het niveau. */
 const basePop = (b: Building, l = lvlOf(b)): number => Math.round((B[b.type].pop || 0) * (1 + 0.4 * l));
 /**

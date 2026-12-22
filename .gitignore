@@ -1,4 +1,7 @@
 node_modules/
 dist/
 dist-artifact/
+dist-server/
+# Spellen die een eigen server bewaart (zie server/main.ts)
+/data/
 __pycache__/

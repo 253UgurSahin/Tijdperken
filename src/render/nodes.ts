@@ -6,13 +6,19 @@ import { RES } from '../data/resources';
 import { G } from '../game/state';
 import { C, GB, M_, gCyl, gDod, gIco, gOct, mat, type Paint } from './kit';
 import { S3, VH, VW } from './scene';
-import { hash2 } from '../util/random';
-import { TER, bmap, ground, node, ter } from '../world/world';
+import { hash2, vnoise } from '../util/random';
+import { BIOME, TER, biome, bmap, ground, node, ter } from '../world/world';
 import { settled } from '../game/rivals';
 import { groundHeight } from './terrain';
 import { camDist, isFar, s2t } from './camera';
 import { WIND_GUST, addSnow } from './weather';
 import { mergeByMaterial, type NodePart } from './nodemerge';
+import { loadTreeAtlas, treesReady } from './treeatlas';
+import { BLOSSOM, TREE_MATERIALS, WIND, treeShadow } from './treelook';
+import { REAL_ROCKS, cragShapes, rockMaterial, rockShapes } from './rocks';
+import { REAL_TREES, treeShapes, type TreeDetail } from './treeshapes';
+
+export { BLOSSOM, WIND };
 
 function bakePart(
   geo: T3.BufferGeometry,
@@ -101,9 +107,6 @@ function spruceTier(points: number, seed: number): T3.BufferGeometry {
 // donkerder (daar komt minder licht), bovenin lichter: dat geeft de kruinen diepte. In de winter ligt er sneeuw
 // op de bovenkant (minder dan op daken, zodat de zijkanten donker blijven en je de boom blijft zien), en in de
 // lente bloeit een deel van de eiken en berken.
-export const WIND = { value: 0 };
-/** Hoeveel lentebloesem er op de eiken en berken staat (0..1); gezet door seasons.ts. */
-export const BLOSSOM = { value: 0 };
 /** Eén soort blad: van onder (low) naar boven (high) lichter, bloesem of niet, en vanaf hoe vlak er sneeuw ligt. */
 interface LeafLook {
   low?: number;
@@ -190,7 +193,7 @@ function foliage(color: string, look: LeafLook = {}): T3.MeshStandardMaterial {
           }
         #endif`,
         )
-        // Bloesem: bij ongeveer een derde van de bomen krijgt de bovenkant een roze waas met losse toefjes erin
+        // Bloesem: bij ongeveer een op de acht bomen krijgt de bovenkant een roze waas met losse toefjes erin
         // (stippen in een raster over de plek in de wereld; de lichtste toefjes wit). Van ver zie je zo een roze
         // kruin, van dichtbij losse bloesems. In de wildernis (donkerder getekend) wat donkerder.
         // (Na normal_fragment_maps: daar is bekend welke kant een vlakje op kijkt.)
@@ -206,7 +209,7 @@ function foliage(color: string, look: LeafLook = {}): T3.MeshStandardMaterial {
           float bloomSize = 0.14 + 0.26 * fract(bloomRnd * 7.31);
           float bloomDist = length(fract(bloomPos * 11.0) - 0.5);
           float bloomDot = step(0.3, bloomRnd) * (1.0 - smoothstep(bloomSize - 0.08, bloomSize, bloomDist));
-          float bloom = uBlossom * step(vPick, 0.34) * smoothstep(0.3, 0.65, bloomUp) * (0.75 + 0.25 * bloomDot);
+          float bloom = uBlossom * step(vPick, 0.12) * smoothstep(0.3, 0.65, bloomUp) * (0.75 + 0.25 * bloomDot);
           vec3 bloomCol = mix(vec3(0.9, 0.5, 0.68), vec3(0.99, 0.76, 0.87), bloomDot);
           bloomCol = mix(bloomCol, vec3(1.0, 0.94, 0.96), bloomDot * smoothstep(0.85, 0.95, bloomRnd));
           #if defined( USE_COLOR )
@@ -538,6 +541,31 @@ const CLOSE_PARTS: Record<string, NodePart[]> = {
 // (wat geen rijke vorm heeft, zoals rotsen en ertsen, houdt van dichtbij de gewone vorm: dezelfde, geen kopie)
 const CLOSE_SET: Record<string, NodePart[]> = {};
 for (const k in NVAR) CLOSE_SET[k] = CLOSE_PARTS[k] ? mergeByMaterial(CLOSE_PARTS[k]) : NEAR_SET[k];
+// Sommige soorten bestaan alleen als echte boom (zie hieronder). Tot die er zijn, staan ze er als een soort die erop lijkt.
+const LOOKS_LIKE: Record<string, string> = { scots: 'pineTall', poplar: 'birchPair', apple: 'oak' };
+for (const k in LOOKS_LIKE) for (const set of [NEAR_SET, FAR_SET, CLOSE_SET]) set[k] = set[LOOKS_LIKE[k]];
+
+/*
+ * De echte bomen (zie treeshapes.ts en treelook.ts): met blad van foto's. Die komen in beeld zodra hun plaatje geladen
+ * is, op Middel en Hoog. Op Laag, en als het laden niet lukt, blijven de eenvoudige bomen van hierboven staan.
+ */
+let realTrees = false;
+const REAL_SET: Record<string, Record<TreeDetail, NodePart[]>> = {};
+function makeRealSet(): void {
+  for (const kind of REAL_TREES) {
+    if (REAL_SET[kind]) return; // (al gemaakt)
+    const { close, near, far } = treeShapes(kind),
+      part = (geo: T3.BufferGeometry): NodePart[] => [{ geo, mat: TREE_MATERIALS[kind] }];
+    REAL_SET[kind] = { close: part(close), near: part(near), far: part(far) };
+  }
+  for (const kind of REAL_ROCKS) {
+    const { shapes, look } = rockShapes(kind),
+      part = (geo: T3.BufferGeometry): NodePart[] => [{ geo, mat: look }];
+    REAL_SET[kind] = { close: part(shapes.close), near: part(shapes.near), far: part(shapes.far) };
+  }
+}
+/** Vanaf deze afstand van de camera (in tegels) krijgen echte bomen hun lichte vorm, met een handvol kaartjes. */
+const FEW_CARDS_DIST = 44;
 
 // Losse rotsblokken op de bergen: zo zijn de bergen niet glad maar ruw en rotsig.
 // Ze staan half in de grond en krijgen bovenop de berg een laagje sneeuw (lichtere kleur).
@@ -554,6 +582,16 @@ const CRAGS = CRAG_SHAPES.map(geo => {
   NGROUP.add(m);
   return m;
 });
+/** De losse bergrotsen: echte brokken steen, of de eenvoudige vormen. */
+let realCrags: { shapes: T3.BufferGeometry[]; look: T3.Material } | null = null;
+function switchCrags(real: boolean): void {
+  if (real) realCrags ??= { shapes: cragShapes(), look: rockMaterial({ stone: '#ffffff' }, true) };
+  CRAGS.forEach((m, k) => {
+    m.geometry = real ? realCrags!.shapes[k] : CRAG_SHAPES[k]; // (hierboven gemaakt)
+    m.material = real ? realCrags!.look : snowyStone('#ffffff', true);
+    m.castShadow = real;
+  });
+}
 const SNOWC = new T3.Color('#e6ecf2');
 function placeCrags(x0: number, x1: number, y0: number, y1: number, area: Quad) {
   const n = [0, 0, 0],
@@ -615,16 +653,21 @@ const allMeshes = (set: NodeMeshes): T3.InstancedMesh[] =>
   set.close === set.near ? [...set.near, ...set.far] : [...set.close, ...set.near, ...set.far];
 // Op "laag" alleen de eenvoudige boomvormen en minder rotsblokken: dat scheelt veel driehoekjes
 let richTrees = true;
+// Of echte bomen mogen (Middel en Hoog); ze komen pas in beeld als hun plaatje er is (zie realTrees)
+let realAllowed = false;
 /**
  * Tot welke afstand van de camera (in tegels) bomen hun rijke vorm van dichtbij krijgen. Op Hoog is dat ook
  * het gewone beeld; op Middel pas als je inzoomt (0 = nooit, op Laag).
  */
 let lushDist = 0;
 /**
- * Rijke bomen en bergen aan (middel/hoog) of uit (laag), en tot welke afstand de bomen hun rijke vorm krijgen;
- * bouwt de bronnen opnieuw op.
+ * Rijke bomen en bergen aan (middel/hoog) of uit (laag), tot welke afstand de bomen hun rijke vorm krijgen, en of er
+ * echte bomen (met foto's van blad) mogen staan; bouwt de bronnen opnieuw op.
  */
-export function setNodeDetail(rich: boolean, lush = 0) {
+export function setNodeDetail(rich: boolean, lush = 0, real = false) {
+  realAllowed = real;
+  if (real) loadTreeAtlas(switchTrees);
+  switchTrees();
   if (lush !== lushDist) {
     lushDist = lush;
     applyNodeLook();
@@ -633,17 +676,42 @@ export function setNodeDetail(rich: boolean, lush = 0) {
   richTrees = rich;
   drawnArea = null; // bij de volgende controle alles opnieuw neerzetten
 }
+/** Wissel tussen eenvoudige en echte bomen, als dat nodig is. */
+function switchTrees(): void {
+  const want = realAllowed && treesReady();
+  if (want === realTrees) return;
+  realTrees = want;
+  if (want) makeRealSet();
+  switchCrags(want);
+  if (Object.keys(NI3).length) rebuildNodes(true); // (er staat al een wereld)
+}
 const nodeVar = (i: number) => {
   const k = NODES[node[i]].k;
   if (k !== 'tree') return k;
   const x = i % W,
-    y = (i / W) | 0,
-    h = hash2(x, y, 21),
-    other = richTrees && hash2(x, y, 22) < 0.45; // ongeveer de helft krijgt de tweede vorm
-  if (h < 0.45) return other ? 'pineTall' : 'pine';
-  if (h < 0.72) return other ? 'birchPair' : 'birch';
-  return other ? 'oakWide' : 'oak';
+    y = (i / W) | 0;
+  return treeKind(x, y, biome[i]);
 };
+/**
+ * Welke soort boom er op een tegel staat. In een bos staan soorten in groepen bij elkaar, met hier en daar een andere
+ * ertussen: sparren op de ene plek, berken en eiken op de andere.
+ */
+function treeKind(x: number, y: number, land: number): string {
+  const h = hash2(x, y, 21),
+    other = richTrees && hash2(x, y, 22) < 0.45, // ongeveer de helft krijgt de tweede vorm
+    // Zachte vlekken van een tegel of tien (0..1), uitgerekt zodat de meeste plekken duidelijk één kant kiezen
+    patch = (seed: number) => (vnoise(x / 8, y / 8, seed) - 0.5) * 1.7 + 0.5;
+  const highland = land === BIOME.HILLS || land === BIOME.MOUNTAIN;
+  if (h < Math.min(0.88, Math.max(0.12, patch(23) + (highland ? 0.25 : 0)))) {
+    if (hash2(x, y, 25) < (highland || land === BIOME.BEACH ? 0.45 : 0.14)) return 'scots';
+    return other ? 'pineTall' : 'pine';
+  }
+  const pick = hash2(x, y, 24);
+  if (pick < 0.07) return 'apple';
+  if (pick < 0.14 && land !== BIOME.FOREST) return 'poplar';
+  if (hash2(x, y, 26) < Math.min(0.85, Math.max(0.15, patch(27)))) return other ? 'birchPair' : 'birch';
+  return other ? 'oakWide' : 'oak';
+}
 const _m4 = new T3.Matrix4(),
   _q = new T3.Quaternion(),
   _v = new T3.Vector3(),
@@ -660,13 +728,15 @@ let drawnArea: Quad | null = null,
   drawnSize = 0;
 // Ver uitgezoomd (zie isFar in camera.ts): geen schaduw van bomen en rotsen, en geen kleine onderdelen
 let farLook = false;
-// Dichtbij genoeg voor de rijke bomen (zie lushDist)
-let closeLook = false;
+// Dichtbij genoeg voor de rijke bomen (zie lushDist), en zo ver dat echte bomen hun lichte vorm krijgen
+let closeLook = false,
+  fewCards = false;
 /** Is de camera dichtbij genoeg voor de rijke bomen? Met wat speling, anders flikkert het bij het zoomen. */
 function wantClose(): boolean {
   if (!richTrees || lushDist <= 0) return false;
   return camDist() < lushDist * (closeLook ? 1.08 : 1);
 }
+const wantFewCards = (): boolean => camDist() > FEW_CARDS_DIST * (fewCards ? 0.94 : 1);
 
 /** De vier hoeken van het beeld op de grond, het midden ertussen en de afstand tot de verste hoek. */
 function viewOnGround() {
@@ -701,16 +771,18 @@ export function nodesNeedUpdate(): boolean {
   const area = drawnArea;
   if (!area || isFar() !== farLook) return true;
   // Dichterbij of verder weg: alleen een andere vorm tonen, de plekken blijven dezelfde
-  if (wantClose() !== closeLook) applyNodeLook();
+  if (wantClose() !== closeLook || wantFewCards() !== fewCards) applyNodeLook();
   const view = viewOnGround();
   if (view.size < drawnSize * 0.5) return true;
   return stretch(view.quad, view.cx, view.cy, 1, 2).some(([x, y]) => !inQuad(area, x, y));
 }
 function applyNodeLook() {
   // (op "laag" ook dichtbij de set zonder de kleine onderdelen)
-  const useFar = farLook || !richTrees;
-  closeLook = !useFar && wantClose();
+  const farShapes = farLook || !richTrees;
+  closeLook = !farShapes && wantClose();
+  fewCards = wantFewCards();
   for (const v in NI3) {
+    const useFar = farShapes || (fewCards && realTrees && v in REAL_SET);
     const shadow = !farLook && v !== 'oil' && v !== 'sand';
     const show = (meshes: T3.InstancedMesh[], on: boolean) => {
       // Lege vormen onzichtbaar: dan slaat three.js ze helemaal over (geen shader en geen buffers klaarzetten)
@@ -771,7 +843,7 @@ export function rebuildNodes(full?: boolean): void {
         cnt[v] = (cnt[v] || 0) + 1;
       }
     const white = new T3.Color(1, 1, 1);
-    for (const v in NVAR) {
+    for (const v in NEAR_SET) {
       const cap = (cnt[v] || 0) + 200; // ruimte voor nieuwe bronnen (teruggroei, meteorieten)
       const instanced = (p: NodePart) => {
         const m = new T3.InstancedMesh(p.geo, p.mat, cap);
@@ -779,13 +851,16 @@ export function rebuildNodes(full?: boolean): void {
         m.count = 0;
         m.instanceMatrix.setUsage(T3.DynamicDrawUsage);
         m.frustumCulled = false;
+        if (real && REAL_TREES.includes(v)) m.customDepthMaterial = treeShadow(v);
         NGROUP.add(m);
         return m;
       };
-      const near = NEAR_SET[v].map(instanced),
-        far = FAR_SET[v].map(instanced),
+      const real = realTrees ? REAL_SET[v] : undefined,
+        parts = real ?? { near: NEAR_SET[v], far: FAR_SET[v], close: CLOSE_SET[v] };
+      const near = parts.near.map(instanced),
+        far = parts.far.map(instanced),
         // (zonder rijke vorm: gewoon dezelfde meshes als near)
-        close = CLOSE_SET[v] === NEAR_SET[v] ? near : CLOSE_SET[v].map(instanced);
+        close = parts.close === parts.near ? near : parts.close.map(instanced);
       // Ver weg gebruikt dezelfde buffers met plekken en kleuren als dichtbij: die schrijven we maar één keer.
       // (Eerst één kleur zetten, zodat de kleurbuffer bestaat voor we hem delen.)
       for (const m of near) {

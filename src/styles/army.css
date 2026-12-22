@@ -214,6 +214,46 @@
   font-weight: 600;
 }
 
+/* Vier knopjes voor de opstelling van een groep */
+.forms {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+.formbtn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 1px 4px;
+  border: 1px solid var(--rule-2);
+  border-radius: 8px;
+  background: var(--paper-hi);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.formbtn:hover {
+  border-color: var(--acc-edge);
+}
+.formbtn.on {
+  background: var(--acc-soft);
+  border-color: var(--acc-edge);
+  color: var(--acc-ink);
+}
+.formbtn svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+.formline.plans {
+  margin-top: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* Titelscherm: verborgen, net als de rest van de HUD */
 body.titled #groups,
 body.titled #armytip {

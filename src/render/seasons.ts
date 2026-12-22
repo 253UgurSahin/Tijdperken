@@ -6,15 +6,20 @@ import { store } from '../core/store';
 import { seasonBlend, seasonIndex } from '../data/modifiers';
 import { hasRule } from '../game/mods';
 import { G } from '../game/state';
-import { BLOSSOM, FOL } from './nodes';
+import { FOL } from './nodes';
 import { setScatterLook } from './scatter';
 import { TMAT } from './terrain';
+import { BARE, BLOSSOM, LEAF_COLOURS } from './treelook';
 import { LEAF_LITTER, RAIN_WET, SNOW_COVER, stepWetGround } from './weather';
 
 /** Hoe één seizoen eruitziet. */
 interface SeasonLook {
   /** Kleur van het blad per soort boom (zie FOL in nodes.ts). */
   leaves: Record<string, string>;
+  /** Hetzelfde voor de echte bomen (zie treelook.ts): twee kleuren, waar elke boom iets tussenin krijgt. */
+  trees: Record<string, readonly [string, string]>;
+  /** Hoeveel blad er van de bomen gevallen is (0..1). */
+  bare: number;
   /** Kleurfilter over de grond en over de grasplukjes. */
   ground: string;
   grass: string;
@@ -26,15 +31,73 @@ interface SeasonLook {
   snow: number;
   litter: number;
 }
-const GREEN = { oak: '#4f8a3c', birch: '#8fbf5a', pine: '#3f6b3f', pine2: '#4a7a45', bush: '#4d7d38' };
+const GREEN = { oak: '#4a7034', birch: '#74944a', pine: '#365639', pine2: '#40613f', bush: '#48692f' };
+// Kleuren van echt blad: veel doffer dan je denkt. Naaldbomen blijven het hele jaar bijna hetzelfde.
+const NEEDLES = {
+  pine: ['#36503a', '#3f5839'],
+  pineTall: ['#334c36', '#3b5438'],
+  scots: ['#496041', '#556846'],
+} as const;
+const SPRING_LEAVES = {
+  ...NEEDLES,
+  oak: ['#5c7632', '#4f7033'],
+  oakWide: ['#547033', '#627b38'],
+  birch: ['#759044', '#66853f'],
+  birchPair: ['#6f8b40', '#7d964a'],
+  poplar: ['#627f3e', '#6f8a46'],
+  apple: ['#627c3c', '#59763a'],
+  bush: ['#527036', '#5c783c'],
+} as const;
+const SUMMER_LEAVES = {
+  ...NEEDLES,
+  oak: ['#46622d', '#3e5c2e'],
+  oakWide: ['#415d2d', '#4c6833'],
+  birch: ['#5f7c38', '#527236'],
+  birchPair: ['#5a7737', '#66813e'],
+  poplar: ['#4f6e36', '#59773b'],
+  apple: ['#4e6b34', '#476632'],
+  bush: ['#446131', '#4d6a37'],
+} as const;
+const AUTUMN_LEAVES = {
+  ...NEEDLES,
+  oak: ['#855a30', '#716a34'],
+  oakWide: ['#8b5c33', '#785633'],
+  birch: ['#ac8f3a', '#938640'],
+  birchPair: ['#b2943e', '#a08038'],
+  poplar: ['#a9933e', '#8d8644'],
+  apple: ['#8c4c33', '#8a6b38'],
+  bush: ['#7c4a2c', '#6d6030'],
+} as const;
 // Lente, zomer, herfst en winter (in de volgorde van seasonIndex)
 const SPRING = 0,
   WINTER = 3;
 const LOOKS: SeasonLook[] = [
-  { leaves: GREEN, ground: '#ffffff', grass: '#ffffff', straw: 0, flowers: 2.5, snow: 0, litter: 0 },
-  { leaves: GREEN, ground: '#fff6dc', grass: '#f4f0d8', straw: 0, flowers: 1, snow: 0, litter: 0 },
   {
-    leaves: { ...GREEN, oak: '#c9772f', birch: '#d9a83a' },
+    leaves: GREEN,
+    trees: SPRING_LEAVES,
+    bare: 0,
+    ground: '#ffffff',
+    grass: '#ffffff',
+    straw: 0,
+    flowers: 2.5,
+    snow: 0,
+    litter: 0,
+  },
+  {
+    leaves: GREEN,
+    trees: SUMMER_LEAVES,
+    bare: 0,
+    ground: '#fff6dc',
+    grass: '#f4f0d8',
+    straw: 0,
+    flowers: 1,
+    snow: 0,
+    litter: 0,
+  },
+  {
+    leaves: { ...GREEN, oak: '#a0673a', birch: '#b39341' },
+    trees: AUTUMN_LEAVES,
+    bare: 0.12,
     ground: '#f2e6cc',
     grass: '#e8cf8a',
     straw: 0,
@@ -45,6 +108,8 @@ const LOOKS: SeasonLook[] = [
   // Winter: kale eiken, berken en struiken (de kleur van hout, met sneeuw erop) en donkere naaldbomen
   {
     leaves: { oak: '#8a8079', birch: '#b3aca4', pine: '#4d6a5a', pine2: '#5b7868', bush: '#7a7468' },
+    trees: AUTUMN_LEAVES,
+    bare: 1,
     ground: '#e4ecf0',
     grass: '#ffffff',
     straw: 1,
@@ -56,6 +121,12 @@ const LOOKS: SeasonLook[] = [
 // Dezelfde kleuren als three.js-kleuren, één keer omgezet (om elk beeldje te mengen)
 const PALETTES = LOOKS.map(look => ({
   leaves: Object.fromEntries(Object.entries(look.leaves).map(([k, c]) => [k, new T3.Color(c)])),
+  trees: Object.fromEntries(
+    Object.entries(look.trees).map(([k, [one, two]]) => [
+      k,
+      { one: new T3.Color(one), two: new T3.Color(two) },
+    ]),
+  ),
   ground: new T3.Color(look.ground),
   grass: new T3.Color(look.grass),
 }));
@@ -88,6 +159,11 @@ export function applySeason(): void {
     pb = PALETTES[next];
   // Kleuren: een mengsel van het seizoen van nu en dat van morgen (meestal t = 0: alleen dat van nu)
   for (const k in FOL) FOL[k].color.copy(pa.leaves[k]).lerp(pb.leaves[k], t);
+  for (const k in LEAF_COLOURS) {
+    LEAF_COLOURS[k].one.copy(pa.trees[k].one).lerp(pb.trees[k].one, t);
+    LEAF_COLOURS[k].two.copy(pa.trees[k].two).lerp(pb.trees[k].two, t);
+  }
+  BARE.value = lerp(a.bare, b.bare, t);
   TMAT.color.copy(pa.ground).lerp(pb.ground, t);
   // De bloemetjes wisselen halverwege de nacht (hun aantal zit in het neerzetten, zie scatter.ts)
   setScatterLook(

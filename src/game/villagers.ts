@@ -1,5 +1,5 @@
-import type { Building, Tile, VTarget, Villager } from '../types';
 // Het brein van de dorpelingen: kiezen wat ze doen, verzamelen, bouwen, schuilen.
+import type { Building, Tile, VTarget, Villager } from '../types';
 import { W } from '../config';
 import { B } from '../data/buildings';
 import { gatherPull } from '../data/economy';
@@ -14,7 +14,7 @@ import { isNight, season } from './time';
 import { mul } from './bonus';
 import { bMaxHp, carryMax, farmSlots } from './upgrades';
 import { clamp, dist } from '../util/math';
-import { findPath, follow } from '../world/pathfinding';
+import { findPath, follow, mayFindPath } from '../world/pathfinding';
 import { farmBoostFor } from './charm';
 import { roadLinked, roadRate } from './roads';
 import { amt, claims, isUnl, node, nodeLists, unreach, walkable } from '../world/world';
@@ -329,7 +329,8 @@ export function vUpdate(v: Villager, dt: number) {
         v.wait -= dt;
         break;
       }
-      decide(v);
+      // (is er deze tik al veel gezocht, dan kiest hij de volgende tik: zie world/pathfinding.ts)
+      if (mayFindPath()) decide(v);
       break;
     case 'walk': {
       // Sjouwen gaat trager; elk tijdperk loopt iets sneller

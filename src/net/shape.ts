@@ -32,6 +32,7 @@ const BUILDING: Shape = [
   ['owner', 'as'],
   ['done', 'as'],
   ['hp', 'whole'],
+  ['mhp', 'whole'],
   ['prog', 'bar'],
   ['bt', 'as'],
   ['on', 'as'],
@@ -86,6 +87,9 @@ const UNIT: Shape = [
   ['py', 'tenth'],
   ['tgt', 'link'],
   ['swing', 'kick'],
+  ['form', 'as'],
+  ['face', 'cent'],
+  ['todo', 'json'],
 ];
 
 /** Vijanden, en soldaten van rivalen. */

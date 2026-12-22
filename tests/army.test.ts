@@ -14,6 +14,7 @@ import {
   rankMul,
   rankName,
   roleWord,
+  rowGoals,
   rowWidth,
   unitRole,
 } from '../src/data/army';
@@ -203,6 +204,51 @@ describe('formatie: plekken', () => {
   });
   it('een lege groep heeft geen plekken', () => {
     expect(formationGoals([], 3, 3)).toEqual([]);
+  });
+});
+
+describe('opstellingen', () => {
+  const front = (n: number): Role[] => Array<Role>(n).fill('front');
+  const rows = (slots: { back: number }[]) => new Set(slots.map(s => s.back.toFixed(3))).size;
+  const wide = (slots: { side: number }[]) => Math.max(...slots.map(s => s.side)) * 2;
+
+  it('een rij is breder en ondieper dan een blok', () => {
+    const block = formationSlots(front(20)).front,
+      line = formationSlots(front(20), FORMATION_GAP, 'line').front;
+    expect(rows(line)).toBe(2);
+    expect(rows(block)).toBeGreaterThan(2);
+    expect(wide(line)).toBeGreaterThan(wide(block));
+  });
+  it('een wig heeft één soldaat voorop en wordt naar achteren breder', () => {
+    const wedge = formationSlots(front(10), FORMATION_GAP, 'wedge').front,
+      first = Math.min(...wedge.map(s => s.back)),
+      last = Math.max(...wedge.map(s => s.back));
+    expect(wedge.filter(s => s.back === first).length).toBe(1);
+    expect(wedge.filter(s => s.back === last).length).toBe(4);
+  });
+  it('los staan ze twee keer zo ver uit elkaar', () => {
+    const [a, b] = formationSlots(front(4), FORMATION_GAP, 'loose').front;
+    expect(Math.abs(a.side - b.side)).toBeCloseTo(FORMATION_GAP * 2);
+  });
+  it('een getrokken rij staat op de lijn en kijkt van de groep af', () => {
+    const units: FormationUnit[] = Array.from({ length: 6 }, (_, k) => ({ x: k, y: 0, role: 'front' }));
+    const { goals, facing } = rowGoals(units, { x: 0, y: 10 }, { x: 5, y: 10 });
+    for (const g of goals) expect(g.y).toBeCloseTo(10);
+    expect(Math.min(...goals.map(g => g.x))).toBeCloseTo(0);
+    expect(Math.max(...goals.map(g => g.x))).toBeCloseTo(5);
+    expect(facing.y).toBeCloseTo(1);
+  });
+  it('past niet iedereen op de lijn, dan staan de schutters erachter', () => {
+    const units: FormationUnit[] = Array.from({ length: 8 }, (_, k) => ({
+      x: k * 0.5,
+      y: 0,
+      role: k % 2 ? 'front' : 'ranged',
+    }));
+    const { goals } = rowGoals(units, { x: 0, y: 10 }, { x: 2.5, y: 10 });
+    units.forEach((u, k) => {
+      if (u.role === 'front') expect(goals[k].y).toBeCloseTo(10);
+      else expect(goals[k].y).toBeLessThan(9.5);
+    });
   });
 });
 

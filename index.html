@@ -122,11 +122,30 @@
             <span class="lbl">Menu</span>
           </button>
         </div>
+        <!-- Samen spelen (zie ui/friends.ts): wie er meedoen, wat ze zeggen, en of de verbinding er nog is -->
+        <section id="friends" class="hud" aria-label="Spelers" hidden></section>
+        <div id="talk" hidden>
+          <div id="talkLog" aria-live="polite"></div>
+          <div id="talkForm" hidden>
+            <button type="button" id="talkTo" title="Wissel met Tab">Iedereen</button
+            ><input
+              id="talkInput"
+              maxlength="200"
+              autocomplete="off"
+              placeholder="Typ een bericht en druk op Enter"
+              aria-label="Bericht"
+            />
+          </div>
+        </div>
+        <button id="talkBtn" class="hud" data-ico="✉" title="Praten (Enter)" aria-label="Praten"></button>
+        <div id="lineLost" role="alert" hidden>Geen verbinding met de server. We proberen het opnieuw…</div>
         <div id="resPop" class="hud" hidden></div>
         <!-- Boven in het midden: eerst wat blijft staan (balken, een gebeurtenis, een aanbod), daaronder wat
              vanzelf weer weggaat (een prestatie en de meldingen). Zo verspringt een kaartje niet. -->
         <div id="notes">
           <div id="topbars"></div>
+          <!-- Samen spelen: het spel wacht niet op je keuze, dus dan staat hier een knop (zie ui/blessings.ts) -->
+          <button id="blessBtn" class="primary" data-ico="✦" hidden>Kies een zegening</button>
           <div id="event" class="hud" hidden></div>
           <div id="offer" class="hud" hidden></div>
           <div id="toast" role="status" aria-live="polite"></div>

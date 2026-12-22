@@ -3,6 +3,10 @@
 
 // Elk pictogram is getekend op een raster van 24 bij 24, met ronde lijnen in de tekstkleur.
 const PATHS: Record<string, string> = {
+  // een tekstwolkje: praten met je vrienden
+  '✉': '<path d="M4 5h16v11H11l-5 4v-4H4z"/><path d="M8 9.5h8M8 12.5h5"/>',
+  // twee vellen: kopiëren
+  '⧉': '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 5V4H6.5A2.5 2.5 0 0 0 4 6.5V16h1"/>',
   // omhoog: een niveau hoger
   '▲': '<path d="M6 13l6-6 6 6M6 19l6-6 6 6"/>',
   // hamer en werktuigen

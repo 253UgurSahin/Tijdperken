@@ -72,8 +72,11 @@ Een real-time strategiespel in de browser: leid je stam van de **steentijd** naa
 - Legendarische monumenten (tabblad Sfeer, met een gouden ster): de Wereldboom, het Zwaard in de steen, de
   Drakenrots, de Vliegende Hollander, het Groot Uurwerk en het Sterrenkristal. Ze bewegen en gloeien, geven veel
   sfeer over een groot gebied, en van elk kun je er maar één hebben.
-- Samen spelen (alleen in de Claude-artifact): een ranglijst van de wereld van de dag en de dorpen van anderen
-  bekijken of je eigen dorp delen, via de gedeelde opslag van de artifact
+- **Samen spelen met vrienden:** met 1 tot 8 spelers op dezelfde kaart, ieder met een eigen dorp. Samen tegen de
+  computer, in teams of ieder voor zich. Meedoen gaat met een link, zonder account. Je hebt er je eigen server voor
+  nodig (zie hieronder); alleen spelen kan altijd, ook zonder server
+- Ranglijst van de wereld van de dag, en de dorpen van anderen bekijken of je eigen dorp delen (alleen in de
+  Claude-artifact)
 - Raakt een delfstof op? De steengroeve (steentijd) hakt langzaam steen uit de grond, de mijnschacht (IJzertijd)
   haalt wat koper, tin en ijzer uit de diepte, en op de markt (Middeleeuwen) koop je alles voor goud; de coach
   wijst ze aan als er geen land meer te koop is
@@ -84,6 +87,42 @@ Een real-time strategiespel in de browser: leid je stam van de **steentijd** naa
   vrije plek
 - Deel je score vanaf het eindscherm (met de zaadcode van je wereld)
 
+## Samen spelen op je eigen server
+
+De server geeft het spel aan de browser én rekent de wereld uit. Tekenen doet ieders eigen computer, dus een kleine
+VPS is genoeg: een druk spel met acht spelers kost ongeveer een vijfde van één processorkern, 140 MB geheugen en
+7 kB per seconde per speler.
+
+Je hebt alleen [Docker](https://docs.docker.com/engine/install/) nodig:
+
+```bash
+git clone https://github.com/253UgurSahin/Tijdperken.git && cd Tijdperken
+```
+
+```bash
+docker compose up -d --build
+```
+
+Het spel staat dan op `http://jouw-server:8080`. Kies **Samen spelen**, maak een spel en stuur de link naar je
+vrienden.
+
+**Met een eigen domein en https.** Laat je domein naar de server wijzen, zet deze twee regels in een bestand `.env`
+naast `docker-compose.yml`, en start opnieuw met dezelfde opdracht. Het certificaat komt vanzelf.
+
+```
+DOMEIN=spel.voorbeeld.nl
+COMPOSE_PROFILES=https
+```
+
+- **Bijwerken:** `git pull`, en daarna weer `docker compose up -d --build`. Lopende spellen worden eerst bewaard;
+  wie aan het spelen is, komt vanzelf terug.
+- **Bewaren:** elk spel wordt elke minuut bewaard, en als de laatste speler weggaat. Met dezelfde link ga je later
+  verder. Een spel dat zestig dagen niet gespeeld is, wordt opgeruimd.
+- **Instellen** (ook in `.env`): `POORT` (standaard 8080) en `MAX_GAMES` (hoeveel spellen er tegelijk mogen
+  draaien, standaard 20).
+- **Heb je al een webserver** zoals nginx of Caddy? Stuur het domein door naar poort 8080, met WebSockets aan.
+- **Zonder Docker:** `npm install` en dan `npm run server` (Node.js 22 of nieuwer).
+
 ## Zelf ontwikkelen
 
 De code is **TypeScript** (strict) en wordt gebouwd met [Vite](https://vite.dev). Nodig: Node.js 20.19 of nieuwer.
@@ -91,6 +130,7 @@ De code is **TypeScript** (strict) en wordt gebouwd met [Vite](https://vite.dev)
 ```bash
 npm install
 npm run dev        # ontwikkelserver op http://localhost:5173
+npm run server     # alles bouwen en de server voor samen spelen starten op http://localhost:8080
 npm run typecheck  # alleen de types controleren
 npm run build      # types controleren en productiebuild in dist/
 npm run preview    # bekijk de build lokaal
@@ -120,14 +160,20 @@ src/
   core/               gedeelde mutabele toestand (store), instellingen, profiel en foutafhandeling
   data/               pure speldata: grondstoffen, gebouwen, eenheden, tijdperken, techniek
   world/              kaartgeneratie, terreinlagen en padvinding
-  game/               spelregels: toestand, dorpelingen, leger, gebeurtenissen, opslaan
+  game/               spelregels: toestand, dorpelingen, leger, gebeurtenissen, opslaan. Kennen geen scherm: wat een
+                      speler doet komt binnen via commands/, wat hij hoort of ziet gaat eruit via signals.ts
+  net/                samen spelen: wat er over de lijn gaat (draait in de browser en op de server)
+  online/             samen spelen: de verbinding vanuit de browser, en de wereld van de server volgen
   render/             three.js-wereld: camera, modellen, terrein, effecten, minikaart
   input/              muis, toetsenbord, selectie en opdrachten
   audio/              geluidseffecten en muziek (Web Audio, zonder bestanden)
   ui/                 HUD-panelen, menu's, coach en tooltips
   styles/             CSS per HUD-onderdeel
-tests/                Vitest-tests voor data, wereldgeneratie en hulpfuncties
+server/               de server voor samen spelen: geeft de pagina, houdt de wachtkamers bij en rekent de werelden uit
+tests/                Vitest-tests voor data, spelregels, wereldgeneratie, de lijn en de server
 ```
+
+Hoe die delen samenwerken staat kort in [docs/ontwerp-samen-spelen.md](docs/ontwerp-samen-spelen.md).
 
 ## Beeld en besturing
 

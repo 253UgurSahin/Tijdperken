@@ -139,6 +139,13 @@ export function setSpeed(s: number) {
   showSpeed();
   store.uiDirty = true;
 }
+/**
+ * Zet het spel stil (of weer aan) omdat er een venster open- of dichtgaat. Speel je samen, dan loopt het door:
+ * de anderen willen niet wachten tot jij je instellingen hebt gedaan.
+ */
+export function menuSpeed(s: number) {
+  if (!store.online) setSpeed(s);
+}
 /** De knop van de snelheid van nu licht op. */
 export function showSpeed() {
   for (const b of document.querySelectorAll<HTMLElement>('#speed button'))

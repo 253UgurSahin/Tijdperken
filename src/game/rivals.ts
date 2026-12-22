@@ -53,7 +53,9 @@ import { gain } from './economy';
 import { placeBuilding } from './entities';
 import { th } from './events';
 import { burst, floater, fxRing } from './fx';
-import { compass, fire, foeTarget, isDead, moveToward } from './military';
+import { foeTarget } from './foes';
+import { compass, fire, isDead } from './military';
+import { moveToward } from './walking';
 import { dayPace } from './mods';
 import {
   allyHelp,
@@ -68,7 +70,7 @@ import { G } from './state';
 import { checkVictory } from './victory';
 import { refreshWonders, rivalWonderDone, wonderDestroyed } from './wonders';
 import { dist } from '../util/math';
-import { findPath, follow } from '../world/pathfinding';
+import { findPath, march, marchPath, mayFindPath, pathLength } from '../world/pathfinding';
 import { pickRivalSites } from '../world/rivalsites';
 import type { RivalSite } from '../world/rivalsites';
 import { blk, bmap, isUnl, node, passable, ter } from '../world/world';
@@ -520,7 +522,7 @@ function guardPost(r: Rival, n: number): { hx: number; hy: number } {
 }
 
 /**
- * Wat een soldaat van een rivaal nu doet (vanuit fUpdate in game/military.ts).
+ * Wat een soldaat van een rivaal nu doet (vanuit fUpdate in game/foes.ts).
  * Geeft true als hij een doel heeft: dan valt fUpdate aan of loopt erheen. Anders liep hij hier zelf al.
  */
 export function rivalThink(f: Foe, dt: number): boolean {
@@ -568,7 +570,7 @@ function guardHome(f: Foe, r: Rival, dt: number): boolean {
     f.aggro = false;
   }
   if (f.tgt) return true;
-  if (dist(f.x, f.y, f.hx, f.hy) > 0.8) moveToward(f, f.hx, f.hy, dt, f.spd * 0.7, f.air);
+  if (dist(f.x, f.y, f.hx, f.hy) > 0.8) moveToward(f, f.hx, f.hy, dt, f.spd * 0.7);
   return false;
 }
 
@@ -597,8 +599,9 @@ function walkRoute(f: Foe, dt: number): void {
     if (enemyNear(f, 7)) return startRaid(f);
   }
   if (!f.path) {
+    if (!mayFindPath()) return; // even wachten: er wordt al genoeg gezocht (zie world/pathfinding.ts)
     const goal = f.mode === 'march' ? marchGoal() : { x: f.hx, y: f.hy };
-    f.path = goal ? routeTo(f.x, f.y, goal.x, goal.y) : null;
+    f.path = goal ? routeTo(f, goal.x, goal.y) : null;
     if (!f.path) {
       // Geen route te vinden: op weg naar jou gewoon aanvallen, op weg naar huis verdwijnen
       if (f.mode === 'march') return startRaid(f);
@@ -606,12 +609,9 @@ function walkRoute(f: Foe, dt: number): void {
       return;
     }
   }
-  // Een muur op de route? Dan moet die eerst kapot: dat doet de gewone aanvalscode
-  const next = f.path[0];
-  if (f.mode === 'march' && next && blk[next[1] * W + next[0]]) return startRaid(f);
   // Op weg naar jou loopt de groep samen op, in het tempo van de traagste
   const speed = f.mode === 'march' && f.pace ? f.pace : f.spd;
-  if (follow(f, dt, speed)) {
+  if (march(f, dt, speed, 2)) {
     f.path = null;
     if (f.mode === 'march') startRaid(f);
     else f.mode = 'home';
@@ -624,12 +624,14 @@ function marchGoal(): { x: number; y: number } | null {
   return h ? { x: h.x + 1, y: h.y + 2 } : null;
 }
 
-// Een route over de hele kaart. Eerst om muren heen; lukt dat niet, dan dwars over alle begaanbare grond.
-function routeTo(x: number, y: number, tx: number, ty: number): Path | null {
-  return (
-    findPath(x | 0, y | 0, tx | 0, ty | 0, 2, longSearch()) ||
-    findPath(x | 0, y | 0, tx | 0, ty | 0, 3, longSearch())
-  );
+// Een route over de hele kaart, om muren heen. Zit alles dicht, dan tot vlak voor de muur die in de weg staat:
+// die breken ze daarna open (zie chase in game/walking.ts).
+function routeTo(from: { x: number; y: number }, x: number, y: number): Path | null {
+  const around = marchPath(from, x, y, 2, longSearch());
+  if (around) return around;
+  const through = findPath(from.x | 0, from.y | 0, x | 0, y | 0, 3, longSearch()) ?? [],
+    before = through[through.findIndex(([tx, ty]) => blk[ty * W + tx]) - 1];
+  return before ? marchPath(from, before[0] + 0.5, before[1] + 0.5, 2, longSearch()) : null;
 }
 
 function startRaid(f: Foe): void {
@@ -922,10 +924,11 @@ export function launchAttack(r: Rival, group: Foe[]): void {
   const goal = marchGoal();
   if (!goal || !group.length) return;
   const lead = group[0];
-  const route = routeTo(lead.x, lead.y, goal.x, goal.y);
+  const route = routeTo(lead, goal.x, goal.y);
   // De groep loopt samen op, in het tempo van de traagste (zoals geschut): zo komen ze tegelijk aan
   const pace = Math.min(...group.map(f => f.spd));
-  group.forEach((f, k) => {
+  const walk = route ? pathLength(lead, route) / pace : 0;
+  for (const f of group) {
     f.mode = route ? 'march' : 'raid';
     f.pl = G.nr;
     f.path = route ? route.slice() : null;
@@ -934,8 +937,8 @@ export function launchAttack(r: Rival, group: Foe[]): void {
     f.aggro = true;
     // Bij aankomst begint de klok van de aanval (zie startRaid). Tot dan geldt een ruime grens: de mars
     // plus een hele aanval. Een gewoon getal, geen Infinity: dat kan de opslag niet bewaren.
-    f.until = G.t + marchSeconds(f) + RAID_TIME() + k * 1.5;
-  });
+    f.until = G.t + walk + RAID_TIME();
+  }
   r.attacks++;
   r.lastAttack = G.day;
   r.raidDay = G.day; // terugslaan is de komende dagen geen verraad (zie youAttacked)
@@ -959,17 +962,10 @@ export function recallArmy(r: Rival): void {
     if ((f.mode === 'march' || f.mode === 'raid') && G.players[f.pl ?? 0].team === G.team) startReturn(f);
 }
 
-// Hoeveel speltijd (seconden) een soldaat nog nodig heeft tot je stad: de rest van zijn route, op zijn marstempo
-function marchSeconds(f: Foe): number {
-  const tiles = f.path ? f.path.length : 0;
-  // Schuin lopen is iets langer dan recht: daarom keer 1.1
-  return (tiles * 1.1) / (f.pace || f.spd);
-}
-
-/** Rond welk uur (0 tot 23) deze soldaten bij je stad zijn: wie het verst weg is, telt. */
+/** Rond welk uur (0 tot 23) deze soldaten bij je stad zijn (zie `until` in launchAttack). */
 export function arrivalHour(group: Foe[]): number {
-  const secs = Math.max(0, ...group.map(marchSeconds));
-  return Math.round(G.clock + (secs * 24 * dayPace()) / DAYLEN) % 24;
+  const there = Math.max(G.t, ...group.map(f => (f.until ?? 0) - RAID_TIME()));
+  return Math.round(G.clock + ((there - G.t) * 24 * dayPace()) / DAYLEN) % 24;
 }
 
 /** Een uur als kloktijd: 9 wordt "09:00". */
@@ -1123,22 +1119,6 @@ export function nearestRivalBuilding(
 export function nextRivalBuilding(b: RivalBuilding): RivalBuilding | null {
   const s = B[b.type].size / 2;
   return nearestRivalBuilding(b.x + s, b.y + s, 12, b.rival);
-}
-
-/**
- * Stuur jouw soldaten op een gebouw van een rivaal af. Hun wachtpost komt vlak voor dat gebouw,
- * zodat ze daarna in hun stad blijven staan in plaats van helemaal naar huis te lopen.
- */
-export function orderRivalAttack(units: Unit[], b: RivalBuilding): void {
-  const s = B[b.type].size;
-  units.forEach((u, k) => {
-    u.tgt = b;
-    u.order = 'attack';
-    u.path = null;
-    // In rijen van vijf onder het gebouw
-    u.gx = b.x + s / 2 + ((k % 5) - 2) * 0.8;
-    u.gy = b.y + s + 1 + Math.floor(k / 5) * 0.8;
-  });
 }
 
 // ---- Opslaan en laden ----

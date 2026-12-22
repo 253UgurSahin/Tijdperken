@@ -53,6 +53,11 @@ MATERIALEN = [
 ]
 
 
+# De foto's van blad, naalden en schors voor maak_bomen.py (ambientCG)
+BOOM_BRONNEN = ['LeafSet002', 'LeafSet014', 'LeafSet016', 'LeafSet019', 'LeafSet024', 'Foliage001', 'Foliage006',
+                'Bark004', 'Bark012']
+
+
 def materialen():
     """De lijst met alle standaardwaarden ingevuld."""
     return [{**STANDAARD, **m} for m in MATERIALEN]
