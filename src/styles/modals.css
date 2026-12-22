@@ -208,7 +208,7 @@
   padding-block: 14px;
 }
 .mbtn.primary small {
-  color: color-mix(in srgb, var(--on-acc) 78%, transparent);
+  color: color-mix(in srgb, var(--on-acc) 90%, transparent);
 }
 .mstack {
   display: flex;

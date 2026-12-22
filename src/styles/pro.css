@@ -17,7 +17,7 @@
   --ink: #ece6da;
   --ink-2: #c9c1b2;
   --ink-3: #9c9485;
-  --ink-4: #7a7365;
+  --ink-4: #918a7b;
   --rule: rgba(255, 255, 255, 0.08);
   --rule-2: rgba(255, 255, 255, 0.14);
 
@@ -25,6 +25,8 @@
   --acc-ink: color-mix(in srgb, var(--acc) 72%, #fff);
   --acc-edge: color-mix(in srgb, var(--acc) 70%, #000);
   --acc-soft: color-mix(in srgb, var(--acc) 18%, var(--paper));
+  /* Een gekleurde knop met de muis erop: weg van de kleur van de letters (zie paintAgeColour in ui/age.ts) */
+  --acc-hover: color-mix(in srgb, var(--acc) 85%, var(--hover-to, #fff));
 
   --good: #6cc46a;
   --bad: #ef6b5b;
@@ -110,6 +112,12 @@ button:active:not(:disabled) {
   background: #25221e;
   box-shadow: none;
 }
+/* Knoppen die aan staan houden hun kleur, ook met de muis erop: hun letters zijn donker en vallen anders weg */
+.chip.on:is(:hover, :active):not(:disabled),
+.viewseg button[aria-pressed='true']:is(:hover, :active):not(:disabled) {
+  background: var(--acc-hover);
+  border-color: var(--acc-edge);
+}
 button:focus-visible,
 canvas:focus-visible,
 input:focus-visible,
@@ -136,12 +144,18 @@ input:focus-visible,
   box-shadow: none;
 }
 .primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--acc) 85%, #fff);
+  background: var(--acc-hover);
   border-color: transparent;
 }
-/* De grote knop op het titelscherm: donkere letters, want de knop zelf is al in de kleur van het tijdperk */
-.titem.primary {
+/* De grote knop op het titelscherm: donkere letters, want de knop zelf is al in de kleur van het tijdperk. Ook als hij
+   gekozen is of de muis erop staat: anders krijgt hij de doorzichtige strook van de andere keuzes en lees je niets. */
+.titem.primary,
+.titem.primary:focus {
+  background: var(--acc);
   color: var(--on-acc);
+}
+.titem.primary:hover:not(:disabled) {
+  background: var(--acc-hover);
 }
 .titem.primary .tl,
 .titem.primary .ts {

@@ -64,4 +64,6 @@ export function paintAgeColour(acc: string): void {
   const root = document.documentElement.style;
   root.setProperty('--acc', acc);
   root.setProperty('--on-acc', darkText ? '#2b2520' : '#fffaf2');
+  // Met de muis op een knop wordt hij lichter, of donkerder als de letters licht zijn
+  root.setProperty('--hover-to', darkText ? '#fff' : '#000');
 }

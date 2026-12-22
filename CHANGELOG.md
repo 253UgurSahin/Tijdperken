@@ -76,6 +76,7 @@ mensen en dieren. Alleen spelen blijft zoals het was, zonder server en zonder in
 - Rustigere onderbalk met vaste knoppen, panelen zo groot als nodig, en portretten van de echte figuren.
 - Nieuwe uitleg met korte kaartjes per onderwerp en één blad met alle toetsen.
 - Ctrl+A kiest je hele leger, net als Q. Slepen of dubbelklikken maakt geen tekst meer blauw.
+- Alle knoppen en teksten zijn nagemeten op leesbaarheid, ook met de muis erop, in alle kleuren van de tijdperken.
 
 **Sneller**
 
