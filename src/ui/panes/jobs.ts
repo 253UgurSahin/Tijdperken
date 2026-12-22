@@ -5,6 +5,7 @@ import { B } from '../../data/buildings';
 import { GATHER, RES } from '../../data/resources';
 import { avail } from '../../game/caches';
 import { popCap, popNow, trainCost } from '../../game/entities';
+import { noRoomText, whyNoTraining } from '../../game/population';
 import { G } from '../../game/state';
 import { hasNoWork } from '../../game/villagers';
 import { selectIdle } from '../../input/input';
@@ -48,6 +49,7 @@ export function renderJobs() {
     hint,
   ]);
   const adv = G.age >= 1 || G.vs.length >= 12;
+  const { text: peopleText, warn } = peopleLine(inside);
   // Eén regel per taak: wie er nu op staan, met min en plus
   const jobRows = () =>
     rows
@@ -62,7 +64,7 @@ export function renderJobs() {
   setHTML(
     $('#jobs'),
     'jobs',
-    sig + adv,
+    sig + adv + peopleText,
     () => `<div class="jobrow auto"><i class="gem" style="--c:#cfc6b0"></i><span>Werken vanzelf</span><span></span><b>${counts.auto}</b><span></span></div>
     ${
       adv
@@ -70,8 +72,21 @@ export function renderJobs() {
         : '<p class="why" style="margin:6px 0 0">Je dorpelingen kiezen zelf het werk dat het hardst nodig is.</p>'
     }
     <div class="cmd" style="margin-top:10px">${CB('data-act="train"', '☺', 'Trainen', { dis: !(popNow() < popCap() && G.res.food >= trainCost()), cost: costHTML({ food: trainCost() }, true), tip: 'Train een dorpeling in het stamhuis' })}${adv ? CB('data-act="idle"', '☉', 'Zonder werk', { tip: 'Kies de volgende die niets doet (I), of met Shift allemaal' }) + CB('data-act="auto"', '↻', G.autoTrain ? 'Vanzelf trainen: aan' : 'Vanzelf trainen: uit', { on: G.autoTrain, tip: 'Het stamhuis traint vanzelf dorpelingen als er voedsel en plek is' }) + CB('data-act="self"', '↺', G.selfWork ? 'Helpt mee: aan' : 'Helpt mee: uit', { on: G.selfWork, tip: 'Vindt iemand niets te doen voor zijn vaste taak, dan helpt hij zolang ergens anders mee' }) : ''}</div>
-    <div class="statline ${popNow() >= popCap() && G.bs.some(b => b.type !== 'townhall' && B[b.type].pop && b.done) ? 'warn' : ''}"><i class="dot"></i>${popNow() >= popCap() ? (G.bs.some(b => b.type !== 'townhall' && B[b.type].pop) ? 'Vol: bouw meer woningen' : 'Bouw een hut voor meer inwoners') : G.training ? `Traint${G.trainQ ? ` · ${G.trainQ} in wachtrij` : ''}` : `${inside ? inside + ' binnen · ' : ''}${G.vs.filter(hasNoWork).length} zonder werk`}</div>${welvaartBar(hint)}`,
+    <div class="statline ${warn ? 'warn' : ''}"><i class="dot"></i>${peopleText}</div>${welvaartBar(hint)}`,
   );
+}
+
+/** De regel onder de knoppen: waarom er niemand bij komt, of wat je volk nu doet. */
+function peopleLine(inside: number): { text: string; warn: boolean } {
+  const hasHouse = G.bs.some(b => b.type !== 'townhall' && B[b.type].pop);
+  if (popNow() >= popCap())
+    return { text: hasHouse ? noRoomText() : 'Bouw een hut voor meer inwoners', warn: hasHouse };
+  if (G.training)
+    return { text: `Traint een dorpeling${G.trainQ ? ` · ${G.trainQ} in wachtrij` : ''}`, warn: false };
+  const why = whyNoTraining();
+  if (why) return { text: why, warn: false };
+  const idle = G.vs.filter(hasNoWork).length;
+  return { text: `${inside ? inside + ' binnen · ' : ''}${idle} zonder werk`, warn: false };
 }
 
 /**

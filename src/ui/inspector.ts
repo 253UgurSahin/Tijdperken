@@ -13,6 +13,7 @@ import { UNITS } from '../data/units';
 import { powerDem, powerRatio, powerSup, siteCnt } from '../game/caches';
 import { has, waitReason } from '../game/economy';
 import { popCap, popNow, trainCost } from '../game/entities';
+import { noRoomText } from '../game/population';
 import { G, bById, placeName } from '../game/state';
 import { sel } from '../core/sel';
 import {
@@ -480,7 +481,7 @@ export function renderInspector() {
         img: portrait('v', 'auto'),
         dis: popNow() >= popCap() || G.res.food < trainCost(),
         cost: costHTML({ food: trainCost() }, true),
-        tip: popNow() >= popCap() ? 'Geen plek: bouw eerst een woning' : 'Train een dorpeling',
+        tip: noRoomText() || 'Train een dorpeling',
       });
       if (G.toolLvl < G.age)
         cmd += CB('data-g="tools"', '⚒', `Werktuig ${G.toolLvl + 2}`, {

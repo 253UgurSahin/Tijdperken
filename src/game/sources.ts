@@ -1,20 +1,26 @@
 // Wat er op jouw land te halen is: elke boom, struik en ader, en hoe ver die van een opslag ligt.
-import type { Building, Villager } from '../types';
+import type { Building, Camp, Villager } from '../types';
 import { CN, CS, W } from '../config';
 import { B } from '../data/buildings';
 import { NODES } from '../data/nodes';
 import { TAKEN_BY_OTHER } from '../data/work';
 import { dist } from '../util/math';
+import { reachFromHome } from '../world/reach';
 import { amt, claims, node, unreach } from '../world/world';
 import { litAt } from './caches';
+import { campGuarding } from './camps';
 import { ownPerPlayer } from './perplayer';
 import { roadLinked } from './roads';
 import { G } from './state';
 
-/** De bronnen van één grondstof: hun tegels, en bij elke tegel hoe ver het naar de dichtstbijzijnde opslag is. */
+/**
+ * De bronnen van één grondstof: hun tegels, bij elke tegel hoe ver het naar de dichtstbijzijnde opslag is, en het
+ * kamp dat hem bewaakt (of null als je er veilig bij kunt).
+ */
 interface Sources {
   tiles: number[];
   toStorage: number[];
+  guards: (Camp | null)[];
 }
 const fresh = (): Record<string, Sources> => ({});
 let sources = fresh();
@@ -38,7 +44,10 @@ export function nearestStorage(x: number, y: number): Building | null {
   return best;
 }
 
-/** Kijk opnieuw wat er op jouw land te halen is. Dat hoeft maar af en toe (zie recount in game/update.ts). */
+/**
+ * Kijk opnieuw wat er op jouw land te halen is (en waar je mensen ook kunnen komen). Dat hoeft maar af en
+ * toe (zie recount in game/update.ts).
+ */
 export function findSources(): void {
   sources = fresh();
   const drops = storages();
@@ -51,17 +60,24 @@ export function findSources(): void {
         const i = y * W + x;
         if (!node[i] || !amt[i]) continue;
         const { res, age, pump } = NODES[node[i]];
-        if (pump || age > G.age) continue;
+        if (pump || age > G.age || !reachFromHome(x, y)) continue;
         let toStorage = Infinity;
         for (const b of drops) toStorage = Math.min(toStorage, farFrom(b, x + 0.5, y + 0.5));
-        const list = (sources[res] ??= { tiles: [], toStorage: [] });
+        const list = (sources[res] ??= { tiles: [], toStorage: [], guards: [] });
+        list.guards.push(campGuarding(x + 0.5, y + 0.5) ?? null);
         list.tiles.push(i);
         list.toStorage.push(toStorage === Infinity ? 0 : toStorage);
       }
   }
 }
-/** Is er iets van deze grondstof op jouw land? */
-export const hasSource = (res: string): boolean => !!sources[res]?.tiles.length;
+/** Is er iets van deze grondstof op jouw land, waar je veilig bij kunt? */
+export const hasSource = (res: string): boolean => !!sources[res]?.guards.includes(null);
+/** Ligt het er wel, maar staat er een kamp bij? Dan is dit het zwakste kamp dat in de weg staat. */
+export function campInTheWay(res: string): Camp | null {
+  if (hasSource(res)) return null;
+  const camps = (sources[res]?.guards ?? []).filter(c => c !== null && c.alive) as Camp[];
+  return camps.sort((a, b) => a.tier - b.tier)[0] ?? null;
+}
 
 /** Een bron, en hoeveel tegels lopen het kost (naar de bron, en met een vracht naar de opslag). */
 export interface FoundSource {
@@ -70,7 +86,7 @@ export interface FoundSource {
 }
 /**
  * De beste bron van deze soort: dichtbij hem en dichtbij een opslag, en het liefst waar nog niemand bezig is.
- * `area`: alleen binnen zoveel tegels van die plek (waar jij hem naartoe stuurde).
+ * `area`: alleen binnen zoveel tegels van die plek (waar jij hem naartoe stuurde). Dan mag het ook bij een kamp.
  */
 export function bestSource(
   v: Villager,
@@ -83,6 +99,7 @@ export function bestSource(
   let best: FoundSource | null = null,
     bestTrip = Infinity;
   for (let k = 0; k < list.tiles.length; k++) {
+    if (list.guards[k] && !area) continue;
     const i = list.tiles[k],
       x = (i % W) + 0.5,
       y = ((i / W) | 0) + 0.5;

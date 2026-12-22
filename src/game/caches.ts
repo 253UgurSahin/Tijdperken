@@ -7,7 +7,8 @@ import { B } from '../data/buildings';
 import { NEXT_VILLAGERS, VILLAGER_FOOD, basePower, plentyOf, wantedStock } from '../data/economy';
 import { NI } from '../data/nodes';
 import { GATHER, RES, RKEYS } from '../data/resources';
-import { popCap, popNow, trainCost } from './entities';
+import { trainCost } from './entities';
+import { villagersToCome } from './population';
 import { armyUpkeep } from './military';
 import { buildCost } from './placement';
 import { needsFixing } from './repair';
@@ -20,6 +21,7 @@ import { findSources, hasSource } from './sources';
 import { dist } from '../util/math';
 import { updateCharm } from './charm';
 import { updateCoverage } from './coverage';
+import { reachFromHome } from '../world/reach';
 import { amt, claims, isUnl, node, nodeLists } from '../world/world';
 import { ownPerPlayer } from './perplayer';
 
@@ -214,8 +216,7 @@ function productOf(d: BuildingDef): string[] {
 /** Voedsel voor de volgende paar dorpelingen die het stamhuis traint, zolang er plek voor ze is. */
 function trainingFood(): number {
   if (!G.autoTrain && G.trainQ <= 0) return 0;
-  const room = Math.max(0, popCap() - popNow());
-  return Math.min(room, NEXT_VILLAGERS) * trainCost();
+  return Math.min(villagersToCome(), NEXT_VILLAGERS) * trainCost();
 }
 
 /**
@@ -259,9 +260,13 @@ export function computeAvail(): void {
     const farm = r === 'food' && G.bs.some(b => b.type === 'farm' && b.done);
     if (farm || (RES[r].age <= G.age && hasSource(r))) avail[r] = 1;
   }
-  // Olie pomp je op: is er een oliebron binnen je gebied? (de coach gebruikt dit)
+  // Olie pomp je op: is er een oliebron binnen je gebied waar je kunt komen? (de coach gebruikt dit)
   if (G.age >= RES.oil.age)
-    avail.oil = nodeLists[NI.oil].some(i => node[i] === NI.oil && amt[i] > 0 && isUnl(i % W, (i / W) | 0));
+    avail.oil = nodeLists[NI.oil].some(i => {
+      const x = i % W,
+        y = (i / W) | 0;
+      return node[i] === NI.oil && amt[i] > 0 && isUnl(x, y) && reachFromHome(x, y);
+    });
 }
 export function litAt(x: number, y: number): boolean {
   for (const L of lights) if (dist(x, y, L.x, L.y) <= L.r - 0.3) return true;

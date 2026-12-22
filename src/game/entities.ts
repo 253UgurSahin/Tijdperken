@@ -4,6 +4,7 @@ import { store } from '../core/store';
 import { W } from '../config';
 import { B } from '../data/buildings';
 import { NAMES } from '../data/names';
+import { MOST_PEOPLE } from '../data/population';
 import { FOES, UNITS } from '../data/units';
 import { fxRing } from './fx';
 import { G, bById } from './state';
@@ -167,6 +168,8 @@ export function spawnFoe(type: number, x: number, y: number, scale: number, camp
   G.foes.push(f);
   return f;
 }
-export const popCap = (): number => G.bs.reduce((a, b) => a + (b.done ? bPop(b) : 0), 0) + add('pop');
+/** Hoeveel mensen er in je dorp passen: de plekken in je woningen, maar nooit meer dan MOST_PEOPLE. */
+export const popCap = (): number =>
+  Math.min(MOST_PEOPLE, G.bs.reduce((a, b) => a + (b.done ? bPop(b) : 0), 0) + add('pop'));
 export const popNow = (): number => G.vs.length + G.us.length;
 export const trainCost = (): number => 50 + G.age * 10;

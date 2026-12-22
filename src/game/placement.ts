@@ -30,7 +30,8 @@ import { LINK_AUTO, needsRoad } from '../data/roads';
 import { fmt } from '../util/textformat';
 import { demolish } from './demolish';
 import { sendToBuild } from './groupwork';
-import { TER, amt, bmap, inb, isUnl, node, nodeVis, road, ter } from '../world/world';
+import { reachFromHome } from '../world/reach';
+import { TER, amt, bmap, inb, isUnl, node, nodeVis, passable, road, ter } from '../world/world';
 import { SUCCESSOR, canMake } from '../data/succession';
 import { chunkCostFor } from '../data/economy';
 import { out, sfx, toast } from './signals';
@@ -72,6 +73,12 @@ export function canBuyChunk(cx: number, cy: number): boolean {
     return x >= 0 && y >= 0 && x < CN && y < CN && G.unl[y * CN + x];
   });
 }
+/** Kan er iemand vanaf het stamhuis in dit gebied komen, al is het maar op één tegel? */
+function peopleCanEnter(cx: number, cy: number): boolean {
+  for (let y = cy * CS; y < cy * CS + CS; y++)
+    for (let x = cx * CS; x < cx * CS + CS; x++) if (passable(y * W + x) && reachFromHome(x, y)) return true;
+  return false;
+}
 export function buyChunk(cx: number, cy: number) {
   const c = chunkCost();
   if (!has(c)) {
@@ -90,6 +97,8 @@ export function buyChunk(cx: number, cy: number) {
         found.add(NODES[n].n.toLowerCase());
     }
   toast('Nieuw gebied ontgonnen' + (found.size ? `. Gevonden: ${[...found].join(', ')}.` : '.'), 'good');
+  if (!peopleCanEnter(cx, cy))
+    toast('Je dorpelingen kunnen hier nog niet komen: er ligt water of een berg tussen.', 'bad');
   fxRing(cx * CS + 8, cy * CS + 8, '#ffffff');
   store.uiDirty = true;
 }
@@ -137,6 +146,8 @@ export function canPlace(type: string, x: number, y: number, skipCost?: boolean)
       if (G.camps.some(c => c.alive && xx >= c.x - 1 && xx <= c.x + 2 && yy >= c.y - 1 && yy <= c.y + 2))
         return 'Hier ligt een vijandelijk kamp';
     }
+  // Achter water, bergen of je eigen dichte muur komt er nooit een bouwer: dan bleef het voor altijd een bouwplaats
+  if (!d.wall && !reachFromHome(x, y)) return 'Hier kunnen je dorpelingen niet komen';
   // Een legendarisch monument kun je maar één keer hebben (zie data/legends.ts)
   const legendTaken = legendBlocked(type, G.bs);
   if (legendTaken) return legendTaken;

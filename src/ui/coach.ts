@@ -1,16 +1,23 @@
 import type { AgeUpDef, CoachAct, Foe } from '../types';
 // De "coach": kiest steeds één duidelijke volgende stap voor de speler.
 import { AGE_UP } from '../data/ages';
+import { MOST_PEOPLE } from '../data/population';
 import { B, BKEYS } from '../data/buildings';
 import { GATHER, MARKET_RES, RES } from '../data/resources';
 import { marketFixFor } from '../data/economy';
-import { CN } from '../config';
-import { avail } from '../game/caches';
+import { CN, W } from '../config';
+import { NI } from '../data/nodes';
+import { reachFromHome } from '../world/reach';
+import { amt, bmap, isUnl, node, nodeLists } from '../world/world';
+import { avail, powerDem, powerRatio, powerSup, wanted } from '../game/caches';
 import { has, missingResources, waitReason } from '../game/economy';
 import { buildCost, canBuyChunk, chunkCost, lackText } from '../game/placement';
 import { built } from '../game/chapters';
 import { popCap, popNow } from '../game/entities';
+import { needsHouse } from '../game/population';
 import { compass, isMarching, isRaider } from '../game/military';
+import { campInTheWay } from '../game/sources';
+import { campGuards } from '../data/camps';
 import { arrivalHour, clockText, rivalById } from '../game/rivals';
 import { RIVAL, verb } from '../data/rivals';
 import { ruleAllowsBuilding } from '../game/mods';
@@ -57,6 +64,8 @@ const expandAct = (r: string): CoachAct => ({ l: 'Uitbreiden', k: 'expand', r })
 function goneStep(): CoachStep | null {
   const gone = missingResources();
   if (!gone.length) return null;
+  const guarded = gone.map(campStep).find(Boolean);
+  if (guarded) return guarded;
   let canGrow = false;
   for (let cy = 0; cy < CN && !canGrow; cy++)
     for (let cx = 0; cx < CN && !canGrow; cx++) canGrow = canBuyChunk(cx, cy);
@@ -69,6 +78,34 @@ function goneStep(): CoachStep | null {
     t: 'Breid je gebied uit.',
     h: `Er is geen ${names} meer in je gebied, en je hebt het nodig. Verderop ligt meer.`,
     act: expandAct(gone[0]),
+  };
+}
+
+/** Zoveel soldaten meer dan er bewakers zijn, raadt de coach aan voor een kamp. */
+const SPARE_SOLDIERS = 2;
+/**
+ * Ligt grondstof k wel op je land, maar staat er een kamp bij? Dan moet dat kamp weg. Is het kamp te sterk voor dit
+ * tijdperk, dan geeft dit null: verderop zoeken is dan verstandiger.
+ */
+function campStep(k: string): CoachStep | null {
+  const camp = campInTheWay(k);
+  if (!camp || camp.tier > G.age + 1 || !ruleAllowsBuilding('barracks')) return null;
+  const name = RES[k].n.toLowerCase(),
+    where = compass(camp.x, camp.y),
+    needed = campGuards(camp.tier, camp.grown) + SPARE_SOLDIERS,
+    barracks = G.bs.find(b => b.type === 'barracks'),
+    story = `De bewakers van het kamp in het ${where} jagen je mensen weg bij het ${name}.`;
+  if (!barracks)
+    return { t: 'Bouw een kazerne.', h: `${story} Met soldaten kun je dat kamp aan.`, act: bAct('barracks') };
+  if (G.us.length < needed)
+    return {
+      t: `Train soldaten: ${G.us.length} van ${needed}.`,
+      h: `${story} Met ${needed} soldaten kun je dat kamp aan.`,
+      act: { l: 'Naar de kazerne', k: 'sel', id: barracks.id },
+    };
+  return {
+    t: `Versla het kamp in het ${where}.`,
+    h: `${story} Kies je soldaten en stuur ze naar het kamp: daarna kun je erbij, en de buit is voor jou.`,
   };
 }
 
@@ -160,6 +197,14 @@ interface CoachStep {
   wait?: boolean;
 }
 
+/** Hoeveel oliebronnen op je eigen land nog geen pomp hebben (en waar je kunt komen). */
+const freeWells = (): number =>
+  nodeLists[NI.oil].filter(i => {
+    const x = i % W,
+      y = (i / W) | 0;
+    return node[i] === NI.oil && amt[i] > 0 && !bmap[i] && isUnl(x, y) && reachFromHome(x, y);
+  }).length;
+
 // Waar komt grondstof k vandaan? Geeft een stap terug als de speler er iets voor moet doen.
 // `left` is hoeveel er nog nodig is, `goal` waarvoor (bijv. "de bronstijd").
 function sourceStep(k: string, left: string, goal: string, depth = 0): CoachStep | null {
@@ -173,6 +218,7 @@ function sourceStep(k: string, left: string, goal: string, depth = 0): CoachStep
     };
   if (GATHER.includes(k) && !avail[k])
     return (
+      campStep(k) ||
       chunkShortStep(name) || {
         t: 'Breid je gebied uit.',
         h: `Er ligt nog geen ${name} binnen je grenzen. Je hebt er nog ${left} nodig voor ${goal}.`,
@@ -189,10 +235,26 @@ function sourceStep(k: string, left: string, goal: string, depth = 0): CoachStep
           act: expandAct(k),
         }
       );
-    if (!placed('oilpump'))
+    // (een pomp waar niemand bij kan, telt niet: die komt nooit af)
+    const pumps = G.bs.filter(b => b.type === 'oilpump' && (b.done || reachFromHome(b.x, b.y)));
+    if (!pumps.length)
       return {
         t: 'Plaats een oliepomp.',
         h: `${B.oilpump.desc} De raffinaderij maakt er brandstof van.`,
+        tile: 'oilpump',
+        act: bAct('oilpump'),
+      };
+    if (!pumps.some(b => b.done))
+      return {
+        t: 'Wacht op de oliepomp.',
+        h: 'Je dorpelingen bouwen hem nu. Daarna komt er olie.',
+        wait: true,
+      };
+    // Er is een pomp, maar nog steeds geen olie: een tweede helpt, als er nog een bron vrij is
+    if (freeWells() > 0)
+      return {
+        t: 'Plaats nog een oliepomp.',
+        h: `Er is ${left} olie nodig voor ${goal}, en er ligt nog een oliebron in je gebied.`,
         tile: 'oilpump',
         act: bAct('oilpump'),
       };
@@ -216,6 +278,39 @@ function sourceStep(k: string, left: string, goal: string, depth = 0): CoachStep
     if (step) return step;
   }
   return factoryStep(mk, k, left, goal);
+}
+
+/** De sterkste centrale die je nu kunt bouwen, en waar je ook genoeg brandstof voor hebt. */
+function bestPlant(): string | undefined {
+  const enoughFuel = (k: string) => Object.keys(B[k].gen!.in ?? {}).every(r => G.res[r] >= (wanted[r] || 0));
+  const plants = BKEYS.filter(
+    k => B[k].gen && !B[k].nobuild && canMake(k, G.age) && ruleAllowsBuilding(k),
+  ).sort((a, b) => B[b].gen!.power - B[a].gen!.power);
+  return plants.find(k => enoughFuel(k) && has(buildCost(k))) ?? plants.find(enoughFuel) ?? plants[0];
+}
+/** Onder dit deel van de stroom die je nodig hebt, werken fabrieken zo traag dat een extra centrale voorgaat. */
+const POWER_SHORT = 0.85;
+/** Is er te weinig stroom voor de fabriek? Dan eerst brandstof voor de centrales, of er een centrale bij. */
+function powerStep(factory: string): CoachStep | null {
+  if (powerRatio >= POWER_SHORT) return null;
+  const story = `De ${factory} werkt traag: je hebt ${Math.round(powerSup)} van de ${Math.round(powerDem)} stroom die je fabrieken vragen.`,
+    plants = G.bs.filter(b => B[b.type].gen);
+  if (plants.some(b => !b.done))
+    return {
+      t: 'Wacht op de centrale.',
+      h: `${story} Je dorpelingen bouwen er een centrale bij.`,
+      wait: true,
+    };
+  const cold = plants.find(b => b.on && !b.run && waitReason(b).startsWith('Geen '));
+  if (cold)
+    return {
+      t: `De ${B[cold.type].n.toLowerCase()} staat stil.`,
+      h: `${story} ${waitReason(cold)}: zorg voor meer, dan komt er weer stroom.`,
+      act: { l: 'Bekijk de centrale', k: 'sel', id: cold.id },
+    };
+  const best = bestPlant();
+  if (!best) return null;
+  return { t: `Bouw een ${B[best].n.toLowerCase()}.`, h: story, tile: best, act: bAct(best) };
 }
 
 /** Zoveel fabrieken van één soort raadt de coach hooguit aan. */
@@ -253,6 +348,8 @@ function factoryStep(mk: string, k: string, left: string, goal: string): CoachSt
       wait: true,
     };
   }
+  const power = B[mk].power ? powerStep(factory) : null;
+  if (power && !working.plenty) return power;
   const why = waitReason(working);
   if (why && !working.plenty)
     return {
@@ -305,7 +402,7 @@ function speedUpTip(want: string[]): { text: string; act: CoachAct } | null {
       act: { l: 'Naar de markt', k: 'sel', id: market.id },
     };
   const house = bestHouse();
-  if (house && popCap() - popNow() < 2 && ruleAllowsBuilding(house) && has(buildCost(house)))
+  if (house && needsHouse() && ruleAllowsBuilding(house) && has(buildCost(house)))
     return {
       text: `Met een extra ${B[house].n.toLowerCase()} komen er meer dorpelingen bij.`,
       act: bAct(house),
@@ -383,15 +480,22 @@ export function coach(): CoachStep {
   return tip ? { ...step, h: `${step.h} ${tip.text}`, act: tip.act } : step;
 }
 
-/** Ligt er een gebouw niet aan de weg? Dan eerst een pad (met een knop die het pad meteen aanlegt). */
+/** Hoogstens zoveel gebouwen zonder weg bekijkt de coach per keer. */
+const ROADS_TO_CHECK = 3;
+/**
+ * Ligt er een gebouw niet aan de weg? Dan eerst een pad (met een knop die het pad meteen aanlegt). Kan er geen pad
+ * heen, zoals bij een oliepomp op een eilandje, dan slaan we het over: anders blijft de coach daar voor altijd hangen.
+ */
 function roadStep(): CoachStep | null {
-  const b = unlinkedBuildings()[0];
-  if (!b) return null;
-  const d = B[b.type],
+  const reachable = unlinkedBuildings()
+    .slice(0, ROADS_TO_CHECK)
+    .map(b => ({ b, plan: planRoadLink(b, LINK_MAX) }))
+    .find(road => road.plan);
+  if (!reachable?.plan) return null;
+  const { b, plan } = reachable,
+    d = B[b.type],
     name = d.n.toLowerCase(),
     t = 'Leg een pad aan.';
-  const plan = planRoadLink(b, LINK_MAX);
-  if (!plan) return { t, h: `Sleep een pad van je wegen naar je ${name}.`, tile: 'road', act: bAct('road') };
   // "ligt los van het dorp" past niet achter "ligt niet aan de weg en": dan alleen dat
   const effect = offRoadEffect(d),
     why = effect.startsWith('ligt ') ? effect : `ligt niet aan de weg en ${effect}`;
@@ -519,11 +623,13 @@ function nextStep(): CoachStep {
       act: bAct(h),
     };
   }
-  for (const k in nx.cost) {
-    if (G.res[k] >= nx.cost[k]) continue;
-    const step = sourceStep(k, fmt(Math.ceil(nx.cost[k] - G.res[k])), NA);
-    if (step) return step;
-  }
+  const steps = Object.keys(nx.cost)
+    .filter(k => G.res[k] < nx.cost[k])
+    .map(k => sourceStep(k, fmt(Math.ceil(nx.cost[k] - G.res[k])), NA))
+    .filter(step => step !== null);
+  // Moet je op het ene even wachten, dan kun je intussen misschien aan het andere iets doen
+  const step = steps.find(s => !s.wait) ?? steps[0];
+  if (step) return step;
   if (pn < nx.pop) {
     const townhall = G.bs.find(b => b.type === 'townhall');
     if (G.autoTrain || !townhall)
@@ -590,7 +696,7 @@ function raidPrepStep(): CoachStep | null {
   if (tip) return { t: 'Vannacht komt een aanval.', h: tip.text, tile: tip.tile, act: tip.act };
   // Huizen vol: soldaten hebben ook een plek nodig (alleen een knop als je de woning kunt betalen)
   const house = bestHouse();
-  if (popNow() >= popCap() && house) {
+  if (popNow() >= popCap() && popCap() < MOST_PEOPLE && house) {
     const houseName = B[house].n.toLowerCase();
     if (has(buildCost(house)))
       return {
