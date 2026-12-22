@@ -71,6 +71,9 @@ const VILLAGER: Shape = [
   ['carry', 'load'],
   ['tgt', 'goal'],
   ['tempo', 'tenth'],
+  ['face', 'cent'],
+  ['errand', 'json'],
+  ['todo', 'json'],
 ];
 
 /** Soldaten van spelers. */
@@ -228,6 +231,7 @@ export const OWN: Shape = [
   ['tools', 'as'],
   ['carryCap', 'as'],
   ['autoTrain', 'as'],
+  ['selfWork', 'as'],
   ['trainQ', 'as'],
   ['toolLvl', 'as'],
   ['armsLvl', 'as'],

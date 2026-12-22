@@ -1,6 +1,6 @@
-// Tekent op de kaart wat je soldaten gaan doen: de rij die je met de rechtermuisknop trekt, en de punten die ze nog
-// langsgaan (opdrachten met Shift).
-import type { Order, Tile, Unit } from '../types';
+// Tekent op de kaart wat je soldaten en dorpelingen gaan doen: de rij die je met de rechtermuisknop trekt, en de punten
+// die ze nog langsgaan (opdrachten met Shift).
+import type { Errand, Order, Tile, Unit, Villager } from '../types';
 import { store } from '../core/store';
 import { TAU } from '../config';
 import { roomFor, rowGoals, unitRole } from '../data/army';
@@ -8,22 +8,32 @@ import { UNITS } from '../data/units';
 import { pxu, t2s } from '../render/camera';
 import { clamp } from '../util/math';
 import { drag } from './input';
-import { selUnits } from './selection';
+import { selUnits, selVills } from './selection';
 
-const COLOUR: Record<Order, string> = {
+const COLOUR: Record<Order | Errand['do'], string> = {
   guard: '#ffffff',
   move: '#ffffff',
   amove: '#e3584a',
   attack: '#e3584a',
   patrol: '#e2b92c',
   enter: '#7fd36a',
+  walk: '#ffffff',
+  drop: '#ffffff',
+  build: '#e2b92c',
+  fix: '#e2b92c',
+  gather: '#7fd36a',
+  farm: '#7fd36a',
 };
 
 export function drawPlans(c: CanvasRenderingContext2D): void {
   const us = selUnits();
-  if (!us.length) return;
-  if (drag?.mode === 'row') drawRow(c, us, drag.from, drag.to);
-  else drawQueue(c, us);
+  if (us.length && drag?.mode === 'row') return drawRow(c, us, drag.from, drag.to);
+  drawQueues(c, [
+    ...us.filter(u => u.todo?.length).map(soldierPlan),
+    ...selVills()
+      .filter(v => v.errand && v.todo?.length)
+      .map(workerPlan),
+  ]);
 }
 
 /** De plek van elke soldaat in de rij die je nu trekt, en een pijl naar de kant die ze op kijken. */
@@ -60,50 +70,56 @@ function drawArrow(c: CanvasRenderingContext2D, from: Tile, to: Tile): void {
   c.stroke();
 }
 
-/** Zijn er opdrachten die nog komen? Dan een stippellijn langs alle punten. */
-function drawQueue(c: CanvasRenderingContext2D, us: Unit[]): void {
-  const planned = us.filter(u => u.todo?.length);
-  if (!planned.length) return;
-  // Wie dezelfde rij opdrachten heeft, tekenen we samen: één lijn in plaats van een voor elke soldaat
-  const groups = new Map<string, Unit[]>();
-  for (const u of planned) {
-    const key = [u.order, ...u.todo!.map(o => o.order)].join();
-    groups.set(key, [...(groups.get(key) ?? []), u]);
+/** Iemand met een rij opdrachten: waar hij nu is, en waar hij nog langs moet. */
+interface Plan {
+  at: Tile;
+  stops: { what: Order | Errand['do']; at: Tile }[];
+}
+function soldierPlan(u: Unit): Plan {
+  const now = u.order === 'attack' && u.tgt ? u.tgt : { x: u.gx, y: u.gy };
+  return {
+    at: [u.x, u.y],
+    stops: [
+      { what: u.order, at: [now.x, now.y] },
+      ...u.todo!.map(({ order, x, y }) => ({ what: order, at: [x, y] as Tile })),
+    ],
+  };
+}
+const workerPlan = (v: Villager): Plan => ({
+  at: [v.x, v.y],
+  stops: [v.errand!, ...v.todo!].map(({ do: what, x, y }) => ({ what, at: [x, y] })),
+});
+
+/** Een stippellijn langs alle punten die nog komen, met een nummer bij elk punt. */
+function drawQueues(c: CanvasRenderingContext2D, plans: Plan[]): void {
+  // Wie dezelfde rij opdrachten heeft, tekenen we samen: één lijn in plaats van een voor iedereen
+  const groups = new Map<string, Plan[]>();
+  for (const plan of plans) {
+    const key = plan.stops.map(stop => stop.what).join();
+    groups.set(key, [...(groups.get(key) ?? []), plan]);
   }
   c.lineWidth = 1.6;
   for (const group of groups.values()) {
-    const first = group[0],
-      stops = [
-        {
-          order: first.order,
-          at: average(group, u => (u.order === 'attack' && u.tgt ? u.tgt : { x: u.gx, y: u.gy })),
-        },
-        ...first.todo!.map((o, k) => ({ order: o.order, at: average(group, u => u.todo![k]) })),
-      ];
-    let from = average(group, u => u);
-    stops.forEach(({ order, at }, k) => {
-      c.strokeStyle = COLOUR[order];
+    let from = average(group.map(plan => plan.at));
+    group[0].stops.forEach(({ what }, k) => {
+      const at = average(group.map(plan => plan.stops[k].at));
+      c.strokeStyle = COLOUR[what];
       c.setLineDash([6, 5]);
       c.beginPath();
       c.moveTo(...t2s(...from));
       c.lineTo(...t2s(...at));
       c.stroke();
       c.setLineDash([]);
-      stopNumber(c, at, k + 1, COLOUR[order]);
+      stopNumber(c, at, k + 1, COLOUR[what]);
       from = at;
     });
   }
 }
-function average(group: Unit[], place: (u: Unit) => { x: number; y: number }): Tile {
-  let x = 0,
-    y = 0;
-  for (const u of group) {
-    const at = place(u);
-    x += at.x / group.length;
-    y += at.y / group.length;
-  }
-  return [x, y];
-}
+/** Het midden van een paar plekken. */
+const average = (places: Tile[]): Tile => [
+  places.reduce((sum, [x]) => sum + x, 0) / places.length,
+  places.reduce((sum, [, y]) => sum + y, 0) / places.length,
+];
 function stopNumber(c: CanvasRenderingContext2D, at: Tile, n: number, colour: string): void {
   const [x, y] = t2s(...at);
   c.fillStyle = 'rgba(10,14,20,.7)';

@@ -2,6 +2,7 @@
 import type {
   Building,
   Camp,
+  Errand,
   Foe,
   Formation,
   GameOpts,
@@ -38,6 +39,7 @@ import { runAway } from './bands';
 import { computeAvail, computeCaches } from './caches';
 import { settleLoadedGrades } from './houses';
 import { spawnFoe, spawnUnit, spawnVillager } from './entities';
+import { restoreErrands } from './errands';
 import { loadRivals, saveRivals } from './rivals';
 import type { SavedRival } from './rivals';
 import { giveRole } from './roles';
@@ -86,6 +88,7 @@ const PLAYER_KEYS = [
   'tools',
   'carryCap',
   'autoTrain',
+  'selfWork',
   'won',
   'bought',
   'stats',
@@ -157,6 +160,8 @@ const savedTown = () => ({
     hp: v.hp,
     id: v.id,
     in: v.hidden && v.post ? v.shelter : undefined, // de toren waar jij hem in zette
+    // Wat jij hem opdroeg (zie game/errands.ts)
+    er: v.errand ? [v.errand, ...(v.todo ?? [])] : undefined,
   })),
   us: G.us.map(u => ({
     k: u.k,
@@ -256,7 +261,16 @@ interface SavedTown {
     grt?: number;
   })[];
   /** Opslag van vóór de groepen heeft geen id bij dorpelingen, en van vóór de veteranen geen kills. */
-  vs: { x: number; y: number; name: string; job: string; hp: number; id?: number; in?: number }[];
+  vs: {
+    x: number;
+    y: number;
+    name: string;
+    job: string;
+    hp: number;
+    id?: number;
+    in?: number;
+    er?: Errand[];
+  }[];
   us: {
     k: string;
     x: number;
@@ -561,6 +575,7 @@ function loadTown(town: SavedTown): void {
       v.post = v.hidden = true;
       v.state = 'shelter';
     }
+    if (Array.isArray(o.er)) restoreErrands(v, o.er);
   }
   for (const o of town.us) {
     if (!UNITS[o.k]) continue;

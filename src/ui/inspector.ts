@@ -1,5 +1,5 @@
 // Selectiepaneel: info en knoppen voor wat je hebt aangeklikt.
-import type { Building, Formation, Stance, Unit, Villager } from '../types';
+import type { Building, Formation, Stance, Unit } from '../types';
 import { confirmTwice, isArmed } from './confirm';
 import { store } from '../core/store';
 import { sfx } from '../audio/sound';
@@ -8,9 +8,9 @@ import { AGES } from '../data/ages';
 import { B, ROADS } from '../data/buildings';
 import { NODES } from '../data/nodes';
 import { PEOPLE } from '../data/peoples';
-import { GATHER, MARKET_RES, RES } from '../data/resources';
+import { MARKET_RES, RES } from '../data/resources';
 import { UNITS } from '../data/units';
-import { avail, powerDem, powerRatio, powerSup, siteCnt } from '../game/caches';
+import { powerDem, powerRatio, powerSup, siteCnt } from '../game/caches';
 import { has, waitReason } from '../game/economy';
 import { popCap, popNow, trainCost } from '../game/entities';
 import { G, bById, placeName } from '../game/state';
@@ -59,6 +59,7 @@ import { sigs } from '../core/redraw';
 import { setHTML } from './header';
 import { setExpand, toast } from './hud';
 import { bannerHTML, showPeopleInfo } from './peoples';
+import { renderWorkers } from './workers';
 import { otherSelection } from './others';
 import { rivalCommand, rivalSelection } from './rivals';
 import { $ } from '../util/dom';
@@ -370,49 +371,9 @@ export function renderInspector() {
     });
   }
   if (vs.length) {
-    const one = vs.length === 1 && vs[0],
-      jobs = ['auto', 'build', ...GATHER.filter(r => RES[r].age <= G.age)],
-      cur = new Set(vs.map(v => v.job));
     selCmds = null;
     selCtx = '';
-    const st = (v: Villager) =>
-      v.hidden
-        ? v.state === 'sleep'
-          ? 'Slaapt binnen'
-          : v.post
-            ? 'Schiet mee vanuit de toren'
-            : 'Schuilt binnen'
-        : v.state === 'gather'
-          ? 'Verzamelt ' + RES[v.res!].n.toLowerCase()
-          : v.state === 'build'
-            ? v.tgt?.k === 'fix'
-              ? 'Repareert'
-              : 'Bouwt'
-            : v.state === 'walk'
-              ? v.on === 'drop'
-                ? 'Brengt spullen weg'
-                : v.on === 'sleep'
-                  ? 'Gaat naar huis'
-                  : v.on === 'shelter'
-                    ? 'Vlucht naar binnen'
-                    : 'Onderweg'
-              : 'Wacht op werk';
-    return setHTML(
-      p,
-      'ins',
-      'v' +
-        vs.map(v => v.id + v.job + st(v) + v.carry.amt + Math.round(v.hp)).join() +
-        Object.keys(avail).join(),
-      () => `${head(im(portrait('v', one ? one.job : 'auto')), one ? esc(one.name) : vs.length + ' dorpelingen', one ? st(one) + (one.carry.amt ? ` · draagt ${one.carry.amt} ${RES[one.carry.res!].n.toLowerCase()}` : '') : 'Groep geselecteerd')}
-      ${one && one.hp < one.mhp ? hpl(one.hp / one.mhp, `${Math.ceil(one.hp)}/${one.mhp}`) : ''}
-      <div class="chips">${jobs
-        .map(j => {
-          const n = j === 'auto' ? 'Vanzelf' : j === 'build' ? 'Bouwen' : RES[j].n,
-            dis = j !== 'auto' && j !== 'build' && !avail[j];
-          return `<button class="chip ${cur.size === 1 && cur.has(j) ? 'on' : ''}" data-job="${j}" ${dis ? 'disabled' : ''} title="${dis ? 'Niet in je gebied' : j === 'auto' ? 'Werkt op wat het hardst nodig is' : 'Vaste taak: ' + n.toLowerCase()}">${j === 'auto' || j === 'build' ? '' : gem(j)}${n}</button>`;
-        })
-        .join('')}</div>`,
-    );
+    return renderWorkers(p, vs, parts);
   }
   if (camp) {
     const guards = G.foes.filter(f => f.camp === camp.id).length;
@@ -804,6 +765,8 @@ export function insHandler(e: MouseEvent) {
     give({ c: 'trainVillager' });
   } else if (t.dataset.b === 'rally' && b) {
     toast('Rechtsklik op de kaart om het verzamelpunt te zetten.');
+  } else if (t.dataset.forget !== undefined) {
+    give({ c: 'forget', vs: [...sel.vs] });
   } else if (t.dataset.job) {
     give({ c: 'job', vs: [...sel.vs], job: t.dataset.job });
   } else if (t.dataset.u === 'home') {

@@ -24,14 +24,17 @@ export function placeHere(keep?: boolean): void {
     toast(err + '.', 'bad');
     return;
   }
-  give({ c: 'place', type, x, y, vs: [...sel.vs] });
+  // (met Shift zet je er zo nog een neer: je dorpelingen bouwen ze op volgorde)
+  give({ c: 'place', type, x, y, vs: [...sel.vs], later: keep });
   if (!keep && !B[type].road && !B[type].wall) store.placing = null;
   store.uiDirty = true;
 }
 
-/** Een hele rij neerzetten, van tegel a naar tegel b (slepen met de muis). */
-export function placeRow(a: Tile, b: Tile): void {
-  give({ c: 'placeLine', type: store.placing!, x: a[0], y: a[1], x2: b[0], y2: b[1], vs: [...sel.vs] });
+/** Een hele rij neerzetten, van tegel a naar tegel b (slepen met de muis). `later` (Shift): achteraan in hun rij. */
+export function placeRow(a: Tile, b: Tile, later: boolean): void {
+  const [x, y] = a,
+    [x2, y2] = b;
+  give({ c: 'placeLine', type: store.placing!, x, y, x2, y2, vs: [...sel.vs], later });
 }
 
 /** Alle wegen en muren weghalen op de lijn van tegel a naar tegel b (sloopmodus). */

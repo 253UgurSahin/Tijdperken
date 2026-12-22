@@ -5,16 +5,18 @@ import { W } from '../config';
 import { AGE_UP } from '../data/ages';
 import { B } from '../data/buildings';
 import { NEXT_VILLAGERS, VILLAGER_FOOD, basePower, plentyOf, wantedStock } from '../data/economy';
-import { NI, NODES, RES_NODES } from '../data/nodes';
+import { NI } from '../data/nodes';
 import { GATHER, RES, RKEYS } from '../data/resources';
 import { popCap, popNow, trainCost } from './entities';
 import { armyUpkeep } from './military';
+import { buildCost } from './placement';
 import { needsFixing } from './repair';
 import { G } from './state';
 import { darkness } from './time';
 import { mul } from './bonus';
 import { bLight, bRate } from './upgrades';
 import { updateRoadNet, roadRate } from './roads';
+import { findSources, hasSource } from './sources';
 import { dist } from '../util/math';
 import { updateCharm } from './charm';
 import { updateCoverage } from './coverage';
@@ -39,6 +41,8 @@ export let lights: { x: number; y: number; r: number; warm: boolean }[] = [],
   demand: Record<string, number> = {},
   /** Wat je nu spaart: de kosten van het volgende tijdperk (of in het laatste tijdperk de sterrenpoort). */
   goal: Cost = {},
+  /** Wat het gebouw kost dat je koos maar nog niet kunt betalen (zie G.wish). Leeg als je nergens voor spaart. */
+  wished: Cost = {},
   /** Zoveel verbruiken je werkende gebouwen per minuut; bij voedsel ook wat je volk en leger eten. */
   usePerMin: Record<string, number> = {},
   /** Hoeveel je van elke grondstof op voorraad wilt hebben (zie wantedStock in data/economy.ts). */
@@ -61,6 +65,7 @@ ownPerPlayer({
     wr: {},
     demand: {},
     goal: {},
+    wished: {},
     usePerMin: {},
     wanted: {},
     siteCnt: new Map<number, number>(),
@@ -77,6 +82,7 @@ ownPerPlayer({
     wr,
     demand,
     goal,
+    wished,
     usePerMin,
     wanted,
     siteCnt,
@@ -85,7 +91,7 @@ ownPerPlayer({
     claimed,
   }),
   put(own) {
-    ({ lights, powerRatio, powerSup, powerDem, avail, wr, demand, goal, usePerMin, wanted } = own);
+    ({ lights, powerRatio, powerSup, powerDem, avail, wr, demand, goal, wished, usePerMin, wanted } = own);
     ({ siteCnt, farmCnt, broken, claimed } = own);
   },
 });
@@ -153,7 +159,8 @@ export function computeCaches(): void {
   farmCnt.clear();
   for (const v of G.vs) {
     if (v.hidden) continue;
-    const t = v.tgt;
+    // Wie even zijn vracht wegbrengt, komt zo terug: zijn boom of akker blijft van hem
+    const t = v.tgt ?? (v.on === 'drop' ? v.keep : null);
     if (t) {
       if (t.k === 'node') claimNode(t.i);
       else if (t.k === 'farm') farmCnt.set(t.b.id, (farmCnt.get(t.b.id) || 0) + 1);
@@ -183,6 +190,17 @@ function goalCost(): Cost {
   return gateWins && !G.bs.some(b => b.type === 'stargate') ? B.stargate.cost : {};
 }
 
+/** Spaar je voor een gebouw? Dan kost dat zoveel. Kun je het betalen, of duurt het te lang, dan is het sparen klaar. */
+function wishCost(): Cost {
+  const { wish } = G;
+  if (!wish) return {};
+  const cost = buildCost(wish.type),
+    paid = Object.keys(cost).every(k => G.res[k] >= cost[k]);
+  if (!paid && G.t < wish.until) return cost;
+  G.wish = null;
+  return {};
+}
+
 /**
  * Wat een fabriek of pomp maakt. Leeg bij gebouwen die niets verbruiken (zoals een windmolen):
  * die hoeven nooit te pauzeren, want stilstaan spaart dan niets.
@@ -206,6 +224,7 @@ function trainingFood(): number {
  */
 function computeStockNeeds(): void {
   goal = goalCost();
+  wished = wishCost();
   usePerMin = {};
   const use = (k: string, perMinute: number) => (usePerMin[k] = (usePerMin[k] || 0) + perMinute);
   // Centrales stoken alleen als de noodstroom van het stamhuis niet genoeg is
@@ -224,7 +243,7 @@ function computeStockNeeds(): void {
   use('food', G.vs.length * VILLAGER_FOOD + armyUpkeep());
   wanted = {};
   for (const k of RKEYS) {
-    const once = (goal[k] || 0) + (k === 'food' ? trainingFood() : 0);
+    const once = (goal[k] || 0) + (wished[k] || 0) + (k === 'food' ? trainingFood() : 0);
     wanted[k] = wantedStock({ goal: once, perMinute: usePerMin[k] || 0, age: G.age });
   }
   // Genoeg van het product? Dan pauzeert de fabriek (met twee grenzen, zodat hij niet hapert)
@@ -234,25 +253,11 @@ function computeStockNeeds(): void {
   }
 }
 export function computeAvail(): void {
+  findSources();
   avail = {};
   for (const r of GATHER) {
-    if (RES[r].age > G.age) continue;
-    if (r === 'food' && G.bs.some(b => b.type === 'farm' && b.done)) {
-      avail.food = 1;
-      continue;
-    }
-    for (const t of RES_NODES[r]) {
-      if (NODES[t].age > G.age) continue;
-      const L = nodeLists[t];
-      for (let j = 0; j < L.length; j++) {
-        const i = L[j];
-        if (node[i] === t && amt[i] > 0 && isUnl(i % W, (i / W) | 0)) {
-          avail[r] = 1;
-          break;
-        }
-      }
-      if (avail[r]) break;
-    }
+    const farm = r === 'food' && G.bs.some(b => b.type === 'farm' && b.done);
+    if (farm || (RES[r].age <= G.age && hasSource(r))) avail[r] = 1;
   }
   // Olie pomp je op: is er een oliebron binnen je gebied? (de coach gebruikt dit)
   if (G.age >= RES.oil.age)

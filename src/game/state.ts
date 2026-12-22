@@ -87,6 +87,8 @@ function basePlayer(nr: number, setup: PlayerSetup): PlayerState {
     tools: 1,
     carryCap: 10,
     autoTrain: true,
+    selfWork: true,
+    wish: null,
     trainQ: 0,
     toolLvl: 0,
     armsLvl: 0,
