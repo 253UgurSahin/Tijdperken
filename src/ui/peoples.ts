@@ -100,7 +100,7 @@ function choose(card: HTMLElement) {
   if (pick) pick(k);
   // Even laten zien welke kaart je koos, dan terug naar het titelscherm.
   // Alleen als de kiezer nog open is: anders zou je net een ander venster dichtdoen.
-  closeTimer = setTimeout(
+  closeTimer = window.setTimeout(
     () => {
       if (!$('#modal').hidden && $('#sheet').classList.contains('folksheet')) closeModal();
     },

@@ -225,7 +225,7 @@ export function landSig(): string {
 }
 
 // Zet de tabel "van wie is welk gebied" opnieuw, na een verandering
-function rebuildLand(): void {
+export function rebuildLand(): void {
   owner.fill(0);
   for (const r of G.rivals || []) if (!r.dead) for (const c of r.chunks) owner[c] = r.id;
   store.mapVersion++;

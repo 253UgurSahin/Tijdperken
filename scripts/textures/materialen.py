@@ -38,7 +38,7 @@ MATERIALEN = [
     # Grond
     dict(naam='gras', bron='acg', id='Grass004', vlak=0.8, kleur=0.9),
     dict(naam='wei', bron='acg', id='Ground037', vlak=0.5, kleur=0.9),
-    dict(naam='bos', bron='ph', id='forest_leaves_03', vlak=0.7, kleur=0.9),
+    dict(naam='bos', bron='ph', id='forest_leaves_03', vlak=0.8, kleur=0.6, contrast=0.6),
     dict(naam='aarde', bron='acg', id='Ground103', vlak=0.7, kleur=0.7),
     dict(naam='grind', bron='acg', id='Gravel041', vlak=0.8, kleur=0.8),
     dict(naam='kei', bron='ph', id='cobblestone_floor_08', vlak=0.6, kleur=0.7, ao=1.3),

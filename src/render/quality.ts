@@ -28,6 +28,8 @@ interface QualityLevel extends PostSettings {
   /** Hoeveel grassprieten en steentjes (0-1), en of grond, water, bomen en bergen fijn getekend worden. */
   scatter: number;
   fine: boolean;
+  /** De rijkste grond: elk materiaal ook nog eens in het groot, zodat je geen herhaling ziet. */
+  richGround?: boolean;
   /** Echte materialen (foto's van steen, hout, gras, ...) in plaats van berekende patronen, zie matload.ts. */
   materials: boolean;
   /** Tot welke afstand van de camera (in tegels) bomen hun rijke vorm krijgen (0 = nooit), zie nodes.ts. */
@@ -87,6 +89,7 @@ export const LEVELS: Record<string, QualityLevel> = {
     hdr: true, // felle kleuren: alleen echte lichten gloeien
     scatter: 1,
     fine: true,
+    richGround: true,
     materials: true,
     // Zodra je een klein beetje inzoomt (zoom 1,1 en dichter). In het gewone overzicht staan er zoveel bomen in
     // beeld dat de rijke vorm bijna twee keer zoveel tekenwerk kost, terwijl je het verschil daar amper ziet.
@@ -186,7 +189,7 @@ function apply(name: string, later?: boolean) {
   configurePost(L);
   setMaterialsOn(L.materials, R3);
   setScatterDensity(L.scatter);
-  setFineDetail(L.fine);
+  setFineDetail(L.fine, !!L.richGround);
   setNodeDetail(L.fine, L.lushTrees);
   // Lampen die uit staan doen niet mee in de shaders: op Laag kost een nacht zo net zoveel als een dag
   PL.forEach((p, i) => (p.visible = i < L.lamps));

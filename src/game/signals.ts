@@ -1,6 +1,6 @@
 // Seinen: zo vertellen de spelregels wat een speler hoort te zien of te horen.
 // De regels kennen zelf geen scherm en geen geluid. Daardoor draaien ze in je browser én op een server.
-import type { Cost, Tile } from '../types';
+import type { Cost, Projectile, Tile } from '../types';
 import { store } from '../core/store';
 import { G } from './state';
 
@@ -47,6 +47,11 @@ export interface Signals {
 
   // ---- voor iedereen die op die plek kijkt ----
   soundAt(name: string, x: number, y: number, gap: number): void;
+  /**
+   * Er wordt geschoten, vanaf (x, y). `from` en `at`: de nummers van de schutter en het doel. Alleen nodig als je
+   * samen speelt: dan ziet je browser zo de pijl of kogel vliegen. (Alleen spelen? Dan vliegt hij al in G.proj.)
+   */
+  shot(from: number, at: number, x: number, y: number, look: ShotLook): void;
   /** `extra`: de kleur, en bij een zwevende tekst ook de tekst; `x2, y2`: het einde van een straal. */
   effect(kind: WorldEffect, x: number, y: number, colour: string, extra?: EffectExtra): void;
 }
@@ -60,6 +65,9 @@ export interface EffectExtra {
   r?: number;
   life?: number;
 }
+
+/** Hoe een schot eruitziet (zie Projectile in types.ts). */
+export type ShotLook = Pick<Projectile, 'spd' | 'splash' | 'col' | 'foe' | 'big' | 'h0'>;
 
 const nothing = () => {};
 /** Zonder scherm (in een test, of voordat alles klaarstaat): elk sein verdwijnt gewoon. */
@@ -82,6 +90,7 @@ const SILENT: Signals = {
   flow: nothing,
   supply: nothing,
   soundAt: nothing,
+  shot: nothing,
   effect: nothing,
 };
 /** De namen van alle seinen (de browser controleert hiermee wat er van de server komt). */

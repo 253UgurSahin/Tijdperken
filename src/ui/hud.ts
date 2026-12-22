@@ -82,7 +82,7 @@ export function showToast(msg: string, kind = '') {
   shown.el.innerHTML = `${ico(TOAST_ICON[kind] || 'ℹ')}<span>${esc(times + text)}</span>`;
   shown.el.title = text === msg ? '' : msg;
   clearTimeout(shown.timer);
-  shown.timer = setTimeout(() => dropToast(shown), toastTime(kind));
+  shown.timer = window.setTimeout(() => dropToast(shown), toastTime(kind));
   // De nieuwste melding (ook een die nog eens kwam) staat onderaan
   const i = shownToasts.indexOf(shown);
   if (i >= 0) shownToasts.splice(i, 1);
@@ -110,7 +110,7 @@ export function showBanner(html: string, ms = 4500) {
   banner.innerHTML = html;
   banner.hidden = false;
   clearTimeout(bannerTimer);
-  bannerTimer = setTimeout(() => (banner.hidden = true), ms);
+  bannerTimer = window.setTimeout(() => (banner.hidden = true), ms);
 }
 /**
  * Een effect over het hele scherm: 'age' (gloed van een nieuw tijdperk), 'win' (gouden gloed) of 'hurt'

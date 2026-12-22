@@ -24,6 +24,7 @@ import {
   mk,
   paint,
   type StackStyle,
+  withTeamColour,
 } from './kit';
 import { BOSS_SCALE } from '../data/bosses';
 import { aimTurrets, findTurrets, type TurretState } from './turrets';
@@ -44,10 +45,12 @@ import { markOrder } from './effects';
 import { clearBattleFx, collapseBuilding } from './battlefx';
 import { camDist, isFar, pxu } from './camera';
 import { CAM3, S3, SUN_DIR, cam, sun } from './scene';
-import { buildTerrain, flushTerrain, paintAll, repaintTile } from './terrain';
+import { flushTerrain, paintAll, repaintTile } from './landmap';
+import { buildTerrain } from './terrain';
 import { dirtyGround, node, road } from '../world/world';
 import { groundChanged, shadeAll, shadeChanged } from './terrainlook';
 import { miniChanged } from './minimap';
+import { allBuildings, manyPlayers } from '../game/players';
 import { landSig, rivalColour } from '../game/rivals';
 import { darkness } from '../game/time';
 import { CONV_ACT } from '../game/buildings';
@@ -660,25 +663,31 @@ export function syncBuildings() {
   startFireFrame();
   lodBuildings();
   startViewFrame();
-  for (const b of G.bs) {
+  // Speel je samen, dan heeft elk dorp zijn eigen kleur (vlaggen en vaandels) en zijn eigen tijdperk
+  const together = manyPlayers();
+  for (const b of allBuildings()) {
     const d = B[b.type],
-      s = d.size;
+      s = d.size,
+      village = G.players[b.owner] ?? G,
+      age = village.age;
     seen.add(b.id);
     const key =
       b.type +
       '|' +
-      (b.type === 'townhall' ? G.age : '') +
+      (b.type === 'townhall' ? age : '') +
       '|' +
       (b.done ? 1 : 0) +
       '|' +
       (d.wall ? wallMask(b) : '') +
       '|' +
-      (d.pop && b.type !== 'townhall' ? homeGradeOf(b) : '');
+      (d.pop && b.type !== 'townhall' ? homeGradeOf(b) : '') +
+      '|' +
+      (together ? village.colour : '');
     let r = bRec.get(b.id);
     if (!r || r.key !== key) {
       // Net opgeleverd, of het stamhuis krijgt het uiterlijk van een nieuw tijdperk: dan veert het even op
       const justFinished = r && !r.done && b.done;
-      const newLook = r && r.done && b.done && b.type === 'townhall' && r.key.split('|')[1] !== String(G.age);
+      const newLook = r && r.done && b.done && b.type === 'townhall' && r.key.split('|')[1] !== String(age);
       // Een huis dat groeit of vervalt (zie game/houses.ts) veert ook op, zodat je de verandering ziet. Alleen
       // als het spel dat meldde (een nieuwe pop_t): een geladen opslag blijft zo stil.
       const newGrade =
@@ -689,8 +698,10 @@ export function syncBuildings() {
         disposeMerged(r.g);
       }
       const g = new T3.Group(),
-        m = makeBuilding(b.type, G.age, b),
-        coarse = makeBuilding(b.type, G.age, b, false);
+        [m, coarse] = withTeamColour(together ? village.colour : null, () => [
+          makeBuilding(b.type, age, b),
+          makeBuilding(b.type, age, b, false),
+        ]);
       g.add(m, coarse);
       // Van ver zie je de grove versie; dichtbij de fijne (zie lodBuildings)
       m.visible = !farLod;
@@ -699,7 +710,7 @@ export function syncBuildings() {
       const box = new T3.Box3().setFromObject(m);
       const h = Math.max(0.3, box.max.y);
       // In aanbouw: steigers, vloer en bouwmateriaal (buiten de wissel tussen fijn en grof om)
-      if (!b.done) scaffold(g, s, Math.max(0.6, h * 0.85), G.age, b.id);
+      if (!b.done) scaffold(g, s, Math.max(0.6, h * 0.85), age, b.id);
       g.traverse(o => {
         o.userData.bid = b.id;
       });
@@ -1339,7 +1350,7 @@ export function checkWorld() {
       if (before[c] === us[c]) continue;
       const cx = (c % CN) * CS,
         cy = Math.floor(c / CN) * CS;
-      // 3 tegels rand: zo ver loopt de zachte overgang naar de wildernis (zie wildFade in terrain.ts)
+      // 3 tegels rand: zo ver loopt de zachte overgang naar de wildernis (zie wildnessAt in landmap.ts)
       for (let y = cy - 3; y < cy + CS + 3; y++)
         for (let x = cx - 3; x < cx + CS + 3; x++) if (x >= 0 && y >= 0 && x < W && y < H) repaintTile(x, y);
     }
@@ -1358,9 +1369,9 @@ export function checkWorld() {
     terrSnap![i] = road[i];
     const x = i % W,
       y = (i / W) | 0;
-    // Ook de tegels eromheen: een weg kan schuin over hun hoeken lopen (zie roadPieces in terrain.ts)
-    for (let ty = Math.max(0, y - 1); ty <= Math.min(H - 1, y + 1); ty++)
-      for (let tx = Math.max(0, x - 1); tx <= Math.min(W - 1, x + 1); tx++) repaintTile(tx, ty);
+    // Ook de tegels eromheen: de weg op de tegel ernaast kan van vorm veranderen, en die ligt deels op de volgende
+    for (let ty = Math.max(0, y - 2); ty <= Math.min(H - 1, y + 2); ty++)
+      for (let tx = Math.max(0, x - 2); tx <= Math.min(W - 1, x + 2); tx++) repaintTile(tx, ty);
     changedAt(x, y);
   });
   flushTerrain();

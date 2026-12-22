@@ -222,7 +222,7 @@ bar.addEventListener('pointerdown', e => {
   held = false;
   clearTimeout(holdTimer);
   if (!t || e.pointerType === 'mouse' || t.classList.contains('add')) return;
-  holdTimer = setTimeout(() => {
+  holdTimer = window.setTimeout(() => {
     held = true;
     assignGroup(t.dataset.g!);
   }, 550);

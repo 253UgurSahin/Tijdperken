@@ -67,7 +67,7 @@ import {
   playerAt,
   playerOnLand,
 } from './players';
-import { note, out, sfx, sfxAt, toast } from './signals';
+import { note, out, sfx, sfxAt, toast, type ShotLook } from './signals';
 
 /** Een schot: schade, spatschade, laser, kleur, groot projectiel, beginhoogte, van een vijand, geluid. */
 interface FireOpts {
@@ -84,7 +84,7 @@ interface FireOpts {
   snd?: string;
 }
 
-function tpos(t: Target): { x: number; y: number; rad: number } {
+export function tpos(t: Target): { x: number; y: number; rad: number } {
   // Een gebouw: van jou ('b') of van een rivaal ('rb')
   if (t.kind === 'b' || t.kind === 'rb') {
     const s = B[t.type].size;
@@ -243,23 +243,27 @@ export function fire(from: Target, x: number, y: number, t: Target, o: FireOpts)
     return;
   }
   const p = tpos(t);
+  const look: ShotLook = {
+    spd: o.big ? 11 : 15,
+    splash: o.splash || 0,
+    col: o.col || '#fff3c4',
+    foe: !!o.foe,
+    big: !!o.big,
+    h0: o.h0 || 14,
+  };
+  out.shot(from.id, t.id, x, y, look);
   G.proj.push({
+    ...look,
     x,
     y,
     t,
     lx: p.x,
     ly: p.y,
     dmg: o.dmg,
-    splash: o.splash || 0,
-    spd: o.big ? 11 : 15,
-    col: o.col || '#fff3c4',
-    foe: !!o.foe,
     owner: sideOf(from),
     ally: !!o.ally, // geschoten door een helper van een bondgenoot
     allyOf: o.allyOf || 0, // van welke rivaal die helper is (zijn eigen volk raakt hij niet)
     by,
-    big: !!o.big,
-    h0: o.h0 || 14,
   });
 }
 export function updateProj(dt: number) {
