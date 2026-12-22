@@ -139,6 +139,18 @@ input:focus-visible,
   background: color-mix(in srgb, var(--acc) 85%, #fff);
   border-color: transparent;
 }
+/* De grote knop op het titelscherm: donkere letters, want de knop zelf is al in de kleur van het tijdperk */
+.titem.primary {
+  color: var(--on-acc);
+}
+.titem.primary .tl,
+.titem.primary .ts {
+  color: inherit;
+  text-shadow: none;
+}
+.titem.primary::before {
+  display: none;
+}
 
 /* ---- Letters: koppen recht en strak, geen schuine aantekeningen ---- */
 .eyebrow {
@@ -215,7 +227,6 @@ body *:not(em) {
   font-family: var(--f-title);
 }
 kbd,
-.keys kbd,
 .chcode,
 .seedrow input,
 #fps {

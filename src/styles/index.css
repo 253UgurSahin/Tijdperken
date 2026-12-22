@@ -25,6 +25,7 @@
 @import './together.css';
 @import './lobby.css';
 @import './friends.css';
+@import './help.css';
 @import './pro.css'; /* het strakke ontwerp: na alle onderdelen, zodat het overal geldt */
 @import './desktop.css'; /* de onderbalk op de computer */
 @import './services.css'; /* bereik van voorzieningen in het infopaneel */

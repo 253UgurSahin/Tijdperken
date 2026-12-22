@@ -87,29 +87,6 @@
 .sheettl {
   margin: 20px 6px 4px;
 }
-/* Toetsen als echte toetsdopjes */
-.keys {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 8px 14px;
-  margin-top: 20px;
-  font-size: 12.5px;
-  color: var(--ink-2);
-  align-items: center;
-}
-.keys kbd {
-  font-family: var(--f-mono);
-  font-size: 12px;
-  border: 1px solid var(--rule-2);
-  border-radius: 7px;
-  padding: 2px 8px;
-  background: var(--paper-hi);
-  box-shadow: 0 2px 0 var(--paper-edge);
-  color: var(--ink);
-  justify-self: start;
-  white-space: nowrap;
-}
-
 /* ---- titelscherm: een uitnodigend kaartje links, de wereld blijft zichtbaar ---- */
 #title {
   position: fixed;
