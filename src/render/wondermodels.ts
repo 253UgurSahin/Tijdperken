@@ -2,6 +2,7 @@
 import * as T3 from 'three';
 import { TAU } from '../config';
 import {
+  C,
   CYANM,
   GB,
   GLASS,
@@ -349,7 +350,7 @@ export const WONDER_MODELS: Record<string, (g: T3.Group) => void> = {
       WHITE = '#ede3cf',
       SLATE = '#4c5663',
       HULL = '#5b3b25',
-      WOOD = '#8a6a44';
+      WOOD = C.wood;
     bx(g, 2.95, 0.05, 1.7, '#b9ab8e', 0, 0, -0.62);
     bx(g, 2.95, 0.02, 1.25, WATER, 0, 0, 0.86);
     bx(g, 2.95, 0.08, 0.1, '#8d8679', 0, 0, 0.23);
@@ -461,7 +462,7 @@ export const WONDER_MODELS: Record<string, (g: T3.Group) => void> = {
 
   deltaworks(g) {
     // Deltawerken: een stormvloedkering in zee, met pijlers, schuiven en een weg erover; windmolens op de dijk
-    const CONCRETE = '#b8b9b2',
+    const CONCRETE = C.concrete,
       STEEL = '#55606b',
       GREEN = '#6f8f4a';
     bx(g, 2.95, 0.03, 2.95, WATER, 0, 0, 0);

@@ -2,12 +2,14 @@
 import * as T3 from 'three';
 import { hash2 } from '../util/random';
 import { SURFACE } from '../util/surfacekind';
+import { MATERIAL_PARS, MATERIAL_UNIFORMS } from './matload';
 
 /*
- * De modellen bestaan uit effen gekleurde blokken. Hier maken we daar echte materialen van, zonder plaatjes te
- * laden en zonder extra vormen: de videokaart rekent per pixel uit waar een voeg, een naad of een dakpan zit,
- * op basis van de plek in de wereld. Elk hoekpunt weet welk soort oppervlak het is (zie util/surfacekind.ts).
- * Van ver vervagen de patronen vanzelf, anders gaan ze flikkeren.
+ * De modellen bestaan uit effen gekleurde vormen. Hier krijgen ze een echt oppervlak, op twee manieren:
+ *  1. Meteen bij het starten, en altijd op beeldkwaliteit Laag: de videokaart rekent per pixel uit waar een voeg, een
+ *     naad of een dakpan zit, op basis van de plek in de wereld. Van ver vervagen die patronen, anders flikkeren ze.
+ *  2. Zodra de foto's van echte materialen geladen zijn (zie matload.ts), lopen die eroverheen. Elk hoekpunt weet welk
+ *     materiaal het is en welk plekje van het plaatje erbij hoort (zie bakeSurface in kit.ts en unfold.ts).
  */
 
 /** Een klein plaatje met korrel (toevallig grijs, gemiddeld 0,6): de basis voor steenkorrel, houtnerf en vlekken. */
@@ -87,29 +89,36 @@ T3.ShaderChunk.lights_fragment_maps = T3.ShaderChunk.lights_fragment_maps.replac
 );
 
 const S = SURFACE;
-/** Waarden die de shader nodig heeft (uniforms): het korrelplaatje. */
-export const surfaceUniforms = () => ({ uGrain: { value: GRAIN } });
+/** Waarden die de shader nodig heeft (uniforms): het korrelplaatje en de echte materialen. */
+export const surfaceUniforms = () => ({ uGrain: { value: GRAIN }, ...MATERIAL_UNIFORMS });
 
-/** Bovenaan de vertex-shader: het soort oppervlak en de plek in de wereld gaan mee naar elke pixel. */
-export const SURFACE_VERTEX_PARS = 'attribute float surf;\nvarying float vSurf;\nvarying vec3 vWp;';
+/**
+ * Bovenaan de vertex-shader: wat het oppervlak is en de plek in de wereld gaan mee naar elke pixel. surf = de plek op
+ * het plaatje (opzij, omhoog), de laag van het materiaal (-1: geen) en het soort patroon.
+ */
+export const SURFACE_VERTEX_PARS = 'attribute vec4 surf;\nvarying vec4 vSurf;\nvarying vec3 vWp;';
 /** In de vertex-shader, na worldpos_vertex. */
 export const SURFACE_VERTEX = `vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;
   vSurf = surf;`;
 /** Bovenaan de pixel-shader. */
 export const SURFACE_FRAGMENT_PARS = `varying vec3 vWp;
-varying float vSurf;
+varying vec4 vSurf;
 uniform sampler2D uGrain;
+${MATERIAL_PARS}
 // Een vast toevalsgetal (0..1) bij een vakje: elke steen, plank of dakpan zijn eigen tint
 float tpHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`;
 
 /**
  * De kleur van het oppervlak (na color_fragment). Zet ook klaar voor verderop: snowGrain (de grillige rand van
- * de sneeuw), tpRelief (hoe hoog het oppervlak hier ligt, in tegels: voegen en naden liggen dieper) en tpMetal.
+ * de sneeuw), tpRelief (hoe hoog het oppervlak hier ligt, in tegels: voegen en naden liggen dieper), tpMetal, en
+ * tpReal (hoe ver het echte materiaal al in beeld is) met zijn helling en ruwheid in tpBump.
  */
 export const SURFACE_COLOUR = `
   float snowGrain = 0.0;
   float tpRelief = 0.0;
   float tpMetal = 0.0;
+  float tpReal = 0.0;
+  vec3 tpBump = vec3(0.5, 0.5, 1.0);
   {
     // De richting van dit vlak in de wereld. (Uit de vorm zelf, en niet uitgerekend uit buurpixels: dat is
     // net niet precies genoeg, en dan verspringen de dakpannen per pixel en wordt het dak één en al ruis.)
@@ -120,7 +129,7 @@ export const SURFACE_COLOUR = `
     float grain = texture2D(uGrain, uv * 0.5).r;
     float fade = clamp(1.0 - fwidth(uv.x * 0.5) * 12.0, 0.0, 1.0);
     snowGrain = (grain - 0.6) * fade;
-    float kind = floor(vSurf + 0.5);
+    float kind = floor(vSurf.w + 0.5);
     float tone = 1.0 + (grain - 0.6) * 0.4 * fade;
     // (de korrel zelf geeft geen reliëf: dat wordt ruis; alleen voegen, naden, nerven en pannen)
     // Langs een schuin dak: 'along' loopt evenwijdig aan de dakrand, 'down' meet de afstand langs het dak omlaag
@@ -179,7 +188,22 @@ export const SURFACE_COLOUR = `
       tone = 1.0 + (grain - 0.6) * 0.1 * fade;
       tpMetal = 1.0;
     }
-    diffuseColor.rgb *= tone;
+    vec3 skin = vec3(tone);
+    #ifdef TP_TEX
+      // Het echte materiaal: gemiddeld 0,5, dus maal twee, en zo krijgt een muur de kleur van zijn model
+      vec3 at = vec3(vSurf.x, -vSurf.y, max(0.0, floor(vSurf.z + 0.5)));
+      vec4 photo = texture(uMatA, at);
+      tpBump = texture(uMatN, at).rgb;
+      tpReal = vSurf.z > -0.5 ? uTexMix : 0.0;
+      // Weer en tijd: grote zachte vlekken, en onderaan een muur opgespat vuil
+      float blot = texture2D(uGrain, uv * 0.045 + 0.3).r - 0.6;
+      float splash = (1.0 - smoothstep(0.02, 0.3 + blot, vWp.y)) * standing;
+      vec3 worn = photo.rgb * 2.0 * (1.0 + blot * 0.5) * mix(vec3(1.0), vec3(0.72, 0.66, 0.58), splash);
+      skin = mix(skin, worn, tpReal);
+      snowGrain = mix(snowGrain, blot * 0.6 + (photo.a - 0.5) * 0.25, tpReal);
+      tpRelief *= 1.0 - tpReal;
+    #endif
+    diffuseColor.rgb *= skin;
   }`;
 
 /**
@@ -197,4 +221,19 @@ export const SURFACE_RELIEF = `
     normal = normalize(abs(tpDet) * normal - tpGrad * 2.5);
     roughnessFactor = mix(roughnessFactor, 0.42, tpMetal);
     metalnessFactor = mix(metalnessFactor, 0.7, tpMetal);
+    #ifdef TP_TEX
+      if (tpReal > 0.0) {
+        // De helling uit de foto. Welke kant "opzij" en "omhoog" van het plaatje op wijzen, volgt uit hoe de plek op
+        // het plaatje van pixel tot pixel verandert.
+        vec2 tpU = dFdx(vSurf.xy), tpV = dFdy(vSurf.xy);
+        vec3 tpAcross = cross(tpPy, normal), tpDown = cross(normal, tpPx);
+        vec3 tpSide = tpAcross * tpU.x + tpDown * tpV.x, tpUp = tpAcross * tpU.y + tpDown * tpV.y;
+        float tpScale = inversesqrt(max(1e-20, max(dot(tpSide, tpSide), dot(tpUp, tpUp)))) * sign(tpDet);
+        vec2 tpTilt = (tpBump.xy * 2.0 - 1.0) * tpReal;
+        normal = normalize(normal * sqrt(max(0.05, 1.0 - dot(tpTilt, tpTilt))) +
+          (tpSide * tpTilt.x + tpUp * tpTilt.y) * tpScale);
+        roughnessFactor = mix(roughnessFactor, clamp(tpBump.z, 0.25, 1.0), tpReal);
+        metalnessFactor = mix(metalnessFactor, 0.55 * tpMetal, tpReal);
+      }
+    #endif
   }`;

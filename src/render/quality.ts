@@ -6,6 +6,7 @@ import { store } from '../core/store';
 import { SET, saveSet } from '../core/settings';
 import { configurePost, type PostSettings } from './post';
 import { CANVAS_AA, PL, R3, requestResize, resize, sun } from './scene';
+import { setMaterialsOn, stepMaterials } from './matload';
 import { setScatterDensity } from './scatter';
 import { setFineDetail } from './terrainlook';
 import { setNodeDetail } from './nodes';
@@ -27,6 +28,8 @@ interface QualityLevel extends PostSettings {
   /** Hoeveel grassprieten en steentjes (0-1), en of grond, water, bomen en bergen fijn getekend worden. */
   scatter: number;
   fine: boolean;
+  /** Echte materialen (foto's van steen, hout, gras, ...) in plaats van berekende patronen, zie matload.ts. */
+  materials: boolean;
   /** Tot welke afstand van de camera (in tegels) bomen hun rijke vorm krijgen (0 = nooit), zie nodes.ts. */
   lushTrees: number;
   /** Hoeveel lampen 's nachts echt licht geven (de lichtvlekken op de grond zijn er altijd). */
@@ -47,6 +50,7 @@ export const LEVELS: Record<string, QualityLevel> = {
     particles: false,
     scatter: 0, // geen grassprieten en steentjes
     fine: false, // eenvoudiger grond, water, bomen en bergen
+    materials: false, // niets extra te laden
     lushTrees: 0,
     lamps: 0, // een nacht kost dan net zoveel als een dag
     carts: CART_CAP.low,
@@ -63,6 +67,7 @@ export const LEVELS: Record<string, QualityLevel> = {
     sharpen: 0.3, // maakt goed dat deze stand met iets minder pixels rekent
     scatter: 0.5,
     fine: true,
+    materials: true,
     lushTrees: 16, // pas als je inzoomt (zoom 1,7 en dichter): dan staan er weinig bomen in beeld
     lamps: 3,
     carts: CART_CAP.mid,
@@ -82,6 +87,7 @@ export const LEVELS: Record<string, QualityLevel> = {
     hdr: true, // felle kleuren: alleen echte lichten gloeien
     scatter: 1,
     fine: true,
+    materials: true,
     // Zodra je een klein beetje inzoomt (zoom 1,1 en dichter). In het gewone overzicht staan er zoveel bomen in
     // beeld dat de rijke vorm bijna twee keer zoveel tekenwerk kost, terwijl je het verschil daar amper ziet.
     lushTrees: 25,
@@ -145,6 +151,7 @@ function customLevel(): QualityLevel {
     hdr: !!g.bloom,
     scatter: g.shadows ? 1 : 0.5,
     fine: (g.scale || 1) >= 0.8,
+    materials: (g.scale || 1) >= 0.8,
     lushTrees: (g.scale || 1) >= 0.8 ? (g.shadows ? 25 : 16) : 0,
     lamps: g.shadows ? 6 : 3,
     carts: CART_CAP.mid,
@@ -177,6 +184,7 @@ function apply(name: string, later?: boolean) {
     }
   }
   configurePost(L);
+  setMaterialsOn(L.materials);
   setScatterDensity(L.scatter);
   setFineDetail(L.fine);
   setNodeDetail(L.fine, L.lushTrees);
@@ -249,6 +257,7 @@ const darkSoon = () => darkness() > 0 || darkness(G.clock + 1) > 0;
  * Tussen de stappen schuift ook de resolutie mee, zodat het niet ineens veel lelijker wordt.
  */
 export function tickQuality(rdt: number) {
+  stepMaterials(rdt);
   if (nightShadersStale && darkSoon()) {
     nightShadersStale = false;
     precompileNightShaders();

@@ -4,7 +4,9 @@ import { TAU } from '../config';
 import { hash2 } from '../util/random';
 import { litShares } from './nightclock';
 import { RAIN_WET, addSnow } from './weather';
-import { SURFACE, sameSurfaceAs, surfaceOfHex, woodShape, type SurfaceKind } from '../util/surfacekind';
+import { LAYER, MATERIALS, NO_LAYER, type MaterialName } from '../data/materials';
+import { PAINT, SURFACE, describeHex, sameSurfaceAs, woodShape, type Surface } from '../util/surfacekind';
+import { useMaterials } from './matload';
 import {
   SURFACE_COLOUR,
   SURFACE_FRAGMENT_PARS,
@@ -14,6 +16,7 @@ import {
   reflectSky,
   surfaceUniforms,
 } from './surface';
+import { unfold } from './unfold';
 
 export { lampSwitchAt, litShares } from './nightclock';
 
@@ -88,7 +91,7 @@ VCMAT_HIT.emissiveIntensity = 0.6;
  * wereldcoördinaten: geen extra vormen en maar één extra plaatje.
  */
 // (een zwakke spiegeling van de lucht: genoeg voor metaal en een natte glans, zonder dat steen gaat glimmen)
-const VCMAT_B = reflectSky(VCMAT.clone(), 0.6);
+const VCMAT_B = useMaterials(reflectSky(VCMAT.clone(), 0.6));
 VCMAT_B.onBeforeCompile = shader => {
   Object.assign(shader.uniforms, surfaceUniforms());
   shader.vertexShader = shader.vertexShader
@@ -338,52 +341,54 @@ const NO_TINT: Tint = [1, 1, 1];
  * hetzelfde dorp. Kleuren die iets betekenen (het dak van de kazerne, de legerkleur, de ondergrond) doen niet mee.
  */
 const PALETTE: { base: string; tints: Tint[] }[] = [
-  // leien: blauwgrijs, donker antraciet, lichter grijs, paarsgrijs
+  // leien: grijs, donker antraciet, lichter en warmer grijs, een zweem paars
   {
-    base: '#566170',
+    base: PAINT.slate,
     tints: [
       [1, 1, 1],
-      [0.82, 0.85, 0.9],
-      [1.14, 1.1, 1.03],
-      [1.03, 0.95, 1.02],
+      [0.84, 0.85, 0.87],
+      [1.14, 1.11, 1.05],
+      [1.02, 0.95, 0.97],
     ],
   },
-  // dakpannen: oranjerood, dieper rood, oranjer, bruiner, verbleekt
+  // dakpannen: terracotta, dieper rood, oranjer, bruiner, verbleekt
   {
-    base: '#a5523e',
+    base: PAINT.tile,
     tints: [
       [1, 1, 1],
-      [0.8, 0.74, 0.76],
-      [1.08, 1.18, 1.12],
-      [0.84, 0.88, 0.92],
-      [1.12, 1.1, 1.08],
+      [0.86, 0.8, 0.8],
+      [1.06, 1.12, 1.08],
+      [0.86, 0.9, 0.92],
+      [1.1, 1.12, 1.12],
     ],
   },
-  // riet: strogeel, verweerd, vers
+  // riet: verweerd strogeel, grijsbruin, vers
   {
-    base: '#b8955a',
+    base: PAINT.thatch,
     tints: [
       [1, 1, 1],
-      [0.85, 0.84, 0.83],
-      [1.06, 1.06, 0.97],
+      [0.82, 0.84, 0.9],
+      [1.08, 1.07, 1.0],
     ],
   },
-  // baksteen: rood, donker paarsbruin, oranjer
+  // baksteen: rood, donker paarsbruin, oranjer, geelbruin
   {
-    base: '#a3553f',
+    base: PAINT.brick,
     tints: [
       [1, 1, 1],
-      [0.8, 0.74, 0.78],
-      [1.07, 1.11, 1.03],
+      [0.83, 0.8, 0.84],
+      [1.08, 1.1, 1.04],
+      [1.1, 1.3, 1.24],
     ],
   },
-  // pleister: zandwit, crème, koeler wit
+  // pleister: kalkwit, crème, koeler wit, oker
   {
-    base: '#e5dbc5',
+    base: PAINT.plaster,
     tints: [
       [1, 1, 1],
       [1.0, 0.95, 0.88],
-      [0.94, 0.97, 1.0],
+      [0.95, 0.97, 1.0],
+      [0.97, 0.87, 0.74],
     ],
   },
 ];
@@ -406,17 +411,55 @@ const hex2 = (v: number) =>
     .toString(16)
     .padStart(2, '0');
 /**
- * Het soort oppervlak van één deel: uit zijn kleur (zie util/surfacekind.ts), bijgestuurd door zijn vorm. Een kei
- * of bol krijgt geen stenen of planken, en dun hout is een balk in plaats van een wand van planken.
+ * Het soort oppervlak en het echte materiaal van één deel: uit zijn kleur (zie util/surfacekind.ts), bijgestuurd door
+ * zijn vorm. Een kei krijgt geen stenen of planken, en dun hout is een balk in plaats van een wand van planken.
  * `shape` is de vorm zoals gemaakt, `placed` dezelfde vorm op zijn plek (voor de maten).
  */
-function surfaceOfPart(c: T3.Color, shape: T3.BufferGeometry, placed: T3.BufferGeometry): SurfaceKind {
-  const kind = surfaceOfHex(hex2(c.r) + hex2(c.g) + hex2(c.b));
-  if (LUMPY_SHAPES.has(shape.type)) return kind === SURFACE.metal ? kind : SURFACE.plain;
-  if (kind !== SURFACE.wood) return kind;
+function surfaceOfPart(c: T3.Color, shape: T3.BufferGeometry, placed: T3.BufferGeometry): Surface {
+  const look = describeHex(hex2(c.r) + hex2(c.g) + hex2(c.b));
+  if (LUMPY_SHAPES.has(shape.type)) {
+    // Een gladde bol (fijnheid 1 of meer) is een koepel: die houdt zijn eigen materiaal
+    const smooth = ((shape as T3.IcosahedronGeometry).parameters?.detail ?? 0) > 0;
+    if (look.kind === SURFACE.metal || smooth) return look;
+    return { kind: SURFACE.plain, material: look.kind === SURFACE.masonry ? 'rots' : null };
+  }
+  if (look.kind !== SURFACE.wood) return look;
   if (!placed.boundingBox) placed.computeBoundingBox();
   const size = placed.boundingBox!.getSize(tmpV3); // (net uitgerekend)
-  return woodShape(size.x, size.z, size.y);
+  const kind = woodShape(size.x, size.z, size.y);
+  if (kind === SURFACE.plain) return { kind, material: 'aarde' };
+  return { kind, material: kind === SURFACE.wood ? look.material : 'balk' };
+}
+// Hout heeft een nerf: die moet langs de balk lopen
+const WITH_GRAIN = new Set<MaterialName | null>(['planken', 'balk']);
+/**
+ * Vult voor één deel per hoekpunt vier getallen in: de plek op het plaatje van het materiaal (opzij en omhoog), de
+ * laag van dat materiaal op de videokaart, en het soort patroon voor als de plaatjes er (nog) niet zijn.
+ */
+function bakeSurface(
+  out: Float32Array,
+  start: number,
+  mesh: SolidMesh,
+  matrix: T3.Matrix4,
+  placed: T3.BufferGeometry,
+  seed: number,
+): void {
+  const { kind, material } = surfaceOfPart(mesh.material.color, mesh.geometry, placed);
+  const layer = material ? LAYER[material] : NO_LAYER,
+    tiles = material ? MATERIALS[layer].tiles : 1,
+    grain = WITH_GRAIN.has(material);
+  const spots = unfold(mesh.geometry, matrix, placed, grain);
+  // Elk gebouw begint op een andere plek in het plaatje, en elke balk ook: anders zie je steeds dezelfde steen of knoest
+  const e = matrix.elements,
+    shiftX = hash01(seed, 60) + (grain ? hash2(e[12] * 57 + seed, e[13] * 91 + e[14] * 33, 5) * 7 : 0),
+    shiftY = grain ? hash2(e[14] * 71 + seed, e[13] * 37 + e[12] * 13, 6) * 7 : 0;
+  for (let i = 0; i < spots.length / 2; i++) {
+    const t = (start + i) * 4;
+    out[t] = spots[i * 2] / tiles + shiftX;
+    out[t + 1] = spots[i * 2 + 1] / tiles + shiftY;
+    out[t + 2] = layer;
+    out[t + 3] = kind;
+  }
 }
 /**
  * Eén vorm met kleuren per hoekpunt uit losse delen, elk met zijn eigen plaatsing (matrix). Met `shade`
@@ -457,8 +500,8 @@ function bakeColours(items: [SolidMesh, T3.Matrix4][], shade: boolean, seed?: nu
   const pos = new Float32Array(n * 3),
     nrm = new Float32Array(n * 3),
     col = new Float32Array(n * 3),
-    // Het soort oppervlak per hoekpunt (alleen gebouwen: figuren hebben geen patroon)
-    surf = shade ? new Float32Array(n) : null;
+    // Het oppervlak per hoekpunt (alleen gebouwen: figuren hebben geen patroon), zie bakeSurface
+    surf = shade ? new Float32Array(n * 4) : null;
   let k = 0;
   gs.forEach(([q, c], part) => {
     const cnt = q.attributes.position.count,
@@ -467,7 +510,7 @@ function bakeColours(items: [SolidMesh, T3.Matrix4][], shade: boolean, seed?: nu
       tint = family == null || !tints ? NO_TINT : tints[family];
     pos.set(p, k * 3);
     nrm.set((q.attributes.normal as T3.BufferAttribute).array, k * 3);
-    surf?.fill(surfaceOfPart(c, items[part][0].geometry, q), k, k + cnt);
+    if (surf) bakeSurface(surf, k, items[part][0], items[part][1], q, seed ?? 0);
     for (let i = 0; i < cnt; i += 3) {
       // Per driehoek: liggende vlakken (vloeren, platen, daken) houden hun volle kleur
       const flat =
@@ -496,7 +539,7 @@ function bakeColours(items: [SolidMesh, T3.Matrix4][], shade: boolean, seed?: nu
   mg.setAttribute('position', new T3.BufferAttribute(pos, 3));
   mg.setAttribute('normal', new T3.BufferAttribute(nrm, 3));
   mg.setAttribute('color', new T3.BufferAttribute(col, 3));
-  if (surf) mg.setAttribute('surf', new T3.BufferAttribute(surf, 1));
+  if (surf) mg.setAttribute('surf', new T3.BufferAttribute(surf, 4));
   mg.computeBoundingSphere();
   // Deze vorm hoort bij precies één model: weg ermee als het model weggaat (zie disposeMerged)
   mg.userData.merged = true;
@@ -652,7 +695,8 @@ export function gOct(): T3.BufferGeometry {
 }
 /** Een hoekpunt in 3D: [x, y, z]. */
 type Vec3 = [number, number, number];
-const GPRISM = (() => {
+/** Een liggend prisma van 1 bij 1 bij 1 met de nok in de lengte (x): de vorm van een eenvoudig zadeldak. */
+export const GPRISM = (() => {
   const g = new T3.BufferGeometry(),
     v: number[] = [],
     P = (x: number, y: number, z: number) => v.push(x, y, z);
@@ -679,7 +723,8 @@ const GPRISM = (() => {
   g.computeVertexNormals();
   return g;
 })();
-const GPYR = (() => {
+/** Een piramide van 1 bij 1 bij 1: een spits of schilddak. */
+export const GPYR = (() => {
   const g = new T3.ConeGeometry(Math.SQRT1_2, 1, 4);
   g.rotateY(Math.PI / 4);
   g.translate(0, 0.5, 0);
@@ -784,17 +829,25 @@ export function roundBx(
   return mk(shape, M_(c), g, x, y, z, w, h, d);
 }
 // Muurkleuren: alleen deze blokken zijn muren (en geen tonnen, kisten of schoorstenen)
-const WALLS = new Set([
-  '#e5dbc5',
-  '#a3553f',
-  '#aaa69b',
-  '#86837b',
-  '#b8b9b2',
-  '#c6a479',
-  '#e9ecee',
-  '#8a6a44',
+const WALLS = new Set<string>([
+  PAINT.plaster,
+  PAINT.brick,
+  PAINT.stone,
+  PAINT.stoned,
+  PAINT.ashlar,
+  PAINT.concrete,
+  PAINT.clay,
+  PAINT.white,
+  PAINT.wood,
 ]);
-const STONEY = new Set(['#e5dbc5', '#a3553f', '#aaa69b', '#86837b', '#c6a479', '#e9ecee']);
+const STONEY = new Set<string>([
+  PAINT.plaster,
+  PAINT.brick,
+  PAINT.stone,
+  PAINT.stoned,
+  PAINT.clay,
+  PAINT.white,
+]);
 // Plint (donker, iets breder) onderaan, en op steen en pleister lichte hoekstenen op de vier hoeken
 function wallTrim(
   g: T3.Object3D,
@@ -903,19 +956,6 @@ export const cy = (
   seg = 10,
   rt?: number,
 ) => mk(gCyl(rt ?? r, r, seg), M_(c), g, x, y, z, 1, h, 1);
-export function cn(g: T3.Object3D, r: number, h: number, c: Paint, x = 0, y = 0, z = 0, seg = 10) {
-  const cone = mk(gCyl(0, r, seg), M_(c), g, x, y, z, 1, h, 1);
-  // Grote kegels zijn daken (hutten, tenten): een paar ringen geven lagen riet of huid
-  if (detail && typeof c === 'string' && r >= 0.3 && h >= 0.3) {
-    const dark = darker(c);
-    for (const t of [0.16, 0.38, 0.6]) {
-      const rb = r * (1 - t) * 1.04,
-        rt = r * (1 - t - 0.06) * 1.04;
-      mk(gCyl(rt, rb, seg), mat(dark), g, x, y + t * h, z, 1, h * 0.06, 1);
-    }
-  }
-  return cone;
-}
 /**
  * Een bol. Fijnheid 0 blijft hoekig: dat zijn keien, kruinen en klonten. Een bol die rond bedoeld is (1 of
  * meer) maken we van dichtbij een stap fijner, zodat je aan de rand geen hoeken meer ziet; heel kleine
@@ -923,22 +963,6 @@ export function cn(g: T3.Object3D, r: number, h: number, c: Paint, x = 0, y = 0,
  */
 export const sp = (g: T3.Object3D, r: number, c: Paint, x = 0, y = 0, z = 0, d = 0, sy = 1) =>
   mk(gIco(detail && d === 1 && r >= 0.06 ? 2 : d), M_(c), g, x, y, z, r, r * sy, r);
-export function gr(g: T3.Object3D, w: number, h: number, d: number, c: Paint, x = 0, y = 0, z = 0, ry = 0) {
-  const roof = mk(GPRISM, M_(c), g, x, y, z, w, h, d, ry);
-  if (detail && typeof c === 'string' && h > 0.15 && w * d > 0.15) {
-    roofCourses(g, w, h, d, c, x, y, z, ry);
-    // Nokbalk bovenop en een daklijst langs de twee onderranden
-    const dark = mat(darker(c)),
-      cs = Math.cos(ry),
-      sn = Math.sin(ry);
-    mk(GB, dark, g, x, y + h - 0.01, z, w * 1.03, 0.035, 0.06, ry);
-    for (const side of [1, -1])
-      mk(GB, dark, g, x + sn * side * d * 0.5, y - 0.02, z + cs * side * d * 0.5, w * 1.03, 0.03, 0.035, ry);
-  }
-  return roof;
-}
-// Rijen dakpannen (of lagen riet): dunne latjes evenwijdig aan de nok, op beide dakvlakken.
-// Het dak is zo geen glad vlak meer maar heeft reliëf, bij elk gebouw met een zadeldak.
 const DARKER: Record<string, string> = {};
 // (een donkere plint of lichte hoeksteen is van hetzelfde materiaal als de muur: zie sameSurfaceAs)
 function tintOf(cache: Record<string, string>, c: string, make: (colour: T3.Color) => T3.Color): string {
@@ -948,90 +972,10 @@ function tintOf(cache: Record<string, string>, c: string, make: (colour: T3.Colo
   return (cache[c] = tint);
 }
 const WHITE = new T3.Color('#ffffff');
-const darker = (c: string) => tintOf(DARKER, c, colour => colour.multiplyScalar(0.8));
+/** Dezelfde kleur (en hetzelfde materiaal), wat donkerder of lichter: voor een plint, een nok of een hoeksteen. */
+export const darker = (c: string) => tintOf(DARKER, c, colour => colour.multiplyScalar(0.8));
 const LIGHTER: Record<string, string> = {};
-const lighter = (c: string) => tintOf(LIGHTER, c, colour => colour.lerp(WHITE, 0.22));
-const courseTilt = new T3.Euler(0, 0, 0, 'YXZ');
-function roofCourses(
-  g: T3.Object3D,
-  w: number,
-  h: number,
-  d: number,
-  c: string,
-  x: number,
-  y: number,
-  z: number,
-  ry: number,
-) {
-  const dark = darker(c),
-    tilt = Math.atan2(h, d / 2),
-    rows = Math.max(2, Math.round(Math.hypot(h, d / 2) / 0.11)),
-    cosY = Math.cos(ry),
-    sinY = Math.sin(ry);
-  for (const side of [1, -1])
-    for (let r = 0; r < rows; r++) {
-      const t = (r + 0.35) / rows, // van de dakrand (0) naar de nok (1)
-        lz = side * (0.5 - t * 0.5) * d,
-        ly = t * h,
-        o = mk(GB, mat(dark), g, x + sinY * lz, y + ly, z + cosY * lz, w * 1.01, 0.014, 0.035);
-      courseTilt.set(side * tilt, ry, 0);
-      o.rotation.copy(courseTilt);
-    }
-}
-export const pr = (g: T3.Object3D, w: number, h: number, d: number, c: Paint, x = 0, y = 0, z = 0, ry = 0) =>
-  mk(GPYR, M_(c), g, x, y, z, w, h, d, ry);
-// Ramen op de twee kanten die naar de camera wijzen, met een licht kozijn en een vensterbank
-const FRAME = '#e3dccb';
-export function wins(
-  g: T3.Object3D,
-  w: number,
-  d: number,
-  y: number,
-  h: number,
-  n: number,
-  cx = 0,
-  cz = 0,
-  wd = 0.12,
-) {
-  for (let i = 0; i < n; i++) {
-    const u = -w / 2 + (w * (i + 0.5)) / n;
-    bx(g, wd + 0.035, h + 0.035, 0.012, FRAME, cx + u, y - 0.0175, cz + d / 2 + 0.002);
-    bx(g, wd + 0.05, 0.022, 0.035, FRAME, cx + u, y - 0.03, cz + d / 2 + 0.012);
-    bx(g, wd, h, 0.02, WIN, cx + u, y, cz + d / 2 + 0.005);
-    const v = -d / 2 + (d * (i + 0.5)) / n;
-    bx(g, 0.012, h + 0.035, wd + 0.035, FRAME, cx + w / 2 + 0.002, y - 0.0175, cz + v);
-    bx(g, 0.035, 0.022, wd + 0.05, FRAME, cx + w / 2 + 0.012, y - 0.03, cz + v);
-    bx(g, 0.02, h, wd, WIN, cx + w / 2 + 0.005, y, cz + v);
-    // Luiken naast elk raam, als daar ruimte voor is, en een kruisje van roeden in het glas
-    if (detail && w / n - wd > 0.09 && d / n - wd > 0.09) {
-      for (const sgn of [-1, 1]) {
-        bx(g, 0.035, h + 0.01, 0.014, SHUTTER, cx + u + sgn * (wd / 2 + 0.03), y, cz + d / 2 + 0.004);
-        bx(g, 0.014, h + 0.01, 0.035, SHUTTER, cx + w / 2 + 0.004, y, cz + v + sgn * (wd / 2 + 0.03));
-      }
-      bx(g, 0.008, h, 0.006, FRAME, cx + u, y, cz + d / 2 + 0.018);
-      bx(g, wd, 0.008, 0.006, FRAME, cx + u, y + h / 2, cz + d / 2 + 0.018);
-      bx(g, 0.006, h, 0.008, FRAME, cx + w / 2 + 0.018, y, cz + v);
-      bx(g, 0.006, 0.008, wd, FRAME, cx + w / 2 + 0.018, y + h / 2, cz + v);
-    }
-  }
-}
-const SHUTTER = '#4b5a3e';
-export function door(
-  g: T3.Object3D,
-  _w: number,
-  d: number,
-  dw = 0.16,
-  dh = 0.26,
-  c: Paint = '#4a3523',
-  x = 0,
-) {
-  bx(g, dw, dh, 0.03, c, x, 0, d / 2 + 0.01);
-  if (!detail) return;
-  // Kozijn eromheen, een stoepje ervoor en een klink
-  bx(g, dw + 0.04, dh + 0.02, 0.02, FRAME, x, 0, d / 2 + 0.004);
-  bx(g, dw + 0.08, 0.025, 0.1, C.stoned, x, 0, d / 2 + 0.06);
-  bx(g, 0.02, 0.02, 0.02, C.bronze, x + dw * 0.32, dh * 0.45, d / 2 + 0.03);
-}
+export const lighter = (c: string) => tintOf(LIGHTER, c, colour => colour.lerp(WHITE, 0.22));
 export function flagpole(g: T3.Object3D, x: number, y: number, z: number, h = 0.7, c: Paint = paint.team) {
   cy(g, 0.015, h, '#5d5348', x, y, z, 5);
   const f = bx(g, 0.26, 0.15, 0.015, c, x + 0.13, y + h - 0.17, z);
@@ -1100,25 +1044,11 @@ export function flame(g: T3.Object3D, x: number, y: number, z: number, s = 1, op
 export function fireFlicker(t: number) {
   FIREM.color.setHSL(0.07 + 0.01 * Math.sin(t * 13), 1, 0.6);
 }
-export const C = {
-  wood: '#8a6a44',
-  woodd: '#5f4630',
-  thatch: '#b8955a',
-  stone: '#aaa69b',
-  stoned: '#86837b',
-  plaster: '#e5dbc5',
-  slate: '#566170',
-  tile: '#a5523e',
-  brick: '#a3553f',
-  metal: '#8e979f',
-  dmetal: '#4c5359',
-  concrete: '#b8b9b2',
-  glass: '#6fa7c4',
-  clay: '#c6a479',
-  bronze: '#b9853a',
-  white: '#e9ecee',
-  soil: '#6e5236',
-};
+/** De vaste kleuren van de bouwdoos. */
+export const C: Record<keyof typeof PAINT, string> = PAINT;
+// Daken, ramen en deuren staan in hun eigen bestand, maar horen bij de bouwdoos
+export { cn, gr, pr } from './roofs';
+export { door, windowAt, wins } from './openings';
 export const GLASS = new T3.MeshStandardMaterial({
   color: '#7ab3cf',
   roughness: 0.15,

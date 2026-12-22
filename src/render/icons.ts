@@ -5,6 +5,7 @@ import { B } from '../data/buildings';
 import { G } from '../game/state';
 import { roadTier } from '../game/upgrades';
 import { bx } from './kit';
+import { withoutMaterials } from './matload';
 import { makeBuilding } from './models';
 import { FOEK, makeUnit, makeVillager } from './people';
 import { RC } from './terrain';
@@ -39,7 +40,7 @@ function snap(obj: T3.Object3D, size = 128, zoom = 1): string {
   ICAM.position.set(c.x + r * 3, c.y + r * 2.6, c.z + r * 3);
   ICAM.lookAt(c);
   IR.setClearColor(0x000000, 0);
-  IR.render(IS, ICAM);
+  withoutMaterials(() => IR!.render(IS!, ICAM!));
   const url = IR.domElement.toDataURL();
   IS.remove(obj);
   return url;

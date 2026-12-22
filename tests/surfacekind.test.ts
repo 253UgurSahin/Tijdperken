@@ -1,21 +1,21 @@
 // Tests voor het soort oppervlak bij een kleur: baksteen wordt metselwerk, bruin wordt hout, en een draak blijft effen.
 import { describe, expect, it } from 'vitest';
-import { SURFACE, sameSurfaceAs, surfaceOfHex } from '../src/util/surfacekind';
+import { PAINT, SURFACE, sameSurfaceAs, surfaceOfHex } from '../src/util/surfacekind';
 
 describe('soort oppervlak bij een kleur', () => {
   it('kent de vaste kleuren van de bouwdoos', () => {
-    expect(surfaceOfHex('#a3553f')).toBe(SURFACE.masonry);
-    expect(surfaceOfHex('#8a6a44')).toBe(SURFACE.wood);
-    expect(surfaceOfHex('#566170')).toBe(SURFACE.tiles);
-    expect(surfaceOfHex('#b8955a')).toBe(SURFACE.thatch);
-    expect(surfaceOfHex('#e5dbc5')).toBe(SURFACE.plaster);
-    expect(surfaceOfHex('#8e979f')).toBe(SURFACE.metal);
-    expect(surfaceOfHex('#6e5236')).toBe(SURFACE.plain); // aarde is bruin, maar geen hout
+    expect(surfaceOfHex(PAINT.brick)).toBe(SURFACE.masonry);
+    expect(surfaceOfHex(PAINT.wood)).toBe(SURFACE.wood);
+    expect(surfaceOfHex(PAINT.slate)).toBe(SURFACE.tiles);
+    expect(surfaceOfHex(PAINT.thatch)).toBe(SURFACE.thatch);
+    expect(surfaceOfHex(PAINT.plaster)).toBe(SURFACE.plaster);
+    expect(surfaceOfHex(PAINT.metal)).toBe(SURFACE.metal);
+    expect(surfaceOfHex(PAINT.soil)).toBe(SURFACE.plain); // aarde is bruin, maar geen hout
   });
 
   it('maakt geen verschil tussen hoofdletters, kleine letters en het hekje', () => {
-    expect(surfaceOfHex('A3553F')).toBe(SURFACE.masonry);
-    expect(surfaceOfHex('#A3553F')).toBe(SURFACE.masonry);
+    expect(surfaceOfHex(PAINT.brick.slice(1).toUpperCase())).toBe(SURFACE.masonry);
+    expect(surfaceOfHex(PAINT.brick.toUpperCase())).toBe(SURFACE.masonry);
   });
 
   it('raadt onbekende kleuren naar hun tint', () => {
@@ -32,13 +32,13 @@ describe('soort oppervlak bij een kleur', () => {
   });
 
   it('een afgeleide tint krijgt het oppervlak van zijn basiskleur', () => {
-    sameSurfaceAs('#82442f', '#a3553f'); // de donkere plint van een bakstenen muur
+    sameSurfaceAs('#82442f', PAINT.brick); // de donkere plint van een bakstenen muur
     expect(surfaceOfHex('#82442f')).toBe(SURFACE.masonry);
   });
 
   it('een afgeleide tint overschrijft nooit een vaste kleur', () => {
-    sameSurfaceAs('#8a6a44', '#a3553f');
-    expect(surfaceOfHex('#8a6a44')).toBe(SURFACE.wood);
+    sameSurfaceAs(PAINT.wood, PAINT.brick);
+    expect(surfaceOfHex(PAINT.wood)).toBe(SURFACE.wood);
   });
 
   it('onzin geeft een effen oppervlak in plaats van een fout', () => {

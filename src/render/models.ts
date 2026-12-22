@@ -89,7 +89,7 @@ const MODELS: Record<string, ModelFn> = {
       door(g, 0, 0.9, 0.3, 0.38, '#3b2a1a');
       for (let k = 0; k < 3; k++) {
         const a2 = k * 2.1;
-        cy(g, 0.03, 0.5, '#5f4630', Math.cos(a2) * 0.1, 1.3, Math.sin(a2) * 0.1, 5);
+        cy(g, 0.03, 0.5, C.woodd, Math.cos(a2) * 0.1, 1.3, Math.sin(a2) * 0.1, 5);
       }
       for (const [x, z] of [
         [0.6, 0.7],
@@ -277,7 +277,7 @@ const MODELS: Record<string, ModelFn> = {
   },
   // ---- Sfeer: versiering (zie data/charm.ts) ----
   flowerbed(g) {
-    cy(g, 0.4, 0.08, '#6e5236', 0, 0, 0, 10); // aarde
+    cy(g, 0.4, 0.08, C.soil, 0, 0, 0, 10); // aarde
     cy(g, 0.42, 0.05, '#8a7a62', 0, 0, 0, 10, 0.42); // rand van steentjes
     const colours = ['#e2574c', '#f2c94c', '#f4f1e8', '#c46bd1', '#e2574c', '#f2c94c', '#f4f1e8'];
     for (let k = 0; k < 7; k++) {
@@ -290,7 +290,7 @@ const MODELS: Record<string, ModelFn> = {
   },
   totem(g) {
     cy(g, 0.2, 0.06, C.stoned, 0, 0, 0, 8);
-    const faces = ['#a5523e', '#c08a3e', '#5f8f8a'];
+    const faces = [C.tile, '#c08a3e', '#5f8f8a'];
     for (let k = 0; k < 3; k++) {
       cy(g, 0.13, 0.36, C.wood, 0, 0.06 + k * 0.36, 0, 8);
       bx(g, 0.2, 0.08, 0.04, faces[k], 0, 0.22 + k * 0.36, 0.12); // geschilderde mond
@@ -298,7 +298,7 @@ const MODELS: Record<string, ModelFn> = {
       sp(g, 0.035, '#f4ecda', 0.05, 0.31 + k * 0.36, 0.12);
     }
     bx(g, 0.62, 0.06, 0.12, '#c08a3e', 0, 1.02, 0); // vleugels bovenop
-    cn(g, 0.12, 0.2, '#a5523e', 0, 1.14, 0, 6);
+    cn(g, 0.12, 0.2, C.tile, 0, 1.14, 0, 6);
   },
   well(g) {
     cy(g, 0.32, 0.34, C.stone, 0, 0, 0, 10);
@@ -308,7 +308,7 @@ const MODELS: Record<string, ModelFn> = {
     bx(g, 0.05, 0.5, 0.05, C.woodd, 0.27, 0.34, 0);
     cy(g, 0.035, 0.6, C.wood, -0.3, 0.74, 0, 6).rotation.z = Math.PI / 2; // as om het touw op te winden
     gr(g, 0.74, 0.22, 0.5, C.thatch, 0, 0.86, 0); // dakje
-    cy(g, 0.07, 0.1, '#8a6a44', 0.12, 0.5, 0, 8); // emmer
+    cy(g, 0.07, 0.1, C.wood, 0.12, 0.5, 0, 8); // emmer
   },
   temple(g, a) {
     if (a <= 2) {
@@ -448,7 +448,7 @@ const MODELS: Record<string, ModelFn> = {
     bx(g, 0.18, 0.16, 0.18, '#8b6a40', 0.15, 0.06, -0.12);
     for (let k = 0; k < 3; k++)
       cy(g, 0.05, 0.5, '#7a5a36', 0.2, 0.08 + k * 0.09, 0.18).rotation.z = Math.PI / 2;
-    cy(g, 0.08, 0.2, '#8a6a44', 0.32, 0.06, -0.3, 8, 0.07); // ton
+    cy(g, 0.08, 0.2, C.wood, 0.32, 0.06, -0.3, 8, 0.07); // ton
     bx(g, 0.96, 0.03, 0.06, '#4e3a2c', 0, 0.76, 0); // nok van het dak
   },
   farm(g) {
@@ -1033,7 +1033,7 @@ const MODELS: Record<string, ModelFn> = {
     for (const e of [-0.17, 0.17]) bx(g, 0.05, 0.34, 0.05, C.woodd, e, 0.18, 0.44);
     const ore: [number, number, string][] = [
       [0.65, 0.1, '#b87333'],
-      [0.75, 0.35, '#8e979f'],
+      [0.75, 0.35, C.metal],
       [0.6, 0.45, '#7a5a3a'],
     ];
     for (const [x, z, c] of ore) mk(gDod(), mat(c), g, x, 0.07, z, 0.12, 0.08, 0.12);
@@ -1307,7 +1307,7 @@ const MODELS: Record<string, ModelFn> = {
       bx(g, 0.05, 0.05, 0.71, geel, 0.25, y, 0.575);
       bx(g, 0.05, 0.05, 0.71, geel, 0.9, y, 0.575);
     }
-    bx(g, 0.2, 0.03, 0.65, '#4c5359', 0.32, 0.72, 0.575);
+    bx(g, 0.2, 0.03, 0.65, C.dmetal, 0.32, 0.72, 0.575);
     // De mech in de stelling is een stilstaand beeld: alle losse stukken (zo'n twintig) samen tot één vorm
     const figure = makeUnit('mech', false),
       m = mergeWhole(figure) || figure;
