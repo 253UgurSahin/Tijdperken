@@ -3,24 +3,8 @@ import type { Building, RivalBuilding } from '../types';
 import * as T3 from 'three';
 import { B } from '../data/buildings';
 import { bush, flowers, hedge, tuft, yardTree } from './greens';
-import {
-  C,
-  CYANM,
-  GLASS,
-  GB,
-  VIOLETM,
-  WIN,
-  bx,
-  cn,
-  cy,
-  detail,
-  gTorus,
-  gr,
-  isMesh,
-  mat,
-  mk,
-  sp,
-} from './kit';
+import { C, CYANM, GB, VIOLETM, WIN, bx, cn, cy, detail, gTorus, gr, isMesh, mat, mk, sp } from './kit';
+import { PANEL, glassDome, glassFacade } from './modernparts';
 
 /** De welvaart om te tekenen: die van je eigen huis, anders Eenvoudig (rivalen, pictogrammen, het voorbeeld). */
 export function homeGradeOf(b?: Building | RivalBuilding | null): number {
@@ -398,12 +382,14 @@ function greenery(g: T3.Object3D, type: string, sy: number): void {
     }
   else if (type === 'arcology')
     for (let i = 0; i < 3; i++) {
-      const edge = (1.7 - i * 0.34) / 2 - 0.07,
-        y = (i + 1) * 0.6 * sy + 0.06;
-      for (const u of [-0.35, 0, 0.35]) {
-        sp(g, 0.04, FLOWERS[(i + Math.round(u * 4) + 4) % 4], u * (1 - i * 0.2), y, edge);
-        sp(g, 0.04, FLOWERS[(i + 1) % 4], edge, y, u * (1 - i * 0.2));
+      // Een strook bloemen langs de rand van het terras, aan de voorkant en aan de rechterkant
+      const edge = (1.7 - i * 0.34) / 2 - 0.1,
+        spots: [number, number][] = [];
+      for (let k = 0; k < 14; k++) {
+        const u = (k / 13 - 0.5) * edge * 1.7;
+        spots.push([u, edge], [edge, u]);
       }
+      flowers(g, 'terras' + i, spots, [FLOWERS[i], FLOWERS[i + 1]], (i + 1) * 0.6 * sy + 0.015, 0.9);
     }
 }
 
@@ -492,25 +478,22 @@ function annex(g: T3.Object3D, type: string, s: HomeShape, sy: number): void {
       // Een penthouse: een extra (kleinere) verdieping bovenop, in de kleur van de gevel met een glazen band
       // en een donkere dakrand (zoals de extra laag van de arcologie), zodat hij bij het huis hoort
       const y = s.eave * sy;
-      bx(g, 0.5, 0.34, 0.46, s.wall, -0.14, y, 0.12);
-      bx(g, 0.52, 0.16, 0.48, GLASS, -0.14, y + 0.1, 0.12);
-      bx(g, 0.56, 0.04, 0.52, '#4a4f57', -0.14, y + 0.34, 0.12);
-      bx(g, 0.48, 0.02, 0.44, s.roof, -0.14, y + 0.375, 0.12);
+      glassFacade(g, { x: -0.14, y, z: 0.12, w: 0.48, h: 0.3, d: 0.44 }, 1, 0.12, PANEL.white);
+      bx(g, 0.6, 0.035, 0.56, C.concrete, -0.14, y + 0.3, 0.12);
       break;
     }
     case 'towerblock': {
       // Een glazen paviljoen (een café) aan de voet van de toren
-      bx(g, 0.3, 0.42, 0.95, s.wall, 0.8, 0, 0.05);
-      bx(g, 0.32, 0.22, 0.97, GLASS, 0.8, 0.1, 0.05);
-      bx(g, 0.36, 0.04, 1.0, C.white, 0.8, 0.42, 0.05);
+      glassFacade(g, { x: 0.8, y: 0.03, z: 0.05, w: 0.28, h: 0.36, d: 0.92 }, 1, 0.14, PANEL.dark);
+      bx(g, 0.38, 0.035, 1.02, PANEL.white, 0.8, 0.39, 0.05);
       break;
     }
     case 'arcology': {
       // Een extra woonlaag bovenop, met een glazen band
       const y = s.eave * sy;
-      bx(g, 0.44, 0.36, 0.44, s.wall, 0, y, 0);
-      bx(g, 0.46, 0.14, 0.46, GLASS, 0, y + 0.13, 0);
-      bx(g, 0.4, 0.04, 0.4, s.roof, 0, y + 0.36, 0);
+      glassFacade(g, { x: 0, y, z: 0, w: 0.44, h: 0.36, d: 0.44 }, 1, 0.14, PANEL.white);
+      bx(g, 0.5, 0.035, 0.5, PANEL.white, 0, y + 0.36, 0);
+      bx(g, 0.42, 0.02, 0.42, C.grass, 0, y + 0.39, 0);
       break;
     }
   }
@@ -560,9 +543,9 @@ function rooftop(g: T3.Object3D, type: string, s: HomeShape, sy: number): void {
         [-half, 0, 0.02, 0.84],
       ])
         bx(g, w, 0.02, d, C.dmetal, x, y + 0.12, z);
-      bx(g, 0.28, 0.03, 0.8, '#6fae58', 0.27, y - 0.04, 0); // daktuin
+      bx(g, 0.28, 0.03, 0.8, C.grass, 0.27, y - 0.04, 0); // daktuin
       cy(g, 0.012, 0.3, C.dmetal, 0.25, y, 0.28, 4);
-      cn(g, 0.17, 0.08, '#e2574c', 0.25, y + 0.28, 0.28, 8);
+      cn(g, 0.17, 0.08, '#a8543f', 0.25, y + 0.28, 0.28, 8);
       for (const [x, z] of [
         [0.33, -0.05],
         [0.12, 0.34],
@@ -575,8 +558,11 @@ function rooftop(g: T3.Object3D, type: string, s: HomeShape, sy: number): void {
     case 'towerblock': {
       // Een glazen koepel met een gloeiende ring, en een daktuin
       const y = s.eave * sy + 0.1;
-      sp(g, 0.34, GLASS, -0.15, y, -0.12, 1, 0.75);
-      mk(gTorus(0.35, 0.025, 4, 24), CYANM, g, -0.15, y + 0.02, -0.12, 1, 1, 1).rotation.x = Math.PI / 2;
+      cy(g, 0.38, 0.05, PANEL.white, -0.12, y - 0.06, -0.12, 18);
+      bush(g, 0.15, -0.16, y + 0.06, -0.1, C.leaf);
+      bush(g, 0.11, 0.02, y + 0.05, -0.2, C.leafdark);
+      glassDome(g, -0.12, y - 0.02, -0.12, 0.36, 0.8);
+      mk(gTorus(0.385, 0.006, 4, 32), CYANM, g, -0.12, y - 0.01, -0.12, 1, 1, 1).rotation.x = Math.PI / 2;
       for (const [x, z] of [
         [0.38, 0.35],
         [0.42, -0.3],
@@ -587,8 +573,9 @@ function rooftop(g: T3.Object3D, type: string, s: HomeShape, sy: number): void {
     case 'arcology': {
       // Een glazen koepel op de bovenste laag, met een paarse ring
       const y = s.eave * sy + 0.4;
-      sp(g, 0.24, GLASS, 0, y, 0, 1, 0.8);
-      mk(gTorus(0.24, 0.02, 4, 24), VIOLETM, g, 0, y + 0.02, 0, 1, 1, 1).rotation.x = Math.PI / 2;
+      bush(g, 0.11, 0, y + 0.06, 0, C.leaf);
+      glassDome(g, 0, y - 0.02, 0, 0.24, 0.85);
+      mk(gTorus(0.25, 0.006, 4, 32), VIOLETM, g, 0, y, 0, 1, 1, 1).rotation.x = Math.PI / 2;
       break;
     }
   }

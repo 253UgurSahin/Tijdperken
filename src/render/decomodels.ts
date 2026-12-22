@@ -17,17 +17,18 @@ import {
   flame,
   GB,
   gCyl,
-  GLASS,
   gr,
+  gTorus,
   mat,
+  mergeStatic,
   mk,
-  PINKM,
   pr,
   sp,
   VIOLETM,
   WIN,
   wins,
 } from './kit';
+import { glassDome, PANEL } from './modernparts';
 import type { ModelFn } from './modeltypes';
 import { bronzeSoldier } from './statue';
 
@@ -352,30 +353,52 @@ export const DECO_MODELS: Record<string, ModelFn> = {
     }
   },
   hologram(g) {
-    cy(g, 0.42, 0.12, C.concrete, 0, 0, 0, 12);
-    cy(g, 0.36, 0.02, '#3f6f80', 0, 0.11, 0, 12);
-    cy(g, 0.08, 0.3, C.dmetal, 0, 0.12, 0, 8);
-    const ring = cy(g, 0.26, 0.03, CYANM, 0, 0.6, 0, 16);
-    ring.userData.spin = 1;
-    sp(g, 0.14, CYANM, 0, 0.84, 0, 1); // lichtbol
-    cy(g, 0.02, 0.5, CYANM, 0, 0.42, 0, 4);
+    // Een lage ronde bak met een projector; erboven draait een wereldbol van licht
+    cy(g, 0.46, 0.05, C.concrete, 0, 0, 0, 20);
+    cy(g, 0.4, 0.1, PANEL.white, 0, 0.04, 0, 20);
+    cy(g, 0.33, 0.012, C.water, 0, 0.136, 0, 18);
+    cy(g, 0.17, 0.12, PANEL.dark, 0, 0.05, 0, 14, 0.1);
+    cy(g, 0.07, 0.014, CYANM, 0, 0.168, 0, 12);
+    const globe = new T3.Group();
+    globe.position.y = 0.56;
+    globe.userData.spin = 0.5;
+    sp(globe, 0.17, mat('#8fdcea', { t: 1, o: 0.3, r: 0.1 }), 0, 0, 0, 1).castShadow = false;
+    // Lengte- en breedtecirkels van dunne lijntjes licht
+    for (let k = 0; k < (detail ? 4 : 2); k++)
+      mk(gTorus(0.2, 0.004, 4, 28), CYANM, globe, 0, 0, 0, 1, 1, 1).rotation.y = (k / 4) * Math.PI;
+    for (const y of detail ? [-0.1, 0, 0.1] : [0]) {
+      const r = Math.sqrt(1 - (y / 0.2) ** 2);
+      mk(gTorus(0.2, 0.004, 4, 28), CYANM, globe, 0, y, 0, r, r, 1).rotation.x = Math.PI / 2;
+    }
+    mergeStatic(globe);
+    g.add(globe);
   },
   stargarden(g) {
-    bx(g, 1.9, 0.08, 1.9, C.concrete);
-    cy(g, 0.84, 0.05, C.soil, 0, 0.06, 0, 24);
-    cy(g, 0.87, 0.06, C.metal, 0, 0.04, 0, 24);
-    // Een ijle koepel van staal met glas ertussen, en een tuin eronder
-    sp(g, 0.82, GLASS, 0, 0.12, 0, 1, 0.75);
+    // Een tuin onder een glazen koepel, met planten die nergens anders groeien
+    bx(g, 1.9, 0.06, 1.9, C.paving);
+    cy(g, 0.88, 0.1, PANEL.white, 0, 0.02, 0, 24);
+    cy(g, 0.8, 0.012, C.grass, 0, 0.115, 0, 24);
+    mk(gTorus(0.885, 0.008, 4, 40), VIOLETM, g, 0, 0.1, 0, 1, 1, 1).rotation.x = Math.PI / 2;
+    cy(g, 0.24, 0.008, C.water, 0.26, 0.127, 0.3, 14);
+    bx(g, 0.16, 0.01, 1.2, C.gravel, -0.14, 0.12, 0.1, 0.5);
+    for (const [x, z, tall] of [
+      [-0.36, -0.26, 1],
+      [0.14, -0.4, 1.2],
+      [-0.42, 0.3, 0.8],
+    ])
+      yardTree(g, x, z, 0.5 * tall, 0.16 * tall);
     for (const [x, z, c] of [
-      [-0.3, -0.2, '#5a8f77'],
-      [0.25, 0.2, '#a06a90'],
-      [0.1, -0.35, '#7466a0'],
-    ] as [number, number, string][]) {
-      cy(g, 0.04, 0.3, C.log, x, 0.12, z, 5);
-      sp(g, 0.14, c, x, 0.48, z, 1);
+      [0.42, -0.1, '#6b5a86'],
+      [0.05, 0.56, '#80526a'],
+      [-0.6, 0.02, '#4f7a72'],
+      [0.52, 0.28, C.leafdark],
+    ] as [number, number, string][])
+      bush(g, 0.1, x, 0.19, z, c);
+    if (detail) {
+      const bed = scattered(20, 0.2, 8).map(([x, z]): [number, number] => [x + 0.02, z - 0.02]);
+      flowers(g, 'sterrentuin', bed, ['#8a6fc0', '#c9c4dc', '#5f9ab0'], 0.12);
     }
-    mk(gCyl(0.86, 0.86, 24), VIOLETM, g, 0, 0.1, 0, 1, 0.012, 1);
-    sp(g, 0.06, PINKM, 0, 0.75, 0);
+    glassDome(g, 0, 0.11, 0, 0.8, 0.78);
   },
   campfire(g) {
     stoneRing(g, 'vuurring', 0.2, 10, 0.07);

@@ -1,11 +1,25 @@
 // De 3D-modellen van het stamhuis en stadhuis: voor elk tijdperk een eigen gebouw.
 import * as T3 from 'three';
 import { TAU } from '../config';
-import { clockFace, crenelAt, shield, skin, slit, stakes, steps, timberFrame, windowGrid } from './furniture';
+import {
+  bench,
+  clockFace,
+  crenelAt,
+  shield,
+  skin,
+  slit,
+  stakes,
+  steps,
+  timberFrame,
+  windowGrid,
+} from './furniture';
 import { barrel, crate, logs, pot, rock, stoneRing, turned } from './goods';
+import { hedge, yardTree } from './greens';
+import { beam, type Spot } from './ironworks';
 import { joined } from './joined';
 import {
   banner,
+  BEACONM,
   bx,
   C,
   chim,
@@ -22,6 +36,7 @@ import {
   gr,
   gTorus,
   mat,
+  mergeStatic,
   mk,
   paint,
   painted,
@@ -31,6 +46,17 @@ import {
   windowAt,
   wins,
 } from './kit';
+import {
+  airUnit,
+  antenna,
+  dish,
+  flatRoof,
+  glassFacade,
+  lampDot,
+  PANEL,
+  planter,
+  roundGlass,
+} from './modernparts';
 import type { ModelFn } from './modeltypes';
 
 /** Bouwt het model van één soort gebouw in groep g; `a` is het tijdperk van de speler. */
@@ -330,59 +356,148 @@ export const TOWNHALL_MODELS: Record<string, ModelFn> = {
       bx(g, 0.2, 0.36, 0.03, '#4a3a2c', 0, 0.18, 0.375);
       flagpole(g, 0.84, 0.07, 0.72, 1.4);
     } else if (a === 6) {
-      bx(g, 1.8, 0.15, 1.8, C.concrete);
-      bx(g, 1.4, 1.6, 1.1, C.concrete, 0, 0.15, -0.15);
-      for (let i = 0; i < 5; i++) bx(g, 1.42, 0.12, 1.12, GLASS, 0, 0.35 + i * 0.27, -0.15);
-      bx(g, 1.44, 0.06, 1.14, '#9a9d97', 0, 1.75, -0.15);
-      bx(g, 0.6, 0.4, 0.5, '#9a9d97', 0.45, 0.15, 0.55);
-      bx(g, 0.7, 0.04, 0.6, C.dmetal, 0.45, 0.55, 0.55);
-      for (const [x, z] of [
-        [0.3, -0.4],
-        [-0.3, -0.3],
-      ])
-        bx(g, 0.22, 0.14, 0.22, '#7d8287', x, 1.81, z);
-      bx(g, 0.05, 0.6, 0.05, C.dmetal, -0.4, 1.75, -0.4);
-      flagpole(g, 0.75, 0.15, 0.75, 1);
+      // Moderne tijd: een kantoorflat van beton en glas met een ronde raadzaal ervoor
+      bx(g, 1.92, 0.05, 1.92, C.paving);
+      const office = { x: -0.3, y: 0.05, z: -0.44, w: 1.1, h: 1.74, d: 0.56 };
+      glassFacade(g, office, 7, 0.14, PANEL.white);
+      for (const x of [-0.88, 0.28]) bx(g, 0.07, 1.84, 0.62, C.concrete, x, 0.05, -0.44); // betonnen kopgevels
+      flatRoof(g, { ...office, h: 1.76 }, 0.07, C.concrete);
+      bx(g, 0.3, 0.16, 0.3, C.concrete, -0.5, 1.81, -0.46);
+      airUnit(g, -0.12, 1.82, -0.5, 0.17);
+      airUnit(g, 0.1, 1.82, -0.36, 0.14);
+      antenna(g, -0.5, 1.97, -0.46, 0.62);
+      // De raadzaal: rond, met een glazen band en een overstekend dak
+      cy(g, 0.47, 0.12, C.concrete, 0.42, 0.05, 0.36, 20);
+      roundGlass(g, 0.42, 0.17, 0.36, 0.45, 0.28);
+      cy(g, 0.53, 0.05, PANEL.white, 0.42, 0.45, 0.36, 20);
+      cy(g, 0.47, 0.03, C.gravel, 0.42, 0.485, 0.36, 20);
+      sp(g, 0.17, mat('#8fa3ab', { m: 0.4, r: 0.25 }), 0.42, 0.49, 0.36, 1, 0.5);
+      // Ingang met luifel, een plein met plantenbakken, bankjes en vlaggen
+      bx(g, 0.42, 0.03, 0.3, PANEL.white, -0.5, 0.36, -0.02);
+      for (const x of [-0.68, -0.32]) cy(g, 0.012, 0.32, PANEL.dark, x, 0.05, 0.1, 6);
+      planter(g, -0.76, 0.34, 0.24, 0.24, 0.05);
+      planter(g, -0.76, 0.76, 0.24, 0.24, 0.05);
+      planter(g, -0.2, 0.84, 0.44, 0.12, 0.05);
+      bench(g, -0.42, 0.05, 0.42, 0.4);
+      flagpole(g, -0.42, 0.05, 0.84, 1.1);
+      flagpole(g, 0.86, 0.05, 0.86, 1.1);
     } else if (a === 7) {
-      cy(g, 0.95, 0.15, C.white, 0, 0, 0, 16);
-      cy(g, 0.55, 1.9, C.white, 0, 0.15, 0, 12, 0.42);
-      mk(gCyl(0.62, 0.62, 24), CYANM, g, 0, 1.2, 0, 1, 0.06, 1);
-      sp(g, 0.45, '#d9e6ea', 0, 2.05, 0, 1, 0.7);
-      cy(g, 0.025, 0.6, C.metal, 0, 2.3, 0, 5);
-      mk(gTorus(0.95, 0.025, 4, 32), CYANM, g, 0, 0.15, 0, 1, 1, 1).rotation.x = Math.PI / 2;
-      bx(g, 0.5, 0.02, 0.5, '#e8c84a', 0.55, 0.15, 0.5); // landingsplek voor drones
+      // Megastad: een gedraaide toren van glas, elke verdieping een slag verder, op een rond plein met groen
+      cy(g, 0.95, 0.08, C.concrete, 0, 0, 0, 20);
+      mk(gTorus(0.95, 0.009, 4, 40), CYANM, g, 0, 0.085, 0, 1, 1, 1).rotation.x = Math.PI / 2;
+      const FLOORS = 11;
+      for (let f = 0; f < FLOORS; f++) {
+        const turn = f * 0.13,
+          wide = 0.74 - f * 0.018,
+          floor = { x: -0.12, y: 0.36 + f * 0.19, z: -0.12, w: wide, h: 0.165, d: wide, ry: turn };
+        glassFacade(g, floor, 1, wide / 5, PANEL.grey);
+        bx(g, wide + 0.05, 0.026, wide + 0.05, PANEL.white, -0.12, floor.y + 0.164, -0.12, turn);
+      }
+      // De ronde hal onderin, en een kroon met masten bovenop
+      roundGlass(g, -0.12, 0.08, -0.12, 0.58, 0.24);
+      cy(g, 0.64, 0.035, PANEL.white, -0.12, 0.32, -0.12, 20);
+      const top = 0.36 + FLOORS * 0.19;
+      cy(g, 0.2, 0.12, PANEL.white, -0.12, top, -0.12, 16, 0.14);
+      antenna(g, -0.12, top + 0.12, -0.12, 0.62);
+      lampDot(g, BEACONM, -0.12, top + 0.75, -0.12);
+      dish(g, 0.02, top, 0.06, 0.09, 0.7);
+      // Een landingsplek voor drones
+      cy(g, 0.24, 0.02, PANEL.dark, 0.56, 0.08, 0.52, 18);
+      cy(g, 0.2, 0.004, '#d8d4c6', 0.56, 0.1, 0.52, 18);
+      cy(g, 0.175, 0.006, PANEL.dark, 0.56, 0.1, 0.52, 18);
+      for (const [w, d, x] of [
+        [0.03, 0.16, -0.05],
+        [0.03, 0.16, 0.05],
+        [0.1, 0.03, 0],
+      ])
+        bx(g, w, 0.003, d, '#d8d4c6', 0.56 + x, 0.106, 0.52);
+      for (const [x, z] of [
+        [-0.6, 0.6],
+        [-0.28, 0.76],
+        [0.74, -0.3],
+        [0.62, -0.58],
+      ])
+        yardTree(g, x, z, 0.44, 0.14);
+      hedge(g, 0.5, 0.09, 0.08, -0.02, 0.08, 0.74, 0.1);
+      flagpole(g, 0.2, 0.08, 0.86, 1.0);
     } else {
-      // Sterrentijdperk: een slanke witte naald met een zwevende paarse ring
-      cy(g, 0.97, 0.12, '#c9cfdc', 0, 0, 0, 20);
-      mk(gTorus(0.97, 0.025, 4, 32), VIOLETM, g, 0, 0.12, 0, 1, 1, 1).rotation.x = Math.PI / 2;
-      cy(g, 0.55, 0.3, '#d3d8e4', 0, 0.12, 0, 10, 0.45);
-      cy(g, 0.42, 2.3, C.white, 0, 0.42, 0, 8, 0.06);
-      for (let k = 0; k < 3; k++) {
-        const an = (k / 3) * TAU;
-        bx(g, 0.06, 1.1, 0.4, '#c9cfdc', Math.sin(an) * 0.42, 0.12, Math.cos(an) * 0.42, an);
+      // Sterrentijdperk: een ranke toren die uitloopt in een spits, met een uitkijkring en zwevende ringen
+      cy(g, 0.95, 0.07, PANEL.white, 0, 0, 0, 20);
+      cy(g, 0.8, 0.05, C.concrete, 0, 0.07, 0, 20);
+      mk(gTorus(0.95, 0.009, 4, 40), VIOLETM, g, 0, 0.075, 0, 1, 1, 1).rotation.x = Math.PI / 2;
+      roundGlass(g, 0, 0.12, 0, 0.54, 0.24);
+      const spire = turned(
+        'sterrentoren',
+        [
+          [0.62, 0],
+          [0.6, 0.05],
+          [0.4, 0.16],
+          [0.27, 0.42],
+          [0.2, 0.8],
+          [0.17, 1.2],
+          [0.18, 1.42],
+          [0.27, 1.56],
+          [0.32, 1.62],
+        ],
+        detail ? 24 : 10,
+      );
+      mk(spire, mat(PANEL.white), g, 0, 0.36, 0, 1, 1, 1);
+      // Slanke ribben van de voet naar de uitkijkring
+      const ribs = joined('sterrenribben' + (detail ? 1 : 0), j => {
+        const RIBS = detail ? 8 : 4,
+          line: [number, number][] = [
+            [0.64, 0.02],
+            [0.42, 0.17],
+            [0.29, 0.42],
+            [0.215, 0.8],
+            [0.185, 1.2],
+            [0.2, 1.42],
+            [0.34, 1.62],
+          ];
+        for (let k = 0; k < RIBS; k++) {
+          const a = (k / RIBS) * TAU,
+            spot = ([r, y]: [number, number]): Spot => [Math.sin(a) * r, y, Math.cos(a) * r];
+          for (let i = 1; i < line.length; i++) beam(j, spot(line[i - 1]), spot(line[i]), 0.022);
+        }
+      });
+      mk(ribs, mat(PANEL.grey), g, 0, 0.36, 0, 1, 1, 1);
+      for (const y of [0.92, 1.24])
+        mk(gCyl(1, 1, 16), GLASS, g, 0, y, 0, 0.225 - (y - 0.92) * 0.08, 0.05, 0.225 - (y - 0.92) * 0.08);
+      roundGlass(g, 0, 1.98, 0, 0.33, 0.12);
+      const dome = turned(
+        'sterrenspits',
+        [
+          [0.36, 0],
+          [0.35, 0.03],
+          [0.24, 0.1],
+          [0.1, 0.2],
+          [0.045, 0.34],
+          [0.02, 0.62],
+          [0, 0.95],
+        ],
+        detail ? 24 : 10,
+      );
+      mk(dome, mat(PANEL.white), g, 0, 2.1, 0, 1, 1, 1);
+      mk(gIco(1), VIOLETM, g, 0, 3.06, 0, 0.026, 0.026, 0.026);
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * TAU + 0.5;
+        if (Math.sin(a) + Math.cos(a) > -0.9) yardTree(g, Math.sin(a) * 0.78, Math.cos(a) * 0.78, 0.4, 0.12);
       }
-      mk(gIco(0), VIOLETM, g, 0, 2.85, 0, 0.1, 0.18, 0.1);
-      // Ring en losse stukken zweven om de toren en draaien langzaam rond
+      // Twee ringen zweven om de toren en draaien langzaam rond
       const f = new T3.Group();
-      f.position.y = 1.45;
+      f.position.y = 1.62;
       f.userData.spin = 0.35;
-      const ring = mk(gTorus(0.62, 0.035, 6, 32), VIOLETM, f, 0, 0, 0, 1, 1, 1);
+      const ring = mk(gTorus(0.56, 0.026, 8, 40), mat(PANEL.grey), f, 0, 0, 0, 1, 1, 1);
       ring.rotation.x = Math.PI / 2;
+      const glow = mk(gTorus(0.585, 0.009, 4, 40), VIOLETM, f, 0, 0, 0, 1, 1, 1);
+      glow.rotation.x = Math.PI / 2;
       for (let k = 0; k < 4; k++) {
-        const an = (k / 4) * TAU;
-        mk(
-          gIco(0),
-          mat('#e6e9f2', { m: 0.3, r: 0.4 }),
-          f,
-          Math.cos(an) * 0.8,
-          0.25 * (k % 2),
-          Math.sin(an) * 0.8,
-          0.08,
-          0.14,
-          0.08,
-        );
+        const a = (k / 4) * TAU;
+        bx(f, 0.1, 0.07, 0.07, PANEL.white, Math.sin(a) * 0.56, -0.035, Math.cos(a) * 0.56, a);
       }
+      mergeStatic(f);
       g.add(f);
+      flagpole(g, 0.5, 0.12, 0.76, 0.9);
     }
   },
 };

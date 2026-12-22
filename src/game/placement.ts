@@ -1,6 +1,7 @@
-import { legendBlocked } from '../data/legends';
-import type { Building, Cost, Tile, Villager } from '../types';
 // Gebouwen plaatsen en nieuw gebied kopen.
+import type { Building, Cost, Tile, Villager } from '../types';
+import { legendBlocked } from '../data/legends';
+import { WISH_LASTS } from '../data/work';
 import { store } from '../core/store';
 import { CN, CS, W } from '../config';
 import { B, ROADS } from '../data/buildings';
@@ -28,7 +29,7 @@ import {
 import { LINK_AUTO, needsRoad } from '../data/roads';
 import { fmt } from '../util/textformat';
 import { demolish } from './demolish';
-import { dropTask } from './villagers';
+import { sendToBuild } from './groupwork';
 import { TER, amt, bmap, inb, isUnl, node, nodeVis, road, ter } from '../world/world';
 import { SUCCESSOR, canMake } from '../data/succession';
 import { chunkCostFor } from '../data/economy';
@@ -43,6 +44,14 @@ export function buildCost(type: string): Cost {
   const cost: Cost = {};
   for (const k in d.cost) cost[k] = Math.round(d.cost[k] * factor);
   return cost;
+}
+/**
+ * Je koos een gebouw dat je nog niet kunt betalen: wie zelf zijn werk kiest, haalt nu eerst wat je ervoor mist (zie
+ * goesFirst in game/work.ts).
+ */
+export function wishFor(type: string): void {
+  if (G.age < B[type].age || has(buildCost(type))) return;
+  G.wish = { type, until: G.t + WISH_LASTS };
 }
 /** Wat het volgende stuk land kost (zie chunkCostFor in data/economy.ts). Bonussen maken het goedkoper. */
 export const chunkCost = (): Cost => chunkCostFor(G.age, G.bought, mul('chunk.cost'));
@@ -163,19 +172,11 @@ export function layRoadTile(i: number, refund: boolean, quiet = false): void {
   }
   road[i] = roadTier();
 }
-/** Deze dorpelingen gaan meteen aan bouwplaats b beginnen. */
-function startBuilding(helpers: Villager[], b: Building): void {
-  for (const v of helpers) {
-    dropTask(v);
-    v.job = 'build';
-    v.prefSite = b;
-  }
-}
 /**
  * Zet een hele rij van hetzelfde neer, van tegel a naar tegel b (wegen, muren, huizen). Waar het niet kan of te
- * duur is, blijft een gat. `helpers` gaan er meteen aan bouwen.
+ * duur is, blijft een gat. `helpers` gaan er meteen aan bouwen, of met `later` na wat ze al moeten doen.
  */
-export function placeLine(type: string, a: Tile, b: Tile, helpers: Villager[]): void {
+export function placeLine(type: string, a: Tile, b: Tile, helpers: Villager[], later = false): void {
   const d = B[type],
     cost = buildCost(type);
   let n = 0,
@@ -202,7 +203,7 @@ export function placeLine(type: string, a: Tile, b: Tile, helpers: Villager[]): 
   }
   sfx('place');
   if (d.road) markRoadsChanged();
-  if (first) startBuilding(helpers, first);
+  if (first) sendToBuild(helpers, first, later);
   toast(
     d.road
       ? `${n} ${n === 1 ? 'stuk' : 'stukken'} ${ROADS[roadTier()].n.toLowerCase()} aangelegd.`
@@ -210,22 +211,26 @@ export function placeLine(type: string, a: Tile, b: Tile, helpers: Villager[]): 
   );
   store.uiDirty = true;
 }
-/** Zet één gebouw neer, met de linkerbovenhoek op tegel (x, y). `helpers` gaan er meteen aan bouwen. */
-export function placeOne(type: string, x: number, y: number, helpers: Villager[]): void {
+/**
+ * Zet één gebouw neer, met de linkerbovenhoek op tegel (x, y). `helpers` gaan er meteen aan bouwen, of met `later` na
+ * wat ze al moeten doen.
+ */
+export function placeOne(type: string, x: number, y: number, helpers: Villager[], later = false): void {
   if (B[type].road || B[type].wall) {
-    placeLine(type, [x, y], [x, y], helpers);
+    placeLine(type, [x, y], [x, y], helpers, later);
     return;
   }
   const err = canPlace(type, x, y);
   if (err) {
     toast(err + '.', 'bad');
+    if (!canPlace(type, x, y, true)) wishFor(type); // het past wel, maar je kunt het nog niet betalen
     return;
   }
   const cost = buildCost(type);
   pay(cost);
   const b = placeBuilding(type, x, y, false);
   sfx('place');
-  startBuilding(helpers, b);
+  sendToBuild(helpers, b, later);
   toast(roadToast(b) || `${B[type].n} uitgezet. Dorpelingen komen het bouwen.`);
   out.supply(b.id, cost); // een kar met bouwstof rijdt erheen (alleen om te zien)
   store.uiDirty = true;

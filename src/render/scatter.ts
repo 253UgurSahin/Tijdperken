@@ -11,6 +11,7 @@ import { groundVersion } from './terrainlook';
 import { BIOME, TER, biome, bmap, ground, node, road, ter } from '../world/world';
 import { settled } from '../game/rivals';
 import { SNOW_COVER, WIND_GUST } from './weather';
+import { isPaved } from './paving';
 import { wearAt, wearVersion } from './wear';
 
 // Ligt er water direct naast deze tegel (boven, onder, links of rechts)?
@@ -325,6 +326,7 @@ export function updateScatter() {
           const h1 = hash2(x * 7 + k, y, 111),
             h2 = hash2(x, y * 7 + k, 112),
             h3 = hash2(x + k, y + k * 3, 113);
+          if (isPaved(x + h1, y + h2)) continue;
           _p.set(x + h1, 0, y + h2);
           _q.setFromAxisAngle(_up, h3 * TAU);
           const sc = (0.7 + h3 * 0.6) * edge;

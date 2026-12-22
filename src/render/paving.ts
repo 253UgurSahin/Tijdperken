@@ -67,3 +67,10 @@ export function rebuildPaving(x0: number, y0: number, x1: number, y1: number): v
   }
   PAVED.value.needsUpdate = true;
 }
+
+/** Ligt er op deze plek (in tegels) bestrating? Daar groeit geen gras. */
+export function isPaved(x: number, y: number): boolean {
+  const map = PAVED.value.image.data as unknown as Uint8Array,
+    i = (Math.floor(y * RES) * W * RES + Math.floor(x * RES)) * 4;
+  return Math.max(map[i], map[i + 1]) > 75;
+}

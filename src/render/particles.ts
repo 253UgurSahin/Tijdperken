@@ -2,9 +2,14 @@
 import { store } from '../core/store';
 import * as T3 from 'three';
 import { S3, hemi, sun } from './scene';
+import { wispTexture } from './wisps';
 
 // Vaste ruimte per laag; als hij vol is, wordt het oudste deeltje overschreven.
-const MAX = 700;
+const MAX = 1400;
+/** De wind neemt rook en stof mee: zoveel tegels per seconde opzij, en zo snel krijgt hij ze te pakken. */
+const DRIFT_X = 0.26,
+  DRIFT_Z = -0.15,
+  CATCH = 0.9;
 
 /**
  * Het licht dat op rook, regen en sneeuw valt: de lucht plus een deel van de zon. Overdag bijna wit, 's nachts
@@ -24,10 +29,22 @@ export function updateSmokeLight(): void {
   c.b = Math.max(MOONLIGHT.b, c.b);
 }
 
+const WISPS = { value: wispTexture() };
+/** Shadercode: hoe dik het wolkje is op deze plek. Het toevalsgetal kiest welk van de vier wolkjes, en hoe gedraaid. */
+const WISP_GLSL = `
+uniform vec3 uLight;
+uniform sampler2D uWisps;
+float wisp( vec2 at, float turn ) {
+  float c = cos( turn ), s = sin( turn );
+  vec2 spot = clamp( mat2( c, s, -s, c ) * at, -0.5, 0.5 );
+  float nr = floor( fract( vLife.y * 7.0 ) * 4.0 );
+  return texture2D( uWisps, ( spot + 0.5 + vec2( mod( nr, 2.0 ), floor( nr / 2.0 ) ) ) * 0.5 ).r;
+}`;
+
 /**
  * Het materiaal van een laag. Elk deeltje is een plat vierkantje dat altijd recht naar de camera kijkt (een
- * "billboard") met een zachte ronde vlek erop: dat oogt als een wolkje en kost 2 driehoeken in plaats van de 80
- * van een bol (die van dichtbij hoekig werd). Per deeltje een eigen doorzichtigheid (instAlpha).
+ * "billboard") met een wolkje erop: dat kost maar 2 driehoeken. Per deeltje een eigen doorzichtigheid,
+ * toevalsgetal en leeftijd (instLife): zo zijn geen twee wolkjes gelijk, en rafelen ze uit als ze ouder worden.
  * Zachte laag (rook, stof): kleur maal SMOKE_LIGHT, dus 's nachts donker. Gloeilaag (vuur, vonken): telt licht
  * op en gloeit dus altijd.
  */
@@ -39,16 +56,16 @@ function fadeMaterial(additive: boolean) {
     blending: additive ? T3.AdditiveBlending : T3.NormalBlending,
   });
   m.onBeforeCompile = sh => {
-    if (!additive) sh.uniforms.uLight = SMOKE_LIGHT;
+    if (!additive) {
+      sh.uniforms.uLight = SMOKE_LIGHT;
+      sh.uniforms.uWisps = WISPS;
+    }
     sh.vertexShader = sh.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute float instAlpha;\nvarying float vInstAlpha;\nvarying vec2 vQuad;',
+        '#include <common>\nattribute vec3 instLife;\nvarying vec3 vLife;\nvarying vec2 vQuad;',
       )
-      .replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nvInstAlpha = instAlpha;\nvQuad = position.xy;',
-      )
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLife = instLife;\nvQuad = position.xy;')
       // Billboard: het midden van het deeltje naar camera-ruimte, en daar het vierkantje plat voor de camera
       // zetten. De matrix uit stepLayer heeft alleen schaal en plek: de lengte van de eerste kolom is dus precies
       // de grootte. Het vierkantje schuift ook zijn grootte naar de camera toe, zoals de voorkant van een bol:
@@ -64,22 +81,22 @@ function fadeMaterial(additive: boolean) {
     sh.fragmentShader = sh.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying float vInstAlpha;\nvarying vec2 vQuad;' +
-          (additive ? '' : '\nuniform vec3 uLight;'),
+        '#include <common>\nvarying vec3 vLife;\nvarying vec2 vQuad;' + (additive ? '' : WISP_GLSL),
       )
       .replace(
         'vec4 diffuseColor = vec4( diffuse, opacity );',
         additive
           ? // Gloed: fel in het midden en snel zwakker naar de rand (de 1.8 maakt goed dat de rand nu zacht is)
             `float r = length( vQuad ) * 2.0;
-            vec4 diffuseColor = vec4( diffuse, opacity * vInstAlpha * 1.8 * pow( max( 0.0, 1.0 - r ), 1.6 ) );`
-          : // Rook: een zachte ronde vlek, linksboven iets lichter (alsof de zon erop schijnt), maal het licht van
-            // nu. Een zachte rand laat minder zien dan een volle bol; 1.8 maakt dat goed, zodat alle emit()-
-            // aanroepen ongeveer hun oude sterkte houden. Nooit boven 1, anders geeft het mengen vreemde randen.
-            `float r2 = dot( vQuad, vQuad ) * 4.0;
-            float soft = pow( max( 0.0, 1.0 - r2 ), 1.5 );
-            float shade = 0.88 + 0.4 * dot( vQuad, vec2( -0.45, 0.55 ) );
-            vec4 diffuseColor = vec4( diffuse * uLight * shade, min( 1.0, opacity * vInstAlpha * 1.8 * soft ) );`,
+            vec4 diffuseColor = vec4( diffuse, opacity * vLife.x * 1.8 * pow( max( 0.0, 1.0 - r ), 1.6 ) );`
+          : // Rook: een rafelig wolkje dat langzaam draait. Hoe ouder, hoe meer er vanaf de rand verdwijnt. De kant
+            // naar de zon (linksboven) is lichter dan de kant erachter: zo oogt het rond in plaats van plat.
+            `float turn = vLife.y * 6.283 + ( vLife.y - 0.5 ) * 1.6 * vLife.z;
+            float thick = wisp( vQuad, turn );
+            float behind = wisp( vQuad + vec2( -0.09, 0.11 ), turn );
+            float seen = smoothstep( vLife.z * 0.3, vLife.z * 0.3 + 0.8, thick );
+            float shade = 0.96 + 0.7 * ( thick - behind ) + 0.16 * dot( vQuad, vec2( -0.45, 0.55 ) );
+            vec4 diffuseColor = vec4( diffuse * uLight * shade, min( 1.0, opacity * vLife.x * 2.0 * seen ) );`,
       );
   };
   // Beide lagen hebben dezelfde onBeforeCompile-tekst, en three.js kiest het programma op die tekst: zonder een
@@ -89,12 +106,14 @@ function fadeMaterial(additive: boolean) {
 }
 
 /**
- * Eén laag deeltjes: de getekende stapel (mesh), de doorzichtigheid per deeltje (alpha), de plek voor het
- * volgende deeltje (next) en per deeltje plek, snelheid, kleur, levensduur, grootte en zwaartekracht.
+ * Eén laag deeltjes: de getekende stapel (mesh), wat de shader per deeltje moet weten (look), de plek voor het
+ * volgende deeltje (next) en per deeltje plek, snelheid, kleur, levensduur, grootte, zwaartekracht en een
+ * toevalsgetal. `windy`: neemt de wind deze laag mee?
  */
 interface Layer {
   mesh: T3.InstancedMesh;
-  alpha: T3.InstancedBufferAttribute;
+  look: T3.InstancedBufferAttribute;
+  windy: boolean;
   next: number;
   pos: Float32Array;
   vel: Float32Array;
@@ -104,17 +123,18 @@ interface Layer {
   size: Float32Array;
   a0: Float32Array;
   grav: Float32Array;
+  seed: Float32Array;
 }
 function makeLayer(additive: boolean): Layer {
-  // Een vierkantje van 1 bij 1 in het xy-vlak (eigen exemplaar per laag, met instAlpha erbij)
+  // Een vierkantje van 1 bij 1 in het xy-vlak (eigen exemplaar per laag, met instLife erbij)
   const geometry = new T3.PlaneGeometry(1, 1);
   const mesh = new T3.InstancedMesh(geometry, fadeMaterial(additive), MAX);
   mesh.instanceMatrix.setUsage(T3.DynamicDrawUsage);
   mesh.instanceColor = new T3.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
   mesh.instanceColor.setUsage(T3.DynamicDrawUsage);
-  const alpha = new T3.InstancedBufferAttribute(new Float32Array(MAX), 1);
-  alpha.setUsage(T3.DynamicDrawUsage);
-  geometry.setAttribute('instAlpha', alpha);
+  const look = new T3.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
+  look.setUsage(T3.DynamicDrawUsage);
+  geometry.setAttribute('instLife', look);
   mesh.frustumCulled = false;
   mesh.count = 0;
   mesh.renderOrder = additive ? 5 : 4;
@@ -122,7 +142,8 @@ function makeLayer(additive: boolean): Layer {
   // Toestand per deeltje in vaste rijen getallen: zo maken we per beeldje niets nieuws aan
   return {
     mesh,
-    alpha,
+    look,
+    windy: !additive,
     next: 0,
     pos: new Float32Array(MAX * 3),
     vel: new Float32Array(MAX * 3),
@@ -132,6 +153,7 @@ function makeLayer(additive: boolean): Layer {
     size: new Float32Array(MAX * 2),
     a0: new Float32Array(MAX),
     grav: new Float32Array(MAX),
+    seed: new Float32Array(MAX),
   };
 }
 const SOFT = makeLayer(false),
@@ -179,6 +201,7 @@ export function emit(
   L.size[i * 2 + 1] = s1;
   L.a0[i] = a;
   L.grav[i] = grav;
+  L.seed[i] = Math.random();
 }
 
 /** Een wolkje van n deeltjes in alle richtingen (stof bij een inslag, vonken bij een treffer). */
@@ -222,7 +245,10 @@ function stepLayer(L: Layer, dt: number) {
   // Alle drie zijn Float32Array-rijen (instanceColor is gezet in makeLayer)
   const m = L.mesh.instanceMatrix.array as Float32Array,
     c = L.mesh.instanceColor!.array as Float32Array,
-    al = L.alpha.array as Float32Array;
+    look = L.look.array as Float32Array;
+  // Hoeveel vaart er dit beeldje af gaat, en hoeveel de wind erbij doet
+  const drag = 1 - Math.min(1, dt * 1.6),
+    gust = L.windy ? Math.min(1, dt * CATCH) : 0;
   let n = 0;
   for (let i = 0; i < MAX; i++) {
     if (L.life[i] <= 0) continue;
@@ -230,10 +256,10 @@ function stepLayer(L: Layer, dt: number) {
     if (L.life[i] <= 0) continue;
     const k = 1 - L.life[i] / L.max[i]; // 0 bij de start, 1 aan het eind
     L.vel[i * 3 + 1] += L.grav[i] * dt;
-    // Langzaam afremmen, zodat rook blijft hangen in plaats van weg te schieten
-    const drag = 1 - Math.min(1, dt * 1.6);
-    L.vel[i * 3] *= drag;
-    L.vel[i * 3 + 2] *= drag;
+    // Langzaam afremmen, zodat rook blijft hangen in plaats van weg te schieten. Hoger waait het harder.
+    const wind = gust * Math.min(1.6, 0.3 + L.pos[i * 3 + 1] * 0.5);
+    L.vel[i * 3] = L.vel[i * 3] * drag + DRIFT_X * 1.8 * wind;
+    L.vel[i * 3 + 2] = L.vel[i * 3 + 2] * drag + DRIFT_Z * 1.8 * wind;
     let y = L.pos[i * 3 + 1] + L.vel[i * 3 + 1] * dt;
     if (y < 0.02 && L.grav[i] < 0) {
       // Vallende deeltjes blijven op de grond liggen
@@ -260,15 +286,19 @@ function stepLayer(L: Layer, dt: number) {
     c[n * 3 + 1] = L.col[i * 3 + 1];
     c[n * 3 + 2] = L.col[i * 3 + 2];
     // Zacht invloeien en uitdoven
-    al[n] = L.a0[i] * Math.min(1, k * 8) * (1 - k);
+    look[n * 3] = L.a0[i] * Math.min(1, k * 8) * (1 - k);
+    look[n * 3 + 1] = L.seed[i];
+    look[n * 3 + 2] = k;
     n++;
   }
   L.mesh.count = n;
   L.mesh.visible = n > 0;
-  if (n) {
-    L.mesh.instanceMatrix.needsUpdate = true;
-    L.mesh.instanceColor!.needsUpdate = true;
-    L.alpha.needsUpdate = true;
+  if (!n) return;
+  // Alleen het gebruikte deel van de rijen naar de videokaart sturen
+  const { instanceMatrix, instanceColor } = L.mesh;
+  for (const list of [instanceMatrix, instanceColor!, L.look]) {
+    list.updateRange.count = n * list.itemSize;
+    list.needsUpdate = true;
   }
 }
 

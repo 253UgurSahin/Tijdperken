@@ -6,11 +6,13 @@ import { UNITS, onFoot } from '../../data/units';
 import { dist } from '../../util/math';
 import { ringBell } from '../bell';
 import { crewRoom, everyoneOut, freePlaces } from '../crew';
+import { errandAt, giveErrand } from '../errands';
+import { sendToFix } from '../groupwork';
 import { giveOrder } from '../orders';
 import { isDamaged } from '../repair';
+import { goInto } from '../shelter';
 import { toast } from '../signals';
 import { G } from '../state';
-import { dropTask, goInto } from '../villagers';
 import { middle } from '../walking';
 import { soldiers } from './army';
 import type { CommandArgs } from './shapes';
@@ -35,9 +37,12 @@ function sendInside(b: Building, us: Unit[], vs: Villager[], later = false): num
       continue;
     }
     if (room-- <= 0) break;
-    dropTask(v);
-    goInto(v, b);
-    v.post = true;
+    const waits = later && !!v.errand; // eerst nog iets anders afmaken
+    giveErrand(v, errandAt(b, 'enter'), later);
+    if (!waits) {
+      goInto(v, b);
+      v.post = true;
+    }
     sent++;
   }
   return sent;
@@ -84,12 +89,8 @@ export const defenseCommands = {
     for (const t of all ? G.bs.filter(t => B[t.type].def) : [tower]) t.pick = pick;
     if (all) toast(`Alle torens schieten op: ${TOWER_AIMS[pick].n.toLowerCase()}.`);
   },
-  fixAt({ vs, b }: CommandArgs<'fixAt'>): void {
+  fixAt({ vs, b, later }: CommandArgs<'fixAt'>): void {
     const damaged = myBuilding(b);
-    if (!damaged || !isDamaged(damaged)) return;
-    for (const v of workers(vs)) {
-      dropTask(v);
-      v.prefSite = damaged;
-    }
+    if (damaged && isDamaged(damaged)) sendToFix(workers(vs), damaged, later);
   },
 };

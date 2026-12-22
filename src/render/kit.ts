@@ -1045,9 +1045,9 @@ export { door, windowAt, wins } from './openings';
 export { awning, banner, flagpole, teamBanner } from './cloth';
 export { flame } from './flame';
 export const GLASS = new T3.MeshStandardMaterial({
-  color: '#7ab3cf',
-  roughness: 0.15,
-  metalness: 0.4,
+  color: '#6b8896',
+  roughness: 0.12,
+  metalness: 0.45,
   emissive: new T3.Color('#ffd79a'),
   emissiveIntensity: 0,
 });

@@ -28,7 +28,7 @@ const PAGES: Record<string, { name: string; cards?: Card[]; keys?: [string, Key[
       [
         '☺',
         'Werken',
-        'Je dorpelingen zoeken zelf werk. Wil je iets anders? Klik ze aan en rechtsklik op een boom, akker of bouwplaats.',
+        'Je dorpelingen zoeken zelf werk. Wil je iets anders? Klik ze aan en rechtsklik op een boom, akker of bouwplaats. Met Shift geef je ze een paar klussen achter elkaar.',
       ],
       [
         '⛨',
@@ -225,16 +225,16 @@ const PAGES: Record<string, { name: string; cards?: Card[]; keys?: [string, Key[
           ['Slepen', 'kader om wie je wilt'],
           ['Dubbelklik', 'alles van die soort'],
           ['Q', 'je hele leger'],
-          ['I', 'wie geen werk heeft'],
+          ['I · Shift + I', 'wie geen werk heeft · allemaal'],
           ['Tab', 'volgende soort soldaat'],
           ['F1 – F5', 'groep (Ctrl+Shift: maken)'],
         ],
       ],
       [
-        'Leger',
+        'Bevelen',
         [
-          ['Rechtsklik', 'lopen of aanvallen'],
-          ['Shift + rechtsklik', 'daarna nog hierheen'],
+          ['Rechtsklik', 'lopen, werken of aanvallen'],
+          ['Shift + rechtsklik', 'daarna nog dit'],
           ['Rechts slepen', 'in een rij zetten'],
           ['F', 'aanvalsmars'],
           ['R', 'patrouille'],

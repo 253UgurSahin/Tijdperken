@@ -1,9 +1,10 @@
 // De alarmbel: iedereen gaat naar binnen, de dichtstbijzijnde torens eerst. Is het weer veilig, dan stopt hij vanzelf.
 import { isRaider } from './military';
+import { stopNow } from './errands';
 import { ownPerPlayer } from './perplayer';
+import { comeOutside } from './shelter';
 import { note, sfx, toast } from './signals';
 import { G } from './state';
-import { dropTask, unhide } from './villagers';
 
 /** Zo lang (seconden) moet het rustig zijn voordat iedereen weer aan het werk gaat. */
 const QUIET_FOR = 6;
@@ -24,11 +25,11 @@ export function ringBell(on: boolean): void {
   alarm = fresh();
   sfx(on ? 'alarm' : 'done');
   if (on) {
-    for (const v of G.vs) if (!v.hidden) dropTask(v);
+    for (const v of G.vs) if (!v.hidden) stopNow(v); // (straks weten ze nog wat ze moesten doen)
     note('De alarmbel luidt: iedereen naar binnen.', 'bad');
     return;
   }
-  for (const v of G.vs) if (v.hidden && v.state === 'shelter') unhide(v);
+  for (const v of G.vs) if (v.hidden && v.state === 'shelter' && !v.post) comeOutside(v);
 }
 
 export function updateBell(dt: number): void {

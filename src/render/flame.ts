@@ -8,7 +8,7 @@ import { WIND } from './wind';
  * waar de korrel licht is likt het vuur verder omhoog. Geel en heet in de kern, oranje en rood aan de randen.
  */
 const SHEET = new T3.PlaneGeometry(1, 1).translate(0, 0.5, 0);
-const FIRE = new T3.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false });
+export const FIRE = new T3.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false });
 FIRE.onBeforeCompile = shader => {
   Object.assign(shader.uniforms, { uWind: WIND, uGrain: { value: GRAIN } });
   shader.vertexShader = shader.vertexShader

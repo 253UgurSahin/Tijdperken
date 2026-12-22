@@ -11,7 +11,7 @@ import { ageUp } from '../age';
 import { demolish } from '../demolish';
 import { gain, has, pay } from '../economy';
 import { burst } from '../fx';
-import { buyChunk, canBuyChunk, demolishLine, placeLine, placeOne } from '../placement';
+import { buyChunk, canBuyChunk, demolishLine, placeLine, placeOne, wishFor } from '../placement';
 import { renewBuilding, renewList, renewRoads, upgradable } from '../renew';
 import { repairBuildings } from '../repair';
 import { buildRoadLink, markRoadsChanged } from '../roads';
@@ -33,11 +33,14 @@ const totalCost = (b: Building): number => Object.values(upgCost(b)).reduce((sum
 
 export const townCommands = {
   // ---- bouwen en slopen ----
-  place({ type, x, y, vs }: CommandArgs<'place'>): void {
-    if (Object.hasOwn(B, type)) placeOne(type, x, y, workers(vs));
+  place({ type, x, y, vs, later }: CommandArgs<'place'>): void {
+    if (Object.hasOwn(B, type)) placeOne(type, x, y, workers(vs), later);
   },
-  placeLine({ type, x, y, x2, y2, vs }: CommandArgs<'placeLine'>): void {
-    if (Object.hasOwn(B, type)) placeLine(type, [x, y], [x2, y2], workers(vs));
+  placeLine({ type, x, y, x2, y2, vs, later }: CommandArgs<'placeLine'>): void {
+    if (Object.hasOwn(B, type)) placeLine(type, [x, y], [x2, y2], workers(vs), later);
+  },
+  wish({ type }: CommandArgs<'wish'>): void {
+    if (Object.hasOwn(B, type)) wishFor(type);
   },
   demolish({ b }: CommandArgs<'demolish'>): void {
     const mine = myBuilding(b);

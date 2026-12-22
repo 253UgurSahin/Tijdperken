@@ -2,6 +2,8 @@
 // Hun shaders maken we toch alvast klaar (zie warmup.ts), anders hapert het spel als ze voor het eerst nodig zijn.
 import * as T3 from 'three';
 import { coverageMaterial } from './coverage';
+import { FIRE } from './flame';
+import { GATE_MAT } from './gatemodel';
 import { BEACONM, CYANM, GLASS, GLOWM, LAMPM, PINKM, VCMAT, VCMAT_B, VIOLETM, WIN, mat } from './kit';
 import { outlineMaterial } from './outline';
 import { rockMaterial } from './rocks';
@@ -17,7 +19,7 @@ const beam = new T3.MeshStandardMaterial({ transparent: true, opacity: 0.2, dept
 /** Waar gebouwen van gemaakt zijn (ook nodig voor de plaatjes in de menu's). */
 export const buildingExamples = (): Drawn[] =>
   [
-    ...[VCMAT_B, VCMAT, WIN, GLASS, LAMPM, GLOWM, BEACONM, CYANM, VIOLETM, PINKM, beam],
+    ...[VCMAT_B, VCMAT, WIN, GLASS, LAMPM, GLOWM, BEACONM, CYANM, VIOLETM, PINKM, beam, FIRE, GATE_MAT],
     mat('#e2b13c', { m: 0.6, r: 0.35 }), // metaal
     mat('#cdeaff', { t: 1, o: 0.3, r: 0.1 }), // glas
   ].map(m => example(m));

@@ -1,14 +1,16 @@
 // Bevelen voor dorpelingen: waar ze werken, wat hun vaste taak is, en nieuwe dorpelingen trainen.
 import type { Building, Villager } from '../../types';
 import { W } from '../../config';
+import { B } from '../../data/buildings';
 import { NODES } from '../../data/nodes';
 import { GATHER, RES } from '../../data/resources';
 import { dist } from '../../util/math';
 import { inb, isUnl, node, nodeVis, walkable } from '../../world/world';
 import { computeCaches } from '../caches';
+import { dropTask } from '../errands';
+import { sendToBuild, sendToFarm, sendToGather, sendToStorage, sendWalking } from '../groupwork';
 import { toast } from '../signals';
 import { G } from '../state';
-import { dropTask, walkTo } from '../villagers';
 import type { CommandArgs } from './shapes';
 
 /** Jouw dorpelingen met deze nummers. */
@@ -19,22 +21,6 @@ export function workers(ids: number[]): Villager[] {
 /** Jouw gebouw met dit nummer. */
 export const myBuilding = (id: number): Building | undefined => G.bs.find(b => b.id === id);
 
-/** Deze dorpelingen gaan aan bouwplaats b werken. */
-export function sendToBuild(vs: Villager[], b: Building): void {
-  for (const v of vs) {
-    dropTask(v);
-    v.job = 'build';
-    v.prefSite = b;
-  }
-}
-/** Deze dorpelingen gaan verzamelen op tegel i. */
-function sendToGather(vs: Villager[], i: number): void {
-  for (const v of vs) {
-    dropTask(v);
-    v.job = NODES[node[i]].res;
-    v.keep = { k: 'node', i };
-  }
-}
 /** Kun je op tegel i iets verzamelen? (Een oliebron niet: daar hoort een pomp op.) */
 function canGather(i: number): boolean {
   const x = i % W,
@@ -57,30 +43,26 @@ function setJob(v: Villager, job: string): void {
 }
 
 export const workerCommands = {
-  buildAt({ vs, b }: CommandArgs<'buildAt'>): void {
+  buildAt({ vs, b, later }: CommandArgs<'buildAt'>): void {
     const site = myBuilding(b);
-    if (site && !site.done) sendToBuild(workers(vs), site);
+    if (site && !site.done) sendToBuild(workers(vs), site, later);
   },
-  farmAt({ vs, b }: CommandArgs<'farmAt'>): void {
+  farmAt({ vs, b, later }: CommandArgs<'farmAt'>): void {
     const farm = myBuilding(b);
-    if (!farm || farm.type !== 'farm') return;
-    for (const v of workers(vs)) {
-      dropTask(v);
-      v.job = 'food';
-      v.keep = { k: 'farm', b: farm };
-    }
+    if (farm?.type === 'farm' && farm.done) sendToFarm(workers(vs), farm, later);
   },
-  gatherAt({ vs, i }: CommandArgs<'gatherAt'>): void {
-    if (canGather(i)) sendToGather(workers(vs), i);
+  gatherAt({ vs, i, later }: CommandArgs<'gatherAt'>): void {
+    if (canGather(i)) sendToGather(workers(vs), i, later);
   },
-  walkTo({ vs, x, y }: CommandArgs<'walkTo'>): void {
-    const tx = Math.floor(x),
-      ty = Math.floor(y);
-    if (!walkable(tx, ty)) return;
-    for (const v of workers(vs)) {
-      dropTask(v);
-      walkTo(v, tx, ty, 'hold');
-    }
+  dropAt({ vs, b, later }: CommandArgs<'dropAt'>): void {
+    const storage = myBuilding(b);
+    if (storage?.done && B[storage.type].drop) sendToStorage(workers(vs), storage, later);
+  },
+  walkTo({ vs, x, y, later }: CommandArgs<'walkTo'>): void {
+    if (walkable(Math.floor(x), Math.floor(y))) sendWalking(workers(vs), x, y, later);
+  },
+  forget({ vs }: CommandArgs<'forget'>): void {
+    for (const v of workers(vs)) if (v.errand) dropTask(v);
   },
   job({ vs, job }: CommandArgs<'job'>): void {
     if (!isJob(job)) return;
@@ -124,5 +106,8 @@ export const workerCommands = {
   },
   autoTrain({ on }: CommandArgs<'autoTrain'>): void {
     G.autoTrain = on;
+  },
+  selfWork({ on }: CommandArgs<'selfWork'>): void {
+    G.selfWork = on;
   },
 };
