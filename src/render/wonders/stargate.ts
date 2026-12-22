@@ -155,6 +155,12 @@ function armAt(t: number): { angle: number; inner: number; thick: number; deep: 
   };
 }
 
+/** De punt van een hoorn: hoe ver van het midden en hoe hoog. Daar springt de bliksem af (zie gatebolts.ts). */
+export const HORN_TIP = {
+  x: Math.cos(ARM.to) * armAt(1).inner,
+  y: RING.y + Math.sin(ARM.to) * armAt(1).inner * RING.tall,
+};
+
 /** Eén klauw: een gebogen hoorn langs de ring, een hoge steunbeer erachter en grijpers die de ring vasthouden. */
 function claw(j: Joined, side: 1 | -1): void {
   const at = turned(onRing, side),

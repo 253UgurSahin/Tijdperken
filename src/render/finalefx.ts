@@ -12,6 +12,7 @@ import { pool } from './decals';
 import { LAYER, emit } from './particles';
 import { CAM3 } from './scene';
 import { bRec } from './sync';
+import { hornBolts } from './wonders/gatebolts';
 import { flowGate, pureLight, tilePicture } from './wonders/gatelight';
 import { LOCKS, RING, lightLocks } from './wonders/gatering';
 import { PYLONS, PYLON_TOP } from './wonders/stargate';
@@ -179,6 +180,8 @@ function drawGateLight(dt: number, flash: number, dark: number): number {
   halo.quaternion.copy(CAM3.quaternion);
   halo.scale.setScalar(2.1 + charge * 0.5);
   sparks(x, z, dt * (6 + charge * 20));
+  // (is hij eenmaal open, dan knettert het alleen nog af en toe)
+  if (SET.flash) hornBolts(x, z, store.TM, open ? 0.1 : charge);
   return charging ? 0.15 + charge * 0.85 : 1.1;
 }
 

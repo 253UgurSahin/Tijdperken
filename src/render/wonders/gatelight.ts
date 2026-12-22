@@ -75,7 +75,7 @@ export function pureLight(map: T3.Texture, adds = true): T3.MeshBasicMaterial {
     map,
     vertexColors: true,
     transparent: true,
-    depthWrite: false,
+    depthWrite: !adds, // (licht houdt niets tegen; de donkere laag in de poort wel: daar kijk je niet doorheen)
     side: T3.DoubleSide,
     forceSinglePass: true, // (één keer tekenen is genoeg: het is overal even dun)
     fog: false,
@@ -220,5 +220,6 @@ export function gateLight(g: T3.Object3D, middle: Middle, floor: number): void {
   for (const [shape, material] of detail ? layers : [layers[0], layers[2]]) {
     const o = mk(shape, material, g, 0, 0, 0, 1, 1, 1);
     o.castShadow = o.receiveShadow = false;
+    o.userData.noOutline = true; // (zie outline.ts)
   }
 }
