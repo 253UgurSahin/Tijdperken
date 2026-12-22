@@ -1,10 +1,11 @@
 // De 3D-modellen van het stamhuis en stadhuis: voor elk tijdperk een eigen gebouw.
 import * as T3 from 'three';
 import { TAU } from '../config';
-import { shield, skin, stakes, steps, timberFrame } from './furniture';
-import { barrel, logs, pot, rock, stoneRing } from './goods';
+import { clockFace, crenelAt, shield, skin, slit, stakes, steps, timberFrame, windowGrid } from './furniture';
+import { barrel, crate, logs, pot, rock, stoneRing, turned } from './goods';
 import { joined } from './joined';
 import {
+  banner,
   bx,
   C,
   chim,
@@ -23,10 +24,10 @@ import {
   mat,
   mk,
   paint,
+  painted,
   pr,
   sp,
   VIOLETM,
-  WIN,
   windowAt,
   wins,
 } from './kit';
@@ -155,55 +156,179 @@ export const TOWNHALL_MODELS: Record<string, ModelFn> = {
       door(g, 1.1, 1.6, 0.26, 0.36, '#3b2a1a', 0.3);
       chim(g, 0.7, 0.75, 0.3, 0.35, C.stoned);
       flagpole(g, -0.3, 1.32, -0.3, 0.8);
+    } else if (a === 3) {
+      // Middeleeuwen: een donjon met kantelen en een ridderzaal van steen en vakwerk ertegenaan
+      bx(g, 1.92, 0.08, 1.92, C.stoned);
+      bx(g, 0.94, 1.42, 0.94, C.stone, -0.38, 0.06, -0.38);
+      for (const [x, z] of [
+        [-0.85, 0.09],
+        [0.09, -0.85],
+        [-0.85, -0.85],
+      ])
+        bx(g, 0.17, 1.16, 0.17, C.stoned, x, 0.06, z); // steunberen op de hoeken
+      bx(g, 0.96, 0.04, 0.96, C.ashlar, -0.38, 0.94, -0.38);
+      bx(g, 1.04, 0.07, 1.04, C.ashlar, -0.38, 1.46, -0.38);
+      crenelAt(g, 1.04, 1.04, -0.38, 1.53, -0.38, C.stone, 5);
+      slit(g, -0.62, 1.06, 0.091);
+      slit(g, -0.2, 1.06, 0.091);
+      slit(g, 0.091, 1.06, -0.62, Math.PI / 2);
+      // Een rond traptorentje met een spits dak
+      cy(g, 0.17, 1.72, C.stone, 0.06, 0.06, 0.06, 14);
+      cy(g, 0.195, 0.05, C.ashlar, 0.06, 1.74, 0.06, 14);
+      cn(g, 0.23, 0.42, C.slate, 0.06, 1.78, 0.06, 14);
+      slit(g, 0.06, 1.34, 0.226);
+      // De ridderzaal: onder steen, daarboven een uitkragende verdieping van vakwerk
+      bx(g, 1.14, 0.42, 0.72, C.stone, 0.34, 0.06, 0.5);
+      bx(g, 1.2, 0.36, 0.78, C.plaster, 0.34, 0.48, 0.5);
+      timberFrame(g, 1.2, 0.36, 0.78, 0.34, 0.48, 0.5, 6);
+      gr(g, 1.34, 0.56, 0.98, C.tile, 0.34, 0.84, 0.5);
+      windowGrid(g, { x: 0.34, z: 0.891 }, [-0.3, -0.1, 0.1, 0.3], [0.7], 0.11, 0.11, false, C.timber);
+      windowGrid(g, { x: 0.941, z: 0.5, ry: Math.PI / 2 }, [-0.13, 0.13], [0.7], 0.11, 0.11, false, C.timber);
+      windowAt(g, 0.72, 0.2, 0.861, 0.12, 0.16);
+      windowAt(g, 0.911, 0.2, 0.5, 0.12, 0.16, Math.PI / 2);
+      // De poortdeur in een stenen omlijsting, met treden
+      bx(g, 0.4, 0.4, 0.05, C.ashlar, 0.2, 0.06, 0.86);
+      bx(g, 0.28, 0.34, 0.05, C.woodd, 0.2, 0.06, 0.872);
+      if (detail) for (const y of [0.13, 0.3]) bx(g, 0.27, 0.022, 0.056, C.dmetal, 0.2, y, 0.873);
+      chim(g, 0.72, 1.06, 0.34, 0.36, C.stoned);
+      banner(g, -0.62, 0.9, 0.11, 0.18, 0.44);
+      banner(g, -0.2, 0.9, 0.11, 0.18, 0.44);
+      barrel(g, -0.3, 0.08, 0.74, 0.22);
+      barrel(g, -0.52, 0.08, 0.68, 0.22);
+      crate(g, -0.74, 0.08, 0.74, 0.2, 0.3);
+      flagpole(g, -0.38, 1.53, -0.38, 0.95);
     } else if (a === 4) {
-      // Gouden Eeuw: stadhuis van baksteen met witte randen, trapgevel en een klokkentorentje
-      const wit = '#efe9dc';
-      bx(g, 1.9, 0.1, 1.5, C.stoned, 0, 0, -0.05);
-      bx(g, 1.6, 0.9, 0.9, C.brick, 0, 0.1, -0.15);
-      for (const y of [0.1, 0.52, 0.98]) bx(g, 1.62, 0.05, 0.92, wit, 0, y, -0.15);
-      gr(g, 1.62, 0.45, 0.95, C.slate, 0, 1.0, -0.15);
-      // Voorbouw met de trapgevel
-      bx(g, 0.62, 1.0, 0.45, C.brick, 0, 0.1, 0.35);
+      // Gouden Eeuw: stadhuis van baksteen met banden van zandsteen, een trapgevel en een klokkentorentje
+      const ZAND = '#cfc2a6';
+      bx(g, 1.92, 0.08, 1.7, C.paving, 0, 0, -0.02);
+      bx(g, 1.64, 0.94, 0.94, C.brick, 0, 0.06, -0.24);
+      for (const y of [0.5, 0.97]) bx(g, 1.67, 0.035, 0.97, ZAND, 0, y, -0.24);
+      gr(g, 1.76, 0.56, 1.1, C.slate, 0, 1.0, -0.24);
+      windowGrid(
+        g,
+        { x: 0, z: 0.231 },
+        [-0.68, -0.44, 0.44, 0.68],
+        [0.14, 0.62],
+        0.13,
+        0.28,
+        true,
+        '#e6e0d2',
+      );
+      windowGrid(
+        g,
+        { x: 0.821, z: -0.24, ry: Math.PI / 2 },
+        [-0.28, 0, 0.28],
+        [0.14, 0.62],
+        0.13,
+        0.28,
+        true,
+        '#e6e0d2',
+      );
+      // Dakkapellen aan weerskanten van de voorgevel
+      for (const x of [-0.56, 0.56]) {
+        bx(g, 0.2, 0.2, 0.3, C.brick, x, 1.08, 0.06);
+        gr(g, 0.34, 0.13, 0.27, C.slate, x, 1.28, 0.06, Math.PI / 2);
+        windowAt(g, x, 1.11, 0.211, 0.1, 0.13, 0, false, '#e6e0d2');
+      }
+      // De voorbouw met de trapgevel
+      bx(g, 0.66, 1.06, 0.44, C.brick, 0, 0.06, 0.34);
+      for (const y of [0.5, 0.97]) bx(g, 0.69, 0.035, 0.47, ZAND, 0, y, 0.34);
       for (let i = 0; i < 4; i++) {
-        const w = 0.62 - i * 0.15;
-        bx(g, w, 0.15, 0.08, C.brick, 0, 1.1 + i * 0.15, 0.54);
-        bx(g, w + 0.04, 0.03, 0.1, wit, 0, 1.25 + i * 0.15, 0.54);
+        const w = 0.66 - i * 0.155;
+        bx(g, w, 0.15, 0.09, C.brick, 0, 1.12 + i * 0.15, 0.515);
+        for (const e of [-1, 1])
+          bx(g, 0.085, 0.028, 0.115, ZAND, e * (w / 2 - 0.035), 1.27 + i * 0.15, 0.515);
       }
-      gr(g, 0.45, 0.55, 0.6, C.slate, 0, 1.1, 0.32, Math.PI / 2);
-      // Ramen met witte kozijnen
-      for (const y of [0.22, 0.62]) {
-        for (const x of [-0.6, -0.4, 0.4, 0.6]) {
-          bx(g, 0.14, 0.26, 0.02, wit, x, y, 0.305);
-          bx(g, 0.09, 0.2, 0.02, WIN, x, y + 0.03, 0.315);
-        }
-        for (const z of [-0.45, -0.15, 0.15]) {
-          bx(g, 0.02, 0.26, 0.14, wit, 0.805, y, z);
-          bx(g, 0.02, 0.2, 0.09, WIN, 0.815, y + 0.03, z);
-        }
-        bx(g, 0.14, 0.26, 0.02, wit, 0, y + 0.18, 0.58);
-        bx(g, 0.09, 0.2, 0.02, WIN, 0, y + 0.21, 0.59);
-      }
-      bx(g, 0.22, 0.32, 0.03, '#3b2a1a', 0, 0.1, 0.58);
-      bx(g, 0.28, 0.04, 0.04, wit, 0, 0.42, 0.59);
-      bx(g, 0.4, 0.05, 0.2, C.stone, 0, 0.05, 0.66);
-      // Klokkentorentje met vergulde top
-      bx(g, 0.3, 0.3, 0.3, C.brick, 0, 1.25, -0.2);
-      cy(g, 0.15, 0.25, wit, 0, 1.55, -0.2, 8);
-      cn(g, 0.18, 0.32, '#4f7a6a', 0, 1.8, -0.2, 8);
-      sp(g, 0.05, mat('#e8c048', { m: 0.6, r: 0.3 }), 0, 2.14, -0.2);
-      flagpole(g, 0.75, 0.1, 0.55, 1.0);
+      bx(g, 0.05, 0.14, 0.05, ZAND, 0, 1.72, 0.515);
+      gr(g, 0.5, 0.5, 0.6, C.slate, 0, 1.12, 0.26, Math.PI / 2);
+      windowGrid(g, { x: 0, z: 0.561 }, [-0.18, 0.18], [0.62], 0.14, 0.28, false, '#e6e0d2');
+      windowAt(g, 0, 1.38, 0.561, 0.11, 0.17, 0, false, '#e6e0d2');
+      clockFace(g, 0, 1.22, 0.562, 0.085);
+      // Een hoge stoep met een dubbele deur en een zuiltje aan weerskanten
+      bx(g, 0.52, 0.12, 0.2, C.ashlar, 0, 0, 0.64);
+      steps(g, 0.36, 0.12, 0, 0.74, C.ashlar, 2);
+      bx(g, 0.26, 0.34, 0.03, '#3f5145', 0, 0.12, 0.565);
+      bx(g, 0.012, 0.34, 0.034, C.dark, 0, 0.12, 0.567);
+      for (const e of [-0.17, 0.17]) cy(g, 0.026, 0.36, ZAND, e, 0.12, 0.6, 8);
+      bx(g, 0.46, 0.05, 0.11, ZAND, 0, 0.48, 0.6);
+      // Klokkentorentje met een koperen koepel en een vergulde bol
+      bx(g, 0.34, 0.36, 0.34, C.white, 0, 1.4, -0.24);
+      bx(g, 0.4, 0.04, 0.4, ZAND, 0, 1.75, -0.24);
+      for (const [x, z] of [
+        [-0.11, -0.11],
+        [0.11, -0.11],
+        [-0.11, 0.11],
+        [0.11, 0.11],
+      ])
+        cy(g, 0.024, 0.22, C.white, x, 1.79, z - 0.24, 7);
+      sp(g, 0.07, C.bronze, 0, 1.9, -0.24, 1);
+      const dome = turned(
+        'stadhuiskoepel',
+        [
+          [0.21, 0],
+          [0.2, 0.05],
+          [0.16, 0.14],
+          [0.07, 0.24],
+          [0.035, 0.32],
+          [0.03, 0.42],
+          [0, 0.52],
+        ],
+        12,
+      );
+      mk(dome, mat(painted('#6d8f80', C.metal)), g, 0, 2.01, -0.24, 1, 1, 1);
+      sp(g, 0.035, '#c39a45', 0, 2.54, -0.24, 1);
+      flagpole(g, 0.82, 0.08, 0.7, 1.35);
     } else if (a === 5) {
-      bx(g, 1.8, 0.8, 1, C.brick, 0, 0, 0);
-      bx(g, 1.82, 0.05, 1.02, '#d8cfbe', 0, 0.8, 0);
-      gr(g, 1.9, 0.5, 1.15, C.slate, 0, 0.8, 0);
-      bx(g, 0.45, 1.5, 0.45, C.brick, 0, 0, 0.35);
-      pr(g, 0.55, 0.5, 0.55, C.slate, 0, 1.5, 0.35);
-      bx(g, 0.26, 0.26, 0.02, '#f1ecdc', 0, 1.15, 0.585);
-      wins(g, 1.8, 1, 0.4, 0.22, 5, 0, 0, 0.11);
-      door(g, 0, 1.6, 0.3, 0.4, '#3b2a1a');
-      bx(g, 0.5, 0.06, 0.2, C.stone, 0, 0, 0.85);
-      for (const x of [-0.6, 0.6]) chim(g, x, 1.0, -0.2, 0.35, C.brick);
-      flagpole(g, 0.7, 0.8, 0.3, 0.8);
+      // Industrie: een groot stadhuis van baksteen met een klokkentoren, hoge ramen en een zuilenportaal
+      bx(g, 1.92, 0.07, 1.8, C.paving);
+      bx(g, 1.82, 0.94, 0.86, C.brick, 0, 0.05, -0.32);
+      bx(g, 1.86, 0.12, 0.9, C.ashlar, 0, 0.05, -0.32);
+      for (const y of [0.52, 0.97]) bx(g, 1.87, 0.045, 0.91, C.ashlar, 0, y, -0.32);
+      pr(g, 1.94, 0.42, 1.0, C.slate, 0, 1.01, -0.32);
+      const bays = [-0.76, -0.54, -0.32, 0.32, 0.54, 0.76];
+      windowGrid(g, { x: 0, z: 0.111 }, bays, [0.2, 0.62], 0.12, 0.28, false, '#ddd6c6');
+      windowGrid(
+        g,
+        { x: 0.911, z: -0.32, ry: Math.PI / 2 },
+        [-0.28, 0, 0.28],
+        [0.2, 0.62],
+        0.12,
+        0.28,
+        false,
+        '#ddd6c6',
+      );
+      for (const x of [-0.43, 0.43, -0.89, 0.89]) bx(g, 0.05, 0.9, 0.035, C.ashlar, x, 0.07, 0.115); // pilasters
+      for (const x of [-0.62, 0.62]) {
+        bx(g, 0.2, 0.18, 0.24, C.ashlar, x, 1.02, 0.0);
+        gr(g, 0.3, 0.12, 0.27, C.slate, x, 1.2, 0.0, Math.PI / 2);
+        windowAt(g, x, 1.05, 0.121, 0.1, 0.12, 0, false, '#ddd6c6');
+        chim(g, x * 1.2, 1.2, -0.5, 0.36, C.brick);
+      }
+      // De toren in het midden met een klok aan elke kant
+      bx(g, 0.5, 1.62, 0.5, C.brick, 0, 0.05, 0.12);
+      for (const y of [0.52, 0.97, 1.3]) bx(g, 0.53, 0.045, 0.53, C.ashlar, 0, y, 0.12);
+      bx(g, 0.58, 0.06, 0.58, C.ashlar, 0, 1.66, 0.12);
+      windowAt(g, 0, 0.62, 0.371, 0.2, 0.28, 0, false, '#ddd6c6');
+      windowAt(g, 0, 1.06, 0.371, 0.14, 0.2, 0, false, '#ddd6c6');
+      clockFace(g, 0, 1.5, 0.374, 0.12);
+      clockFace(g, 0.254, 1.5, 0.12, 0.12, Math.PI / 2);
+      for (const [x, z] of [
+        [-0.24, -0.12],
+        [0.24, -0.12],
+        [-0.24, 0.36],
+        [0.24, 0.36],
+      ])
+        pr(g, 0.09, 0.2, 0.09, C.ashlar, x, 1.72, z);
+      pr(g, 0.5, 0.78, 0.5, painted('#6d8f80', C.slate), 0, 1.72, 0.12);
+      cy(g, 0.012, 0.2, C.dmetal, 0, 2.48, 0.12, 5);
+      // Portaal: treden, vier zuilen en een fronton
+      for (let i = 0; i < 3; i++)
+        bx(g, 0.78 - i * 0.06, 0.045, 0.44 - i * 0.07, C.ashlar, 0, 0.05 + i * 0.045, 0.58 - i * 0.035);
+      for (const x of [-0.27, -0.13, 0.13, 0.27]) cy(g, 0.03, 0.4, C.ashlar, x, 0.18, 0.66, 10, 0.026);
+      bx(g, 0.68, 0.06, 0.34, C.ashlar, 0, 0.58, 0.54);
+      gr(g, 0.36, 0.15, 0.72, C.ashlar, 0, 0.64, 0.54, Math.PI / 2);
+      bx(g, 0.2, 0.36, 0.03, '#4a3a2c', 0, 0.18, 0.375);
+      flagpole(g, 0.84, 0.07, 0.72, 1.4);
     } else if (a === 6) {
       bx(g, 1.8, 0.15, 1.8, C.concrete);
       bx(g, 1.4, 1.6, 1.1, C.concrete, 0, 0.15, -0.15);

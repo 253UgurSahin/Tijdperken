@@ -2,13 +2,15 @@
 import * as T3 from 'three';
 import { TAU } from '../config';
 import { hash2 } from '../util/random';
-import { basket, crate, sack } from './goods';
+import { basket, crate, sack, turned } from './goods';
+import { spokedWheel } from './ironworks';
 import { joined } from './joined';
 import {
   C,
   GB,
   awning,
   bx,
+  cn,
   cy,
   darker,
   detail,
@@ -20,6 +22,7 @@ import {
   painted,
   sp,
   type Paint,
+  windowAt,
 } from './kit';
 
 /**
@@ -47,7 +50,8 @@ export function timberFrame(
         sn = Math.sin(turn),
         wide = side % 2 ? d : w,
         deep = (side % 2 ? w : d) / 2,
-        n = Math.max(1, Math.round((bays * wide) / Math.max(w, d)));
+        // (van ver de helft van de stijlen)
+        n = Math.max(1, Math.round(((detail ? bays : bays / 2) * wide) / Math.max(w, d)));
       // Een balk op de muur: het midden van zijn voet ligt `u` opzij en `v` omhoog, `lean` is hoe schuin hij staat
       const beam = (u: number, v: number, thick: number, long: number, lean = 0) =>
         j.add(GB, cs * u + sn * deep, v, -sn * u + cs * deep, thick, long, OUT * 2, turn, 0, -lean);
@@ -149,7 +153,7 @@ function wareBox(g: T3.Object3D, x: number, y: number, z: number, ware: Ware, ry
           pz = (k - (rows - 1) / 2) * r * 1.95,
           bump = 0.03 * (1 - Math.abs(px) * 7) * (1 - Math.abs(pz) * 5);
         j.add(
-          gIco(1),
+          gIco(0),
           px + (hash2(i, k, 71) - 0.5) * r * 0.5,
           0.045 + bump,
           pz + (hash2(i, k, 72) - 0.5) * r * 0.5,
@@ -160,7 +164,7 @@ function wareBox(g: T3.Object3D, x: number, y: number, z: number, ware: Ware, ry
         );
       }
   });
-  mk(pile, mat(colour), g, x, y, z, 1, 1, 1, ry);
+  mk(pile, mat(colour), g, x, y, z, 1, 1, 1, ry).castShadow = false;
 }
 
 /** Een marktkraam: een toonbank met waar onder een gestreept zeil. */
@@ -386,6 +390,8 @@ export function slit(g: T3.Object3D, x: number, y: number, z: number, ry = 0): v
   bx(g, 0.026, 0.16, 0.02, C.dark, x, y + 0.03, z, ry);
 }
 
+/** Eén zandzak: een rond kussen van maar weinig driehoekjes. */
+const BAG = new T3.SphereGeometry(1, 7, 4);
 /** Een lage wal van zandzakken langs de punten. */
 export function sandbags(g: T3.Object3D, name: string, points: readonly (readonly [number, number])[]): void {
   const shape = joined(`zandzakken-${name}-${detail ? 1 : 0}`, j => {
@@ -395,11 +401,15 @@ export function sandbags(g: T3.Object3D, name: string, points: readonly (readonl
         long = Math.hypot(x1 - x0, z1 - z0),
         turn = Math.atan2(-(z1 - z0), x1 - x0),
         n = Math.max(1, Math.round(long / 0.125));
+      if (!detail) {
+        j.add(GB, (x0 + x1) / 2, 0, (z0 + z1) / 2, long + 0.05, 0.16, 0.09, turn);
+        continue;
+      }
       for (let row = 0; row < 3; row++)
         for (let k = 0; k < n; k++) {
           const f = (k + 0.5 + (row % 2) * 0.5 - 0.25) / n;
           j.add(
-            gIco(detail ? 1 : 0),
+            BAG,
             x0 + (x1 - x0) * f,
             0.03 + row * 0.05,
             z0 + (z1 - z0) * f,
@@ -497,4 +507,113 @@ export function skull(g: T3.Object3D, x: number, y: number, z: number): void {
   sp(g, 0.055, bone, x, y + 0.06, z, 1);
   bx(g, 0.06, 0.04, 0.05, bone, x, y, z + 0.025);
   if (detail) for (const e of [-0.022, 0.022]) sp(g, 0.015, C.dark, x + e, y + 0.06, z + 0.046, 0);
+}
+
+/** Rijen gelijke ramen op één muur: op elke hoogte uit `ys` een raam op elke plek uit `us` (opzij, vanaf het midden). */
+export function windowGrid(
+  g: T3.Object3D,
+  at: { x: number; z: number; ry?: number },
+  us: readonly number[],
+  ys: readonly number[],
+  w: number,
+  h: number,
+  shutters = false,
+  frame?: string,
+): void {
+  const ry = at.ry ?? 0;
+  for (const y of ys)
+    for (const u of us)
+      windowAt(g, at.x + Math.cos(ry) * u, y, at.z - Math.sin(ry) * u, w, h, ry, shutters, frame);
+}
+
+/** De loop van een kanon, 1 lang en rechtop: van de dikke achterkant (onder) naar de monding. */
+const gunShape = () =>
+  detail
+    ? turned(
+        'kanonloop',
+        [
+          [0, 0],
+          [0.03, 0.0],
+          [0.045, 0.03],
+          [0.09, 0.05],
+          [0.095, 0.2],
+          [0.085, 0.22],
+          [0.08, 0.5],
+          [0.07, 0.52],
+          [0.062, 0.92],
+          [0.08, 0.95],
+          [0.08, 1.0],
+          [0.045, 1.0],
+          [0.04, 0.9],
+        ],
+        12,
+      )
+    : gCyl(0.065, 0.09, 7);
+
+/** Een gietijzeren kanon op een houten affuit met twee wielen. De loop wijst naar voren (+z), iets omhoog. */
+export function fieldCannon(g: T3.Object3D, y: number, s: number, x = 0, z = 0): void {
+  const gun = mk(gunShape(), mat('#43474a'), g, x, y + 0.3 * s, z - 0.24 * s, s, s * 0.95, s);
+  gun.rotation.x = Math.PI / 2 - 0.13;
+  // De affuit: twee wangen die naar achteren op de grond rusten
+  const trail = joined('affuit', j => {
+    for (const e of [-0.075, 0.075]) j.add(GB, e, 0.02, -0.52, 0.045, 0.1, 0.72, 0, -0.32);
+    j.add(GB, 0, 0.19, 0, 0.34, 0.05, 0.06);
+    j.add(GB, 0, 0.03, -0.46, 0.17, 0.05, 0.05);
+  });
+  mk(trail, mat(C.timber), g, x, y, z, s, s, s);
+  for (const e of [-0.185, 0.185]) spokedWheel(g, x + e * s, y + 0.2 * s, z, 0.2 * s, C.woodd);
+}
+
+/** Een stapeltje kanonskogels. */
+export function cannonballs(g: T3.Object3D, x: number, y: number, z: number, r = 0.032): void {
+  if (!detail) {
+    cn(g, r * 2.6, r * 4, '#3b3e40', x, y, z, 5);
+    return;
+  }
+  const shape = joined('kogels', j => {
+    for (let row = 0; row < 3; row++)
+      for (let i = 0; i < 3 - row; i++)
+        for (let k = 0; k < 3 - row - i; k++)
+          j.add(
+            gIco(0),
+            (i + row * 0.33 + k * 0.5 - 0.8) * 2,
+            1 + row * 1.62,
+            (k * 0.87 + row * 0.3 - 0.6) * 2,
+            1,
+            1,
+            1,
+          );
+  });
+  mk(shape, mat('#3b3e40'), g, x, y, z, r, r, r);
+}
+
+/** Een klok met een witte wijzerplaat (r is de straal), tegen een muur die de kant ry op kijkt. */
+export function clockFace(g: T3.Object3D, x: number, y: number, z: number, r: number, ry = 0): void {
+  const disc = (shape: T3.BufferGeometry, c: string, out: number) => {
+    const o = mk(shape, mat(c), g, x + Math.sin(ry) * out, y, z + Math.cos(ry) * out, r, r, r);
+    o.rotation.set(Math.PI / 2, ry, 0, 'YXZ');
+  };
+  disc(
+    joined('klokrand', j => j.add(gCyl(1.14, 1.14, 18), 0, 0, 0, 1, 0.12, 1)),
+    C.ashlar,
+    -0.004,
+  );
+  disc(
+    joined('wijzerplaat', j => j.add(gCyl(1, 1, 18), 0, 0, 0, 1, 0.08, 1)),
+    '#e8e3d6',
+    0.006,
+  );
+  if (!detail) return;
+  disc(
+    joined('wijzers', j => {
+      j.add(GB, 0, 0.09, -0.36, 0.08, 0.03, 0.72);
+      j.add(GB, 0.2, 0.09, 0.1, 0.5, 0.03, 0.1, -0.5);
+      for (let k = 0; k < 12; k++) {
+        const t = (k / 12) * TAU;
+        j.add(GB, Math.sin(t) * 0.85, 0.08, Math.cos(t) * 0.85, 0.05, 0.02, 0.16, t);
+      }
+    }),
+    C.dark,
+    0.006,
+  );
 }

@@ -27,7 +27,8 @@ export function turned(
 
 /** Een ring van keien: rond een perk, een vuur of de voet van een hut. */
 export function stoneRing(g: T3.Object3D, name: string, r: number, count: number, size: number): void {
-  const ring = joined(name, j => {
+  if (!detail) count = Math.ceil(count / 2);
+  const ring = joined(name + count, j => {
     for (let k = 0; k < count; k++) {
       const a = (k / count) * TAU,
         s = size * (0.8 + hash2(k, count, 61) * 0.45);
@@ -189,12 +190,13 @@ export function logs(g: T3.Object3D, x: number, z: number, long = 0.6, rows = 3,
       for (let i = 0; i < rows - row; i++)
         put(r + row * r * 1.72, (i - (rows - row - 1) / 2) * r * 2.02, k++);
   };
-  const name = `${long.toFixed(2)}x${rows}x${r.toFixed(3)}`;
+  const name = `${long.toFixed(2)}x${rows}x${r.toFixed(3)}-${detail ? 1 : 0}`,
+    sides = detail ? 7 : 5;
   const bark = joined('stam' + name, j =>
     each((y, across, k) => {
       const part = long * (0.92 + hash2(k, rows, 41) * 0.12);
       j.add(
-        gCyl(1, 1, 7),
+        gCyl(1, 1, sides),
         part / 2,
         y,
         across,
@@ -227,6 +229,10 @@ export function planks(
   layers = 4,
   ry = 0,
 ): void {
+  if (!detail) {
+    bx(g, long, layers * 0.026, 0.2, C.cutwood, x, y, z, ry);
+    return;
+  }
   const shape = joined(`planken${long.toFixed(2)}x${layers}`, j => {
     for (let k = 0; k < layers; k++)
       for (let i = 0; i < 3; i++)
@@ -289,9 +295,9 @@ export function heap(
   lumps = 10,
 ): void {
   const kind = Math.abs(Math.round(x * 13 + z * 29)) % 4;
-  const shape = joined(`hoop${kind}`, j => {
+  const shape = joined(`hoop${kind}-${detail ? 1 : 0}`, j => {
     // Een lage, bobbelige kegel
-    const cone = new T3.ConeGeometry(1, 1, 14, 4).toNonIndexed(),
+    const cone = new T3.ConeGeometry(1, 1, detail ? 14 : 8, detail ? 4 : 2).toNonIndexed(),
       p = cone.attributes.position as T3.BufferAttribute;
     for (let i = 0; i < p.count; i++) {
       const px = p.getX(i),
