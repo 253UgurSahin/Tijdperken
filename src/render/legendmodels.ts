@@ -1,22 +1,13 @@
 // De 3D-modellen van de legendarische monumenten: zes bijzondere bouwwerken met bewegende en gloeiende delen.
 import * as T3 from 'three';
 import { TAU } from '../config';
-import { CYANM, M_, bx, cy, gCyl, gDod, gOct, gTorus, mergeStatic, mk, sp } from './kit';
+import { M_, bx, cy, gCyl, gDod, gOct, gTorus, mergeStatic, mk, sp } from './kit';
 import { clockwork } from './legends/clockwork';
 import { dragonRock } from './legends/dragonrock';
 import { ghostPool } from './legends/ghostpool';
+import { starcrystal } from './legends/starcrystal';
 import { treeGround } from './legends/treeground';
-import {
-  GOLD,
-  RUBY,
-  STAR,
-  STARCORE,
-  STEEL,
-  SUNGLOW,
-  dissolve,
-  lightMaterial,
-  lightShaft,
-} from './legends/shared';
+import { GOLD, RUBY, STEEL, SUNGLOW, dissolve, lightMaterial, lightShaft } from './legends/shared';
 import type { ModelFn } from './modeltypes';
 import { wobble } from './wondermodels';
 
@@ -34,8 +25,7 @@ import { wobble } from './wondermodels';
 
 // ---- Hulpjes ----
 
-const SUNBEAM = lightMaterial('#fff0b8', '#ffc94d', 0.2),
-  STARBEAM = lightMaterial('#e6dcff', '#8a6bff', 0.22);
+const SUNBEAM = lightMaterial('#fff0b8', '#ffc94d', 0.2);
 
 /** Een kei: een hoekige steen op (x, y, z), met zijn eigen maat en draaiing. */
 function boulder(
@@ -110,92 +100,8 @@ export const LEGEND_MODELS: Record<string, ModelFn> = {
   // Groot Uurwerk: een open klokkentoren waarin je de tandwielen ziet draaien
   clockwork,
 
-  starcrystal(g) {
-    // Sterrenkristal: een zwevend kristal boven een donker podium, met ringen die eromheen wentelen
-    const DARK = '#2b2f3a',
-      PLATE = '#3a4050';
-    cy(g, 0.96, 0.1, DARK, 0, 0, 0, 6);
-    cy(g, 0.72, 0.08, PLATE, 0, 0.1, 0, 6);
-    cy(g, 0.34, 0.05, '#565d70', 0, 0.18, 0, 12);
-    mk(gTorus(0.5, 0.02, 4, 24), STAR, g, 0, 0.19, 0, 1, 1, 1).rotation.x = Math.PI / 2;
-    // Zes masten op de hoeken, elk met een lichtje bovenop en een gloeiende streep naar het midden
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * TAU,
-        x = Math.cos(a),
-        z = Math.sin(a);
-      bx(g, 0.1, 0.5 + (k % 2) * 0.22, 0.1, PLATE, x * 0.84, 0.1, z * 0.84, -a);
-      mk(gOct(), k % 2 ? STAR : CYANM, g, x * 0.84, 0.7 + (k % 2) * 0.22, z * 0.84, 0.05, 0.08, 0.05);
-      bx(g, 0.38, 0.012, 0.03, k % 2 ? STAR : CYANM, x * 0.52, 0.18, z * 0.52, -a);
-    }
-    // Losse brokken steen die door het kristal van de grond getild zijn
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * TAU + 0.7,
-        r = 0.5 + wobble(k) * 0.25;
-      boulder(
-        g,
-        Math.cos(a) * r,
-        0.4 + wobble(k + 4) * 0.35,
-        Math.sin(a) * r,
-        0.07,
-        0.09,
-        0.06,
-        wobble(k + 8) * 6,
-        '#4a5063',
-      );
-    }
-    lightShaft(g, 0, 0.2, 0, 0.3, 0.1, 1.15, STARBEAM);
-    // Het kristal zelf: een grote spitse steen met een witte kern en splinters eromheen; het zweeft en draait
-    const crystal = new T3.Group();
-    crystal.position.set(0, 1.75, 0);
-    crystal.userData.spin = 0.45;
-    crystal.userData.float = 0.1;
-    mk(gOct(), STAR, crystal, 0, 0, 0, 0.3, 0.72, 0.3);
-    mk(gOct(), STARCORE, crystal, 0, 0, 0, 0.15, 0.4, 0.15, Math.PI / 4);
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * TAU,
-        r = 0.46 + (k % 2) * 0.12;
-      mk(
-        gOct(),
-        k % 3 ? STAR : CYANM,
-        crystal,
-        Math.cos(a) * r,
-        (wobble(k + 12) - 0.5) * 0.7,
-        Math.sin(a) * r,
-        0.045,
-        0.13,
-        0.045,
-      );
-    }
-    g.add(mergeStatic(crystal));
-    // Drie ringen, elk om een eigen as en met een eigen tempo
-    for (const [radius, axis, speed, tilt] of [
-      [0.74, 'x', 0.6, 0],
-      [0.88, 'z', -0.42, 0.5],
-      [1.0, 'y', 0.28, 1.15],
-    ] as [number, 'x' | 'y' | 'z', number, number][]) {
-      const holder = new T3.Group(),
-        ring = new T3.Group();
-      holder.position.set(0, 1.75, 0);
-      holder.rotation.x = tilt;
-      ring.userData.spin = speed;
-      ring.userData.axis = axis;
-      // (de ring ligt in het vlak dat bij zijn as past, zodat hij als een hoepel wentelt)
-      const band = mk(gTorus(radius, 0.022, 5, 40), GOLD, ring, 0, 0, 0, 1, 1, 1);
-      if (axis === 'y') band.rotation.x = Math.PI / 2;
-      else if (axis === 'x') band.rotation.y = Math.PI / 4;
-      else band.rotation.y = Math.PI / 2;
-      for (const side of [-1, 1]) {
-        const bead = mk(gOct(), STAR, ring, 0, 0, 0, 0.05, 0.05, 0.05);
-        if (axis === 'y') bead.position.set(side * radius, 0, 0);
-        else if (axis === 'x')
-          bead.position.set(side * radius * Math.SQRT1_2, 0, -side * radius * Math.SQRT1_2);
-        else bead.position.set(0, side * radius, 0);
-      }
-      mergeStatic(ring);
-      holder.add(ring);
-      g.add(holder);
-    }
-  },
+  // Sterrenkristal: een zwevende bundel kristallen in gouden ringen
+  starcrystal,
 };
 
 /** De kleur van de vonkjes die om een monument dwarrelen (zie legendSparkle in sync.ts). */

@@ -6,19 +6,22 @@ import { FIRE } from './flame';
 import { GATE_MAT } from './gatemodel';
 import { BEACONM, CYANM, GLASS, GLOWM, LAMPM, PINKM, VCMAT, VCMAT_B, VIOLETM, WIN, mat } from './kit';
 import { outlineMaterial } from './outline';
+import { CRYSTAL } from './legends/crystal';
+import { SUNBEAM } from './legends/lightbeam';
 import { rockMaterial } from './rocks';
 import { TREE_MATERIALS, treeShadow } from './treelook';
 import { postMaterials } from './post';
 import { CAM3, R3, S3 } from './scene';
 import { askShaders, drawnIn, example, type Drawn } from './warmup';
 
-/** Een licht dat door iets heen schijnt, zoals de stralen bij de legendarische gebouwen. */
+/** Een licht dat door iets heen schijnt. */
 const beam = new T3.MeshStandardMaterial({ transparent: true, opacity: 0.2, depthWrite: false });
 
 /** Waar gebouwen van gemaakt zijn (ook nodig voor de plaatjes in de menu's). */
 export const buildingExamples = (): Drawn[] =>
   [
     ...[VCMAT_B, VCMAT, WIN, GLASS, LAMPM, GLOWM, BEACONM, CYANM, VIOLETM, PINKM, beam, FIRE, GATE_MAT],
+    ...[CRYSTAL, SUNBEAM], // het Sterrenkristal en de zachte lichtbundels bij de legendarische gebouwen
     mat('#e2b13c', { m: 0.6, r: 0.35 }), // metaal
     mat('#cdeaff', { t: 1, o: 0.3, r: 0.1 }), // glas
   ].map(m => example(m));
