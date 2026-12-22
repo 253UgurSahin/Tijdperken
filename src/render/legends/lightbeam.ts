@@ -9,6 +9,9 @@ import { WIND } from '../wind';
  * videokaart uit. Een kegel zou een harde rand hebben: dan zie je een ding in plaats van licht.
  */
 const SHEET = new T3.PlaneGeometry(2, 1).translate(0, 0.5, 0);
+// Licht telt niet mee voor hoe hoog een gebouw is: anders worden de steigers en het naambordje net zo hoog als de bundel
+SHEET.computeBoundingSphere();
+SHEET.boundingBox = new T3.Box3(new T3.Vector3(), new T3.Vector3());
 /** Een bundel in deze kleur. Alle bundels delen dezelfde shader. */
 export function beamMaterial(colour: string, strength: number): T3.MeshBasicMaterial {
   const m = new T3.MeshBasicMaterial({
@@ -43,22 +46,32 @@ export function beamMaterial(colour: string, strength: number): T3.MeshBasicMate
         `// (naar boven toe loopt de bundel iets smaller)
         float high = vBeam.y, across = vBeam.x / mix(1.0, 0.66, high), side = across * across;
         // Een brede waas met een helderder hart, die naar boven oplost (en zacht begint: anders zie je een snijlijn)
-        float haze = pow(max(0.0, 1.0 - side), 3.0) * 0.45 + exp(-side * 22.0) * 0.55;
-        float fade = smoothstep(0.0, 0.22, high) * pow(1.0 - high, 1.4);
-        // Trage strepen, zoals stof dat in het licht danst
-        float dust = texture2D(uGrain, vec2(vBeam.x * 0.035, high * 0.006 - uWind * 0.0011)).r;
-        float seen = haze * fade * (0.55 + 0.75 * dust);
-        vec4 diffuseColor = vec4(diffuse, opacity * seen);`,
+        float heart = exp(-side * 8.0),
+          haze = max(0.0, 1.0 - side) * (0.45 * exp(-side * 2.0) + 0.55 * heart),
+          fade = smoothstep(0.0, 0.22, high) * pow(1.0 - high, 1.4),
+          // Dunne stralen die langzaam langs elkaar schuiven, en stof dat erin danst
+          rays = 0.8 + 0.2 * sin(across * 17.0 + uWind * 0.23) * sin(across * 29.0 - uWind * 0.17 + 1.0),
+          dust = texture2D(uGrain, vec2(vBeam.x * 0.035, high * 0.006 - uWind * 0.0011)).r;
+        // (de waas in het kwadraat: in het donker valt ook een klein beetje licht op, en dan zag je toch een rand)
+        float seen = haze * haze * rays * fade * (0.6 + 0.8 * dust);
+        #ifdef TONE_MAPPING
+          seen *= 0.6; // (op Laag tekent het spel meteen op het scherm, en daar telt licht harder op)
+        #endif
+        // (in het hart bijna wit: dan lijkt het licht, en geen gekleurde mist)
+        vec4 diffuseColor = vec4(mix(diffuse, vec3(1.0, 0.97, 0.9), 0.5 * heart), opacity * seen);`,
       );
   };
   m.customProgramCacheKey = () => 'tp-beam';
   return m;
 }
 /** Goud licht uit de hemel, en sterrenlicht dat uit een kristal schijnt. */
-export const SUNBEAM = beamMaterial('#ffd98a', 0.8),
+export const SUNBEAM = beamMaterial('#ffd98a', 0.9),
   STARBEAM = beamMaterial('#a98bff', 0.95);
 
-/** Zet een bundel neer met de voet op (x, y, z): `wide` breed aan elke kant en `high` hoog. */
+/**
+ * Zet een bundel neer met de voet op (x, y, z): `wide` breed aan elke kant en `high` hoog. Alleen bij een monument dat
+ * af is: een voorbeeld bij het plaatsen krijgt één kleur, en dan zou je het platte vlak zien.
+ */
 export function softBeam(
   g: T3.Object3D,
   material: T3.Material,
@@ -71,4 +84,6 @@ export function softBeam(
   const o = mk(SHEET, material, g, x, y, z, wide, high, 1);
   o.castShadow = o.receiveShadow = false;
   o.renderOrder = 3;
+  o.userData.hull = 1; // (geen lijntje eromheen als je het monument aanwijst, zie outline.ts)
+  o.raycast = () => {}; // en je klikt er gewoon doorheen
 }

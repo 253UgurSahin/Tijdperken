@@ -3,19 +3,18 @@ import * as T3 from 'three';
 import { TAU } from '../../config';
 import { beam, type Spot } from '../ironworks';
 import { joined, type Joined } from '../joined';
-import { C, detail, gCyl, gIco, glowsAtNight, mat, mk, painted } from '../kit';
+import { C, detail, gCyl, gIco, mat, mk, painted } from '../kit';
 import type { ModelFn } from '../modeltypes';
 import { quad, type OnWall } from '../wonders/walls';
 import { wobble } from '../wondermodels';
 import { CRYSTAL, addCrystal } from './crystal';
 import { STARBEAM, softBeam } from './lightbeam';
-import { STAR, STARCORE } from './shared';
+import { RUNES } from './runes';
+import { GILDED, STAR, STARCORE } from './shared';
 
 /** Zwarte steen, zo glad geslepen dat de lucht erin spiegelt. */
 const POLISHED = mat('#24232f', { m: 0.45, r: 0.2 });
-const BASALT = painted('#7b7780', C.ashlar);
-/** Goud dat 's nachts het licht van het kristal vangt. */
-const GILDED = glowsAtNight(mat('#e6b545', { m: 0.6, r: 0.33, e: '#b87a2a', ei: 0.05 }), 0.05, 0.62);
+const BASALT = painted('#85817d', C.ashlar);
 /** Hoogtes: de bovenkant van de twee treden en van het blok in het midden, en het hart van het kristal. */
 const STEP = 0.1,
   DAIS = 0.2,
@@ -53,40 +52,6 @@ function glowLine(
   );
 }
 
-/** Runen: streepjes tussen de punten van een raster van drie bij vier. Elk paar getallen is één streepje. */
-const RUNES: readonly (readonly [number, number, number, number])[][] = [
-  [
-    [1, 0, 1, 3],
-    [1, 3, 2, 2],
-    [1, 1.5, 0, 2.5],
-  ],
-  [
-    [0, 0, 1, 3],
-    [1, 3, 2, 0],
-    [0.4, 1.2, 1.6, 1.2],
-  ],
-  [
-    [0, 0, 0, 3],
-    [0, 3, 2, 1.5],
-    [2, 1.5, 0, 0.6],
-  ],
-  [
-    [1, 0, 1, 3],
-    [0, 3, 1, 1.8],
-    [2, 3, 1, 1.8],
-  ],
-  [
-    [0, 0, 2, 3],
-    [2, 0, 0, 3],
-    [1, 1.5, 1, 3],
-  ],
-  [
-    [0, 1.5, 1, 3],
-    [1, 3, 2, 1.5],
-    [2, 1.5, 1, 0],
-    [1, 0, 0, 1.5],
-  ],
-];
 /** Een kring van runen op hoogte y, met de voet naar het midden. */
 function runeRing(j: Joined, count: number, r: number, size: number, y: number): void {
   for (let k = 0; k < count; k++) {
@@ -371,13 +336,15 @@ function engraving(j: Joined, r: number, half: number): void {
 function armillary(g: T3.Object3D): void {
   const HALF = 0.042;
   let parent: T3.Object3D = g;
-  for (const [k, spin, axis] of [
-    [0, 0.22, 'y'],
-    [1, 0.42, 'x'],
-    [2, -0.55, 'y'],
+  for (const [k, spin, axis, rest] of [
+    [0, 0.22, 'y', 0.35],
+    [1, 0.42, 'x', 1.05],
+    [2, -0.55, 'y', 0.9],
   ] as const) {
     const r = RINGS[k],
       ring = turning(parent, k ? 0 : HEART, spin, axis);
+    // Zolang hij niet draait (op het pictogram, tijdens het bouwen) staat elke ring al een beetje anders
+    ring.rotation[axis] = rest;
     solid(ring, 'ring' + k, GILDED, j => {
       band(j, r, HALF);
       // De tappen waar de volgende ring op draait: om en om links en rechts, en boven en onder
@@ -396,9 +363,9 @@ function armillary(g: T3.Object3D): void {
   }
 }
 
-export const starcrystal: ModelFn = g => {
+export const starcrystal: ModelFn = (g, _age, b) => {
   pedestal(g);
-  softBeam(g, STARBEAM, 0, BLOCK, 0, 0.45, 1.7);
+  if (b?.done) softBeam(g, STARBEAM, 0, BLOCK, 0, 0.45, 1.7);
   // Het kristal en de splinters: elk met een eigen draaiing, zodat ze langs elkaar schuiven
   const heart = turning(g, HEART, 0.28, 'y', 0.05);
   solid(heart, 'bundel', CRYSTAL, cluster);
