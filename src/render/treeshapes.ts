@@ -33,7 +33,7 @@ interface Detail {
 }
 const DETAIL: Record<'close' | 'near' | 'far', Detail> = {
   close: { cards: 92, size: 1, sides: 8, branches: true, cores: 9 },
-  near: { cards: 36, size: 1.4, sides: 5, branches: false, cores: 3 },
+  near: { cards: 40, size: 1.4, sides: 5, branches: false, cores: 4 },
   far: { cards: 11, size: 2.1, sides: 3, branches: false, cores: 1 },
 };
 export type TreeDetail = keyof typeof DETAIL;
@@ -146,7 +146,7 @@ class Shape {
         out = p.distanceTo(middle) / reach;
       return Math.min(1, Math.max(0, 0.12 + high * 0.6 + out * 0.34));
     };
-    lobes.slice(0, d.cores).forEach(l => this.core(l, 0.66, part, lightAt));
+    lobes.slice(0, d.cores).forEach(l => this.core(l, 0.78, part, lightAt));
     lobes.forEach((l, nr) => {
       const n = Math.max(3, Math.round((d.cards * l.wide * l.wide) / total)),
         twist = this.chance() * TAU;
@@ -211,7 +211,7 @@ class Shape {
         CELL.dense,
         part,
         own,
-        lightAt(p) * 0.45,
+        lightAt(p) * 0.72, // (donkerder dan het blad, maar niet zwart: een zwart gat lijkt net een oog)
       );
     }
   }
