@@ -136,8 +136,8 @@ def dicht(bladeren, seed, lengte):
     doek = Doek()
     doek.kleur[:] = 0.12
     doek.dekking[:] = 1
-    for i in range(420):
-        t = i / 419
+    for i in range(800):
+        t = i / 799
         doek.plak(r.choice(bladeren), r.uniform(-20, 1044), r.uniform(-20, 1100), r.uniform(-1.2, 1.2),
                   lengte * r.uniform(0.8, 1.2), (0.4 + 0.6 * t) * r.uniform(0.85, 1.15))
     return doek.klaar()
@@ -321,18 +321,18 @@ def main():
     sprieten = [h if h.height > h.width else h.rotate(90, expand=True) for h in halmen]
     print('bladeren:', len(eik), len(berk), len(struik), len(takken), len(sprieten))
     vakken = {
-        'eik1': pluk(eik, 1, 150, 140),
-        'eik2': pluk(eik, 2, 135, 148, 435),
-        'berk1': pluk(berk, 3, 210, 100),
-        'berk2': pluk(berk, 4, 185, 108, 435),
+        'eik1': pluk(eik, 1, 360, 90),
+        'eik2': pluk(eik, 2, 330, 95, 435),
+        'berk1': pluk(berk, 3, 450, 68),
+        'berk2': pluk(berk, 4, 420, 72, 435),
         'spar1': sparretak(takken, 5),
         'spar2': sparretak(takken, 6),
         'den': dennenpluk(7),
-        'struik': pluk(struik, 8, 120, 170, 420),
+        'struik': pluk(struik, 8, 270, 112, 420),
         'kaal1': kale_takken(9),
         'kaal2': kale_takken(10),
         'bloesem': bloesem(berk, 11),
-        'dicht': dicht(berk, 12, 150),
+        'dicht': dicht(berk, 12, 104),
         'schors-eik': schors(lees(bron, 'Bark012')),
         'schors-berk': berkenschors(13),
         'schors-den': schors(lees(bron, 'Bark004')),

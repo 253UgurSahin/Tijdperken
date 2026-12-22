@@ -1,5 +1,6 @@
 // Het plaatje met blad, naalden, kale takken en schors waaruit de echte bomen bestaan, en het laden daarvan.
 import * as T3 from 'three';
+import { drawnAtlas } from './treedraw';
 
 /**
  * De vakken van het plaatje (4 bij 4, van linksboven naar rechtsonder). Dezelfde volgorde als VAKKEN in
@@ -27,24 +28,24 @@ export const CELL = {
 export const CELLS_WIDE = 4,
   ATLAS_SIZE = 1024;
 
-/** Voor de shaders: het plaatje (leeg tot het geladen is). */
+/** Voor de shaders: het plaatje (leeg tot loadTreeAtlas is aangeroepen). */
 export const TREE_ATLAS = { value: new T3.Texture() };
 
 let asked = false,
   ready = false,
   trouble = false;
-/** Zijn de echte bomen klaar om getekend te worden? */
-export const treesReady = (): boolean => ready;
-/** Moet het laadscherm nog op de bomen wachten? (Niet als ze niet nodig zijn, of als het laden hapert.) */
+/** Moet het laadscherm nog op de foto's van blad wachten? (Niet als het laden hapert.) */
 export const treesLoading = (): boolean => asked && !ready && !trouble;
 
 /**
- * Haal het plaatje op (één keer). Is het binnen, dan roepen we `done` aan. Zolang dat niet zo is, en als het niet lukt,
- * staan de eenvoudige bomen er.
+ * Zorg dat er een plaatje is (één keer). Eerst tekenen we er zelf een: dan staan de bomen er meteen. Is het plaatje met
+ * foto's binnen, dan komt dat ervoor in de plaats. Lukt dat niet, dan blijft het getekende gewoon staan.
  */
-export function loadTreeAtlas(done: () => void): void {
+export function loadTreeAtlas(): void {
   if (asked) return;
   asked = true;
+  const drawn = drawnAtlas();
+  TREE_ATLAS.value = drawn;
   const fetchIt = async (triesLeft: number): Promise<void> => {
     try {
       const answer = await fetch(new URL('textures/bomen.webp', document.baseURI).href);
@@ -60,8 +61,8 @@ export function loadTreeAtlas(done: () => void): void {
       t.anisotropy = 4;
       t.needsUpdate = true;
       TREE_ATLAS.value = t;
+      drawn.dispose();
       ready = true;
-      done();
     } catch {
       trouble = true;
       if (triesLeft > 1) setTimeout(() => void fetchIt(triesLeft - 1), 2500);

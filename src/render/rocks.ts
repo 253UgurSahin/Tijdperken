@@ -169,6 +169,15 @@ const LOOKS: Record<string, RockLook> = {
 };
 export const REAL_ROCKS = Object.keys(LOOKS);
 
+// GLSL: zachte vlekken van een toevallige lichtheid (0..1)
+const ROCK_NOISE = `float rockDot(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float rockNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(rockDot(i), rockDot(i + vec2(1.0, 0.0)), f.x),
+    mix(rockDot(i + vec2(0.0, 1.0)), rockDot(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+`;
 const layer = (v: number) => v.toFixed(1);
 /** Een steen met een foto erop; aders en klompjes erts in de kleur `ore`. `perRock`: de kleur komt van elke steen zelf. */
 export function rockMaterial(look: RockLook, perRock = false): T3.Material {
@@ -204,7 +213,7 @@ export function rockMaterial(look: RockLook, perRock = false): T3.Material {
         vRock = vec3(uv * rockSize + rockShift, ore);`,
       );
     shader.fragmentShader =
-      `varying vec3 vRock;\nuniform vec3 uStone;\nuniform vec3 uOre;\nuniform vec3 uGlow;\nuniform vec4 uRock;\n${MATERIAL_PARS}\n` +
+      `varying vec3 vRock;\nuniform vec3 uStone;\nuniform vec3 uOre;\nuniform vec3 uGlow;\nuniform vec4 uRock;\n${MATERIAL_PARS}\n${ROCK_NOISE}` +
       shader.fragmentShader
         .replace(
           '#include <map_fragment>',
@@ -224,7 +233,16 @@ export function rockMaterial(look: RockLook, perRock = false): T3.Material {
             rockCol = mix(rockCol, uOre * (0.55 + rockTex.a * 0.9), oreHere);
           } else
           #endif
-          rockCol = mix(rockCol, uOre, oreHere);
+          {
+            // Zonder foto (op Laag): vlekken en korrels die de videokaart zelf uitrekent
+            vec2 at = vRock.xy;
+            float grain = rockNoise(at * 5.0) * 0.5 + rockNoise(at * 14.0 + 3.7) * 0.3 + rockNoise(at * 37.0) * 0.2;
+            float crack = min(abs(rockNoise(at * 3.7 + 5.1) - 0.5), abs(rockNoise(at * 7.3 + 1.9) - 0.5) * 1.6);
+            rockCol *= (0.3 + 1.35 * grain) * (0.62 + 0.38 * smoothstep(0.0, 0.09, crack));
+            float seam = abs(rockNoise(at.yx * 3.0 + 8.0) - 0.5);
+            oreHere = max(oreHere, uRock.x * (1.0 - smoothstep(0.03, 0.08, seam)) * 0.85);
+            rockCol = mix(rockCol, uOre * (0.75 + 0.5 * grain), oreHere);
+          }
           diffuseColor.rgb *= rockCol;`,
         )
         .replace(
@@ -256,19 +274,12 @@ const MATERIALS: Record<string, T3.Material> = {};
 /** Soorten die niet uit gewone keien bestaan. */
 const PIECES: Record<string, Piece[]> = { sand: DUNE, oil: OIL };
 
-/** De vorm (van dichtbij, gewoon en ver weg) en het materiaal van een soort. */
-export function rockShapes(kind: string): {
-  shapes: Record<TreeDetail, T3.BufferGeometry>;
-  look: T3.Material;
-} {
-  const look = LOOKS[kind],
-    pieces = PIECES[kind] ?? (look.ore ? [...STONES, ...NUGGETS] : STONES),
-    make = (d: TreeDetail) => pile(pieces, d);
-  return {
-    shapes: { close: make('close'), near: make('near'), far: make('far') },
-    look: (MATERIALS[kind] ??= rockMaterial(look)),
-  };
+/** De vorm van een soort: van dichtbij (close), gewoon (near) of ver weg (far). */
+export function rockShape(kind: string, detail: TreeDetail): T3.BufferGeometry {
+  return pile(PIECES[kind] ?? (LOOKS[kind].ore ? [...STONES, ...NUGGETS] : STONES), detail);
 }
+/** Het materiaal van een soort. */
+export const rockLook = (kind: string): T3.Material => (MATERIALS[kind] ??= rockMaterial(LOOKS[kind]));
 /** Drie vormen voor de losse rotsen op de bergen, half in de grond. */
 export const cragShapes = (): T3.BufferGeometry[] =>
   [21, 22, 23].map(seed => pile([{ seed, at: [0, 0, 0], size: [1, 1, 1], rank: 0 }], 'near'));

@@ -560,8 +560,5 @@ const MAKERS: Record<string, (detail: TreeDetail) => T3.BufferGeometry> = {
 };
 export const REAL_TREES = Object.keys(MAKERS);
 
-/** Maak alle drie de versies van een soort. */
-export function treeShapes(kind: string): Record<TreeDetail, T3.BufferGeometry> {
-  const make = MAKERS[kind];
-  return { close: make('close'), near: make('near'), far: make('far') };
-}
+/** De vorm van een soort: van dichtbij (close), gewoon (near) of ver weg (far). */
+export const treeShape = (kind: string, detail: TreeDetail): T3.BufferGeometry => MAKERS[kind](detail);
