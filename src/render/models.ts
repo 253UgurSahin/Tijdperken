@@ -5,6 +5,7 @@ import { TAU, W } from '../config';
 import { B } from '../data/buildings';
 import { bById } from '../game/state';
 import {
+  banner,
   teamBanner,
   bx,
   C,
@@ -510,8 +511,8 @@ const MODELS: Record<string, ModelFn> = {
     bx(g, 1.92, 0.04, 1.92, '#8d7856');
     bx(g, 1.2, 0.62, 0.7, C.wood, -0.25, 0, -0.45);
     gr(g, 1.3, 0.42, 0.85, '#8f3d32', -0.25, 0.62, -0.45); // rood dak: legergebouw
-    banner(g, -0.6, 0.18, -0.08);
-    banner(g, 0.1, 0.18, -0.08);
+    banner(g, -0.6, 0.54, -0.08);
+    banner(g, 0.1, 0.54, -0.08);
     door(g, 1.2, -0.2, 0.24, 0.34, '#3b2a1a', -0.25);
     for (let i = 0; i < 8; i++) {
       const u = -0.9 + i * 0.257;
@@ -548,7 +549,7 @@ const MODELS: Record<string, ModelFn> = {
       [0.25, 0.25],
     ])
       bx(g, 0.5, 0.04, 0.04, C.woodd, 0, 0.5, z).rotation.z = x > 0 ? 0.9 : -0.9;
-    banner(g, 0, 0.62, 0.37); // blauw doek: verdediging
+    banner(g, 0, 0.98, 0.37); // blauw doek: verdediging
     for (const [x, z] of [
       [-0.3, -0.3],
       [0.3, 0.3],
@@ -670,7 +671,7 @@ const MODELS: Record<string, ModelFn> = {
     bx(g, 0.02, 0.2, 0.06, '#26231f', 0.415, 0.8, 0);
     bx(g, 0.86, 0.06, 0.86, C.stoned, 0, 0.75, 0);
     bx(g, 0.2, 0.32, 0.03, '#3b2a1a', 0.2, 0, 0.415);
-    banner(g, -0.22, 0.85, 0.42);
+    banner(g, -0.22, 1.21, 0.42);
     flagpole(g, 0, 1.72, 0, 0.5);
   },
   blastfurnace(g) {
@@ -982,7 +983,7 @@ const MODELS: Record<string, ModelFn> = {
     }
     bx(g, 0.4, 0.04, 0.08, C.wood, -0.6, 0.22, 0.8);
     for (const x of [-0.76, -0.44]) bx(g, 0.04, 0.22, 0.12, C.woodd, x, 0, 0.8);
-    banner(g, -0.75, 0.15, -0.18);
+    banner(g, -0.75, 0.51, -0.18);
     flagpole(g, -0.85, 0, 0.85, 0.9);
   },
   quarry(g) {
@@ -1493,11 +1494,6 @@ export function makeCamp(g: T3.Group, tier: number) {
     bx(g, 0.35, 0.05, 0.35, C.dmetal, 0.9, 0.9, -0.9);
     mk(gIco(0), mat('#ff4a3a', { e: '#ff4a3a' }), g, 0.9, 1.02, -0.9, 0.06, 0.06, 0.06);
   }
-}
-// Een hangend doek in de legerkleur, zodat verdediging en leger direct opvallen
-function banner(g: T3.Object3D, x: number, y: number, z: number) {
-  bx(g, 0.16, 0.36, 0.02, paint.team, x, y, z);
-  bx(g, 0.16, 0.05, 0.022, '#e9d9a6', x, y + 0.31, z);
 }
 
 /**

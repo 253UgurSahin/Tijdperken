@@ -106,7 +106,10 @@ varying vec4 vSurf;
 uniform sampler2D uGrain;
 ${MATERIAL_PARS}
 // Een vast toevalsgetal (0..1) bij een vakje: elke steen, plank of dakpan zijn eigen tint
-float tpHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`;
+float tpHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+// Hoeveel diepte een voeg of naad nog krijgt. \`perPixel\`: hoeveel van een steen of plank er in één pixel past. De diepte
+// verdwijnt van ver veel eerder dan de kleur: een voeg van één pixel breed geeft anders losse zwarte en witte puntjes.
+float tpDeep(float perPixel) { return clamp(1.3 - perPixel * 16.0, 0.0, 1.0); }`;
 
 /**
  * De kleur van het oppervlak (na color_fragment). Zet ook klaar voor verderop: snowGrain (de grillige rand van
@@ -139,16 +142,18 @@ export const SURFACE_COLOUR = `
     if (kind == ${S.masonry}.0) {
       // Metselwerk: liggende voegen om de 9 cm en staande om de 18 cm, elke rij een halve steen verschoven.
       // Zacht van rand, en weg zodra ze kleiner dan een pixel worden. Elke steen een eigen tint.
+      // De voeg ligt op elk heel getal: precies daar springt de volgende rij een halve steen op.
       float row = vWp.y * 11.1;
-      float fw = fwidth(row);
-      float seen = clamp(1.0 - fw * 5.0, 0.0, 1.0) * standing;
-      float across = uv.x * 5.55 + 0.5 * mod(floor(row), 2.0);
-      float seamY = 1.0 - smoothstep(0.06, 0.06 + fw, abs(fract(row) - 0.5));
-      float seamX = 1.0 - smoothstep(0.04, 0.04 + fwidth(across), abs(fract(across) - 0.5));
+      float column = uv.x * 5.55;
+      float wideY = fwidth(row), wideX = fwidth(column);
+      float seen = clamp(1.0 - max(wideX, wideY) * 5.0, 0.0, 1.0) * standing;
+      float across = column + 0.5 * mod(floor(row), 2.0);
+      float seamY = 1.0 - smoothstep(0.06, 0.06 + wideY, 0.5 - abs(fract(row) - 0.5));
+      float seamX = 1.0 - smoothstep(0.04, 0.04 + wideX, 0.5 - abs(fract(across) - 0.5));
       float seam = max(seamY, seamX * 0.8) * seen;
-      float brick = tpHash(vec2(floor(row + 0.5), floor(across + 0.5)));
+      float brick = tpHash(vec2(floor(row), floor(across)));
       tone *= (1.0 - 0.22 * seam) * (1.0 + (brick - 0.5) * 0.11 * seen);
-      tpRelief -= seam * 0.006;
+      tpRelief -= seam * 0.006 * tpDeep(wideY);
     } else if (kind == ${S.wood}.0) {
       // Planken naast elkaar, met een donkere naad ertussen; elke plank een eigen tint en een nerf in de lengte
       float board = uv.x * 7.0;
@@ -158,7 +163,7 @@ export const SURFACE_COLOUR = `
       float plank = tpHash(vec2(floor(board + 0.5), 3.0));
       float nerf = texture2D(uGrain, vec2(uv.x * 0.7, uv.y * 0.045) + plank).r;
       tone *= (1.0 - 0.3 * gap) * (1.0 + (plank - 0.5) * 0.2 * seen) * (1.0 + (nerf - 0.6) * 0.45);
-      tpRelief += (nerf - 0.6) * 0.002 - gap * 0.01;
+      tpRelief += (nerf - 0.6) * 0.002 - gap * 0.01 * tpDeep(bw);
     } else if (kind == ${S.beamFlat}.0 || kind == ${S.beamUp}.0) {
       // Een balk of paal: geen naden, alleen de houtnerf in de lengterichting
       vec2 guv = kind == ${S.beamUp}.0 ? vec2(uv.x * 0.7, uv.y * 0.045) : vec2(uv.x * 0.045, uv.y * 0.7);
@@ -209,19 +214,19 @@ export const SURFACE_COLOUR = `
 /**
  * Het reliëf (na normal_fragment_maps, daar is de richting van het vlak bekend): waar het oppervlak dieper ligt
  * (een voeg, een naad) kantelt het vlak een beetje, zodat het licht erin valt zoals bij echte stenen en planken.
- * Metaal wordt hier ook glad en spiegelend gemaakt.
+ * Metaal wordt hier ook glad en spiegelend gemaakt. Beeldkwaliteit Laag (zonder TP_TEX) slaat de diepte over.
  */
 export const SURFACE_RELIEF = `
   {
-    vec3 tpPx = dFdx(-vViewPosition), tpPy = dFdy(-vViewPosition);
-    vec3 tpR1 = cross(tpPy, normal), tpR2 = cross(normal, tpPx);
-    float tpDet = dot(tpPx, tpR1);
-    vec3 tpGrad = sign(tpDet) * (dFdx(tpRelief) * tpR1 + dFdy(tpRelief) * tpR2);
-    // (2.5: iets overdreven, anders zie je het op deze kleine schaal niet)
-    normal = normalize(abs(tpDet) * normal - tpGrad * 2.5);
     roughnessFactor = mix(roughnessFactor, 0.42, tpMetal);
     metalnessFactor = mix(metalnessFactor, 0.7, tpMetal);
     #ifdef TP_TEX
+      vec3 tpPx = dFdx(-vViewPosition), tpPy = dFdy(-vViewPosition);
+      vec3 tpR1 = cross(tpPy, normal), tpR2 = cross(normal, tpPx);
+      float tpDet = dot(tpPx, tpR1);
+      vec3 tpGrad = sign(tpDet) * (dFdx(tpRelief) * tpR1 + dFdy(tpRelief) * tpR2);
+      // (2.5: iets overdreven, anders zie je het op deze kleine schaal niet)
+      normal = normalize(abs(tpDet) * normal - tpGrad * 2.5);
       if (tpReal > 0.0) {
         // De helling uit de foto. Welke kant "opzij" en "omhoog" van het plaatje op wijzen, volgt uit hoe de plek op
         // het plaatje van pixel tot pixel verandert.

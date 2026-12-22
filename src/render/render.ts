@@ -20,7 +20,7 @@ import { stepParticles } from './particles';
 import { drawAmbient } from './ambient';
 import { drawPlacement } from './ghost';
 import { drawCoverage } from './coverage';
-import { flagpole } from './kit';
+import { flagpole, mergeStatic } from './kit';
 import { lighting } from './lighting';
 import { applySeason } from './seasons';
 import { drawOverlay } from './overlay';
@@ -37,7 +37,7 @@ import { applyPendingResize } from './scene';
 import { updateScatter } from './scatter';
 import { updateGroundShade } from './terrainlook';
 import { animateWater } from './water';
-import { WIND } from './nodes';
+import { WIND } from './wind';
 
 // Omlijning: geselecteerde dingen (groen) en wat je aanwijst of in je selectiekader hebt (licht).
 // (zie outline.ts; uit te zetten in de instellingen, dan blijven alleen de cirkels op de grond)
@@ -110,7 +110,7 @@ export function render() {
       const f = pool('rally', () => {
         const g = new T3.Group();
         flagpole(g, 0, 0, 0, 0.8);
-        return g;
+        return mergeStatic(g);
       });
       f.position.set(sb.rally.x, 0, sb.rally.y);
       // Stippellijn van het gebouw naar het verzamelpunt; de stippen lopen langzaam mee

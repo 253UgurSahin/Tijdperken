@@ -54,7 +54,6 @@ interface BuildingRec {
   fires: T3.Object3D[];
   /** De vlammen van het fijne model met hun plek, voor vonken, rook en gloed (zie fireFx). */
   fireSpots: FireSpot[];
-  flags: T3.Object3D[];
   pumps: T3.Object3D[];
   spins: T3.Object3D[];
   /** Delen die zweven of slingeren (alleen bij legendarische monumenten, zie legendmodels.ts). */
@@ -631,7 +630,6 @@ export function syncBuildings() {
       });
       BG3.add(g);
       const fires: T3.Object3D[] = [],
-        flags: T3.Object3D[] = [],
         pumps: T3.Object3D[] = [],
         spins: T3.Object3D[] = [],
         floats: T3.Object3D[] = [],
@@ -650,7 +648,6 @@ export function syncBuildings() {
       });
       g.traverse(o => {
         if (o.userData.fire) fires.push(o);
-        if (o.userData.flag) flags.push(o);
         if (o.userData.pump) pumps.push(o);
         if (o.userData.spin) spins.push(o);
         if (o.userData.swing) swings.push(o);
@@ -669,7 +666,6 @@ export function syncBuildings() {
         h,
         fires,
         fireSpots: fireSpots(m),
-        flags,
         pumps,
         spins,
         floats,
@@ -716,7 +712,6 @@ export function syncBuildings() {
       f.scale.set(1, k * (b.on === false ? 0.2 : 1), 1);
     }
     if (b.done && b.on !== false) for (const f of r.fireSpots) fireFx(f, b.id);
-    for (const f of r.flags) f.rotation.y = Math.sin(store.TM * 2 + b.id) * 0.25;
     for (const p of r.pumps) if (b.on && b.done) p.rotation.z = Math.sin(store.TM * 2.2 + b.id) * 0.25;
     // Draaiende delen (molenwieken, waterrad, ringen) draaien alleen als het gebouw af is en aan staat
     // (userData.axis is 'x', 'y' of 'z')

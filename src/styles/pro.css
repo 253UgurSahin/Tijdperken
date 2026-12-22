@@ -279,17 +279,6 @@ kbd,
   box-shadow: none !important;
 }
 
-/* ---- Onderbalk op een breed scherm: links wat je geselecteerd hebt, rechts bouwen en kaart, en daartussen
-   gewoon de wereld (een paneel dat de hele breedte vult, is vooral leeg) ---- */
-@media (min-width: 1200px) and (min-height: 561px) {
-  #selPanel {
-    flex: 0 1 620px;
-  }
-  #cmdPanel {
-    margin-left: auto;
-  }
-}
-
 /* Kaartjes met een gekleurde bovenrand: dun, niet dik */
 #bigMap #miniBox,
 #hovertip,

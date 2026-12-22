@@ -1,6 +1,7 @@
 // Bovenbalk: dag, tijd en tijdperk.
 import { sigs } from '../core/redraw';
 import { store } from '../core/store';
+import { markTip, tipSeen } from '../core/tips';
 import { TAU } from '../config';
 import { B } from '../data/buildings';
 import { basePower } from '../data/economy';
@@ -25,6 +26,23 @@ import { $ } from '../util/dom';
 
 /** Het pictogram van elk seizoen, naast de dag bovenin. */
 const SEASON_ICON: Record<string, string> = { Lente: '⚘', Zomer: '☀', Herfst: '❧', Winter: '❄' };
+
+// "Rechtsklik om te lopen" is na een paar keer wel bekend: dan blijft de balk weg en zie je meer van je wereld
+const HELP_TIMES = 5;
+let helpFor = '',
+  helpNow = false;
+/** Staat de uitleg bij deze selectie (leger of dorpelingen) nog aan? Elke nieuwe selectie telt één keer mee. */
+function selectionHelp(kind: '' | 'army' | 'folk'): boolean {
+  if (TOUCH) return true; // op een telefoon zit het kruisje om de selectie te sluiten in deze balk
+  if (kind !== helpFor) {
+    helpFor = kind;
+    let times = 0;
+    while (times < HELP_TIMES && tipSeen(`help-${kind}-${times}`)) times++;
+    helpNow = !!kind && times < HELP_TIMES;
+    if (helpNow) markTip(`help-${kind}-${times}`);
+  }
+  return helpNow;
+}
 
 export function updateHeader() {
   updateResources();
@@ -151,6 +169,8 @@ export function updateWorldTop() {
     txt = `${sel.vs.size} ${sel.vs.size === 1 ? 'dorpeling' : 'dorpelingen'}`;
     hint = TOUCH ? 'Tik op een boom, akker of bouwplaats.' : 'Rechtsklik op een boom, akker of bouwplaats.';
   }
+  const busy = store.placing || store.expandMode || store.cmdMode || store.demoMode;
+  if (!busy && !selectionHelp(sel.us.size ? 'army' : sel.vs.size ? 'folk' : '')) txt = '';
   const hb = $('#hintbar');
   hb.hidden = !txt;
   if (txt) {

@@ -51,7 +51,6 @@ import { clearSel, selUnits, selVills } from '../input/selection';
 import { sendHome } from '../input/orders';
 import { centerOn } from '../render/camera';
 import { selectArmy, selectIdle } from '../input/input';
-import { CHAPTERS } from '../game/chapters';
 import { iconFor, portrait } from '../render/icons';
 import { bShort } from './buildmenu';
 import { TOUCH, compareHTML, compareText, costHTML, esc, fmt, fmtDec, gem, hy, theAge } from './format';
@@ -306,8 +305,7 @@ export function renderInspector() {
       sig,
       () =>
         `<div class="empty"><div class="selh" style="padding-right:0"><div class="port">${im(iconFor('townhall'))}</div><div><div class="selt">${placeName()}</div><div class="sels">${AGES[G.age].n} · ${AGES[G.age].lvl}</div></div></div>` +
-        `<p class="chron">Hoofdstuk ${AGES[G.age].r} · ${CHAPTERS[G.age].t}</p>` +
-        `<div class="quicks">${quick('idle', 'Wie doet niets?', 'I', idle)}${G.us.length ? quick('army', 'Hele leger', 'Q', G.us.length) : ''}${quick('home', 'Naar het stamhuis', 'Home')}${folkBtn}</div></div>`,
+        `<div class="quicks">${idle ? quick('idle', 'Zonder werk', 'I', idle) : ''}${G.us.length ? quick('army', 'Hele leger', 'Q', G.us.length) : ''}${folkBtn}</div></div>`,
     );
   }
   document.body.classList.add('insp');
@@ -350,23 +348,25 @@ export function renderInspector() {
     const solo = us.length === 1 ? us[0] : null;
     const armyLine =
       (solo ? rankLineHTML(solo) : formationLineHTML(us) + formButtonsHTML(us)) + plansHTML(us);
-    return setHTML(
-      p,
-      'ins',
-      'u' + JSON.stringify(by) + Math.round((hp / mhp) * 20) + cur + armyLine,
-      () => `${head(im(portrait('u', us[0].k)), armyTitle(us, one), `${us.length} ${us.length === 1 ? 'eenheid' : 'eenheden'}${G.armsLvl ? ` · pantser ${G.armsLvl + 1}` : ''}`)}${hpl(hp / mhp, `${Math.ceil(hp)}/${Math.ceil(mhp)}`)}
-      ${armyLine}
-      ${
-        one
-          ? `<div class="stats"><span><i>${ico('⚔')}</i>${Math.round(U.dmg * armsMul() * (solo ? veteranMul(solo) : 1))} schade</span><span><i>${ico('◎')}</i>bereik ${U.r}</span><span><i>${ico('»')}</i>snelheid ${U.spd}</span>${U.air ? `<span><i>${ico('✈')}</i>raakt drones</span>` : ''}</div>`
-          : `<div class="stack">${Object.keys(by)
-              .map(
-                k =>
-                  `<button class="pick" data-only="${k}" title="${UNITS[k].n}: klik = alleen deze, Shift-klik = deze eruit"><img src="${portrait('u', k)}" alt=""><b>${by[k]}</b></button>`,
-              )
-              .join('')}</div>`
-      }`,
-    );
+    return setHTML(p, 'ins', 'u' + JSON.stringify(by) + Math.round((hp / mhp) * 20) + cur + armyLine, () => {
+      const top = head(
+        im(portrait('u', us[0].k)),
+        armyTitle(us, one),
+        `${us.length} ${us.length === 1 ? 'eenheid' : 'eenheden'}${G.armsLvl ? ` · pantser ${G.armsLvl + 1}` : ''}`,
+      );
+      // Verschillende soorten door elkaar: naast de kop staat van elke soort een plaatje met het aantal
+      const kinds = Object.keys(by).map(
+        k =>
+          `<button class="pick" data-only="${k}" title="${UNITS[k].n}: klik = alleen deze, Shift-klik = deze eruit"><img src="${portrait('u', k)}" alt=""><b>${by[k]}</b></button>`,
+      );
+      const stats = `<div class="stats"><span><i>${ico('⚔')}</i>${Math.round(U.dmg * armsMul() * (solo ? veteranMul(solo) : 1))} schade</span><span><i>${ico('◎')}</i>bereik ${U.r}</span><span><i>${ico('»')}</i>snelheid ${U.spd}</span>${U.air ? `<span><i>${ico('✈')}</i>raakt drones</span>` : ''}</div>`;
+      return (
+        (one ? top : `<div class="armyhead">${top}<div class="stack">${kinds.join('')}</div></div>`) +
+        hpl(hp / mhp, `${Math.ceil(hp)}/${Math.ceil(mhp)}`) +
+        (one ? stats : '') +
+        armyLine
+      );
+    });
   }
   if (vs.length) {
     const one = vs.length === 1 && vs[0],
@@ -746,7 +746,6 @@ export function insHandler(e: MouseEvent) {
   // Snelknoppen in het overzicht
   if (t.dataset.quick === 'idle') return selectIdle();
   if (t.dataset.quick === 'army') return selectArmy();
-  if (t.dataset.quick === 'home') return $('#zHome').click();
   if (t.dataset.quick === 'people') return showPeopleInfo();
   // Klik op een soort in een gemengde selectie: alleen die houden (Shift: die juist weghalen)
   if (t.dataset.only) {

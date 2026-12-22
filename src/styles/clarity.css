@@ -208,11 +208,7 @@
   /* Doel links, onder de grondstoffen */
   #objectives {
     top: calc(8px + var(--toph) + 8px);
-    max-height: calc(100% - var(--barh) - var(--toph) - 96px);
-  }
-  /* Onderbalk over de volle breedte: selectie · opdrachten · kaart */
-  #bar {
-    left: var(--edge);
+    max-height: calc(100% - var(--barh) - var(--toph) - 40px);
   }
 }
 

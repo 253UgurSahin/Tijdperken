@@ -14,11 +14,12 @@ import { camDist, isFar, s2t } from './camera';
 import { WIND_GUST, addSnow } from './weather';
 import { mergeByMaterial, type NodePart } from './nodemerge';
 import { loadTreeAtlas, treesReady } from './treeatlas';
-import { BLOSSOM, TREE_MATERIALS, WIND, treeShadow } from './treelook';
+import { BLOSSOM, TREE_MATERIALS, treeShadow } from './treelook';
+import { WIND } from './wind';
 import { REAL_ROCKS, cragShapes, rockMaterial, rockShapes } from './rocks';
 import { REAL_TREES, treeShapes, type TreeDetail } from './treeshapes';
 
-export { BLOSSOM, WIND };
+export { BLOSSOM };
 
 function bakePart(
   geo: T3.BufferGeometry,

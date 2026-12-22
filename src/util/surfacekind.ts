@@ -28,6 +28,8 @@ export const SURFACE = {
   beamFlat: 7,
   /** Een houten paal die staat: geen naden, de nerf loopt omhoog. */
   beamUp: 8,
+  /** Doek: een vlag, vaandel of zeil dat golft in de wind (zie render/cloth.ts). */
+  cloth: 9,
 } as const;
 export type SurfaceKind = (typeof SURFACE)[keyof typeof SURFACE];
 
