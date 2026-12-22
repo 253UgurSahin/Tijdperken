@@ -7,7 +7,7 @@ import { RES, RKEYS } from '../data/resources';
 import type { GameState } from '../types';
 import { G, newGame } from '../game/state';
 import { onWorldThere, stopOnline } from '../online/play';
-import { listen, say, session, type Said } from '../online/session';
+import { leaveGame, listen, say, session, type Said } from '../online/session';
 import { centerOn, s2t } from '../render/camera';
 import { addPing, pointAt } from '../render/pings';
 import { $ } from '../util/dom';
@@ -101,6 +101,9 @@ function giftHTML(mate: GameState): string {
 
 /** Ververs de lijst met spelers (bij elke verversing van het scherm, zie main.ts). */
 export function renderFriends(): void {
+  // Is je stamhuis gevallen, dan kijk je mee: alles wat bij een eigen dorp hoort, gaat uit beeld (styles/friends.css)
+  const watching = store.online && G.over;
+  document.body.classList.toggle('watching', watching);
   list.hidden = !store.online;
   if (list.hidden) return;
   const teams = [...new Set(G.players.map(p => p.team))].sort((a, b) =>
@@ -117,7 +120,9 @@ export function renderFriends(): void {
     'friends',
     key,
     () =>
-      // (onderaan de knop om te praten)
+      (watching
+        ? '<p class="frwatch"><b>Je stamhuis is gevallen.</b> Je kijkt nu mee met de anderen.</p>'
+        : '') +
       teams
         .map(team => {
           const members = G.players.filter(p => p.team === team);
@@ -128,7 +133,9 @@ export function renderFriends(): void {
               : '';
           return head + members.map(rowHTML).join('');
         })
-        .join('') + `<button class="frtalk" data-talk title="Praten (Enter)">${ico('✉')}Praten</button>`,
+        .join('') +
+      `<button class="frtalk" data-talk title="Praten (Enter)">${ico('✉')}Praten</button>` +
+      (watching ? '<button class="frtalk" data-stop>Spel verlaten</button>' : ''),
   );
 }
 
@@ -137,6 +144,7 @@ list.addEventListener('click', e => {
   if (!t || t.disabled) return;
   sfx('tick');
   const { fr, gift, send, n } = t.dataset;
+  if (t.dataset.stop !== undefined) return leaveGame();
   if (t.dataset.talk !== undefined) openTalk(!talking());
   else if (fr) {
     const { home } = G.players[Number(fr)];

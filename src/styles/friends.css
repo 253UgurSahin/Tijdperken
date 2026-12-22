@@ -171,6 +171,32 @@
   width: 15px;
   height: 15px;
 }
+/* Je stamhuis is gevallen en je kijkt mee: alles wat bij een eigen dorp hoort is weg, de kaart en de spelers blijven */
+body.watching #resPanel,
+body.watching #objectives,
+body.watching #sidebtns,
+body.watching #panel,
+body.watching #selPanel,
+body.watching #cmdPanel,
+body.watching #groups,
+body.watching #armytip,
+body.watching #hintbar,
+body.watching #blessBtn {
+  display: none;
+}
+.frwatch {
+  margin: 0 0 6px;
+  padding: 6px 8px 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-2);
+  border-bottom: 1px solid var(--rule);
+}
+.frwatch b {
+  display: block;
+  font-size: 13px;
+  color: var(--ink);
+}
 /* De knop voor een zegening staat tussen de meldingen, en daar klik je normaal doorheen */
 #blessBtn {
   gap: 8px;
