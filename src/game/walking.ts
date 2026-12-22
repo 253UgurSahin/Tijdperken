@@ -8,6 +8,7 @@ import { clamp, dist } from '../util/math';
 import { march, marchPath, mayFindPath, pathLength, straightWay, wallOnTheWay } from '../world/pathfinding';
 import type { Walk } from '../world/reach';
 import { blk, bmap, gateOpen, passable } from '../world/world';
+import { roundSize } from './bodies';
 import { isOpponent } from './players';
 import { bById } from './state';
 
@@ -24,9 +25,6 @@ export function middle(t: Target): { x: number; y: number } {
   }
   return t.kind === 'c' ? { x: t.x + 1, y: t.y + 1 } : { x: t.x, y: t.y };
 }
-/** Hoe breed een rond doel is, van het midden tot de rand: een kamp of iemand die rondloopt. */
-export const roundSize = (t: Target): number => (t.kind === 'c' ? 1.2 : t.kind === 'f' && t.big ? 0.4 : 0.25);
-
 /** Hoeveel tegels er zitten tussen (x, y) en de rand van het doel: van een gebouw telt de dichtstbijzijnde kant. */
 export function gapTo(x: number, y: number, t: Target): number {
   if (t.kind === 'b' || t.kind === 'rb') {

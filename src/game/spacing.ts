@@ -5,8 +5,8 @@
 import type { Building, Foe, RivalBuilding, Unit } from '../types';
 import { H, W } from '../config';
 import { B } from '../data/buildings';
-import { UNITS } from '../data/units';
 import { blk, bmap } from '../world/world';
+import { shoulder } from './bodies';
 import { rbById } from './rivals';
 import { G, bById } from './state';
 import { canStand, flies } from './walking';
@@ -18,14 +18,6 @@ const SLACK = 0.05;
 /** Elke speltik verdwijnt dit deel van de overlap, met een grens aan hoe ver je in één tik schuift. */
 const SOFTNESS = 0.3;
 const MOST_PER_TICK = 0.07;
-
-/** Hoeveel ruimte iemand inneemt: van het midden tot zijn schouder, in tegels. */
-export function shoulder(e: Body): number {
-  const kind = e.kind === 'u' ? UNITS[e.k] : e;
-  if (kind.big || (e.kind === 'f' && e.boss)) return 0.46;
-  if (kind.ride || (e.kind === 'u' && UNITS[e.k].splash)) return 0.38;
-  return 0.31;
-}
 
 /** Wat iemand aan het doen is: rustig staan, lopen, vechten, of blijven staan omdat jij dat zei. */
 type Doing = 'stands' | 'walks' | 'fights' | 'holds';
@@ -57,7 +49,7 @@ const bodies: Body[] = [],
 export function keepApart(): void {
   if (first.length !== W * H) first = new Int32Array(W * H);
   bodies.length = 0;
-  for (const p of G.players) if (!p.over) for (const u of p.us) add(u);
+  for (const p of G.players) if (!p.over) for (const u of p.us) if (!u.hidden) add(u);
   for (const f of G.foes) if (!f.retreat && !f.dead) add(f);
   for (let k = 0; k < bodies.length; k++) pushNeighbours(k);
   // (eerst iedereen van de kaart halen: na het schuiven kan iemand op een andere tegel staan)

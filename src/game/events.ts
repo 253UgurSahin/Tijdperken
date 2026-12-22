@@ -31,7 +31,7 @@ import { built } from './chapters';
 import { has, pay } from './economy';
 import { spawnUnit, spawnVillager } from './entities';
 import { burst } from './fx';
-import { landEdge, spawnRaid } from './military';
+import { landEdge, spawnRaid } from './raids';
 import { dayPace, hasRule } from './mods';
 import { G, placeName } from './state';
 import { isNight, raidNight, season } from './time';

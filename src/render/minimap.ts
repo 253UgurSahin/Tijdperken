@@ -220,7 +220,7 @@ export function renderMini() {
     mctx.stroke();
   }
   mctx.fillStyle = '#ff5a4a';
-  for (const f of G.foes) if (!f.camp && !f.rival) dot(f.x + 0.25, f.y + 0.25, 2.5);
+  for (const f of G.foes) if (!f.camp && !f.rival && !f.sly) dot(f.x + 0.25, f.y + 0.25, 2.5);
   // Soldaten van rivalen in hun eigen kleur, met een donkere rand zodat je ze ook op hun eigen land ziet
   for (const f of G.foes) {
     if (!f.rival || f.retreat) continue;
@@ -240,9 +240,10 @@ export function renderMini() {
   }
   if (!manyPlayers()) {
     mctx.fillStyle = '#9fd0ff';
-    for (const u of G.us) dot(u.x + 0.2, u.y + 0.2, 2);
+    for (const u of G.us) if (!u.hidden) dot(u.x + 0.2, u.y + 0.2, 2);
   } else
     for (const u of allUnits()) {
+      if (u.hidden) continue;
       mctx.fillStyle = '#1d1712';
       dot(u.x + 0.2, u.y + 0.2, 3);
       mctx.fillStyle = G.players[u.owner].colour;

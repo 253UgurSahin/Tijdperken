@@ -4,6 +4,7 @@ import { W } from '../config';
 import { BACK_BONUS, HILL_BONUS } from '../data/army';
 import { UNITS, bonusMul, type BonusTarget } from '../data/units';
 import { BIOME, biome } from '../world/world';
+import { byHand } from './bodies';
 import { fairTarget } from './diplomacy';
 import { foesAbout, people } from './near';
 import { allUnits, isOpponent, manyPlayers } from './players';
@@ -57,10 +58,10 @@ function wish(u: Unit, e: Foe | Unit | Villager, distance: number): number {
   score -= (1 - e.hp / e.mhp) * 1.5;
   if (on && !current) {
     if (on.damage >= e.hp) score += 4;
-    if (U.r < 2 && on.count >= roomAround(e)) score += 4;
+    if (byHand(U.r) && on.count >= roomAround(e, u)) score += 4;
   }
   // Een schutter schiet het liefst op wie hij nu al kan raken
-  if (U.r >= 2 && distance > U.r) score += 1;
+  if (!byHand(U.r) && distance > U.r) score += 1;
   return score;
 }
 
@@ -77,7 +78,7 @@ export function pickEnemy(u: Unit, reach: number): Foe | Unit | Villager | null 
     best = e;
   };
   foesAbout.around(u.x, u.y, reach, (f, distance) => {
-    if (!f.retreat && !f.dead && (air || !f.air) && fairTarget(f)) look(f, distance);
+    if (!f.retreat && !f.dead && !f.sly && (air || !f.air) && fairTarget(f)) look(f, distance);
   });
   if (manyPlayers())
     people.around(u.x, u.y, reach, (e, distance) => {
@@ -86,6 +87,31 @@ export function pickEnemy(u: Unit, reach: number): Foe | Unit | Villager | null 
     });
   // Meteen meetellen: zo kiest de volgende soldaat in dezelfde tik iemand anders als dit doel al genoeg krijgt
   if (best && best !== u.tgt) addAim(u, best);
+  return best;
+}
+
+/**
+ * Wie een vijand het liefst aanvalt binnen `reach` tegels. Meestal wie het dichtstbij staat, maar hij let ook op wie
+ * hem slaat en wie bijna verslagen is. Een soldaat van een rivaal zoekt net als de jouwe zijn tegenhanger.
+ */
+export function pickVictim(
+  f: Foe,
+  reach: number,
+  fits: (e: Unit | Villager) => boolean,
+): Unit | Villager | null {
+  let best: Unit | Villager | null = null,
+    bestScore = Infinity;
+  people.around(f.x, f.y, reach, (e, distance) => {
+    if (!fits(e)) return;
+    let score = distance;
+    if (e === f.tgt) score -= 1.2;
+    if (e.kind === 'u' && e.tgt === f) score -= 1.2;
+    score -= 1 - e.hp / e.mhp;
+    if (f.uk) score -= (bonusMul(UNITS[f.uk], kindOf(e)) - 1) * 1.5;
+    if (score >= bestScore) return;
+    bestScore = score;
+    best = e;
+  });
   return best;
 }
 

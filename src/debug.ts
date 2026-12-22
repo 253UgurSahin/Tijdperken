@@ -271,7 +271,7 @@ window.__tp.rivalWonder = (i = G.rivals.findIndex(r => r.p === 'bouwer')) => {
 window.__tp.myWonder = (k, x, y) => placeBuilding(k, x, y, true);
 // Finale en kampioenen: zet meteen een afgebouwde sterrenpoort neer (de finale begint), zet de lading
 // (__tp.charge(0.9) = 90%), of laat nu een aanval komen met de kampioen van dit tijdperk (__tp.bossRaid())
-import { spawnRaid } from './game/military';
+import { spawnRaid } from './game/raids';
 import * as finale from './game/finale';
 import * as bosses from './game/bosses';
 window.__tp.finale = finale;

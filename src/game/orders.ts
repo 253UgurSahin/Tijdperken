@@ -1,5 +1,8 @@
 // Opdrachten voor een soldaat: wat hij nu doet, en wat er daarna komt. (Met Shift geef je er een paar achter elkaar.)
 import type { Unit, UnitOrder } from '../types';
+import { UNITS, onFoot } from '../data/units';
+import { comeOut, crewRoom } from './crew';
+import { bById } from './state';
 import { findTarget } from './targets';
 
 /** Zoveel opdrachten onthoudt een soldaat hoogstens. */
@@ -18,10 +21,13 @@ export function giveOrder(u: Unit, o: UnitOrder, later = false): void {
   startOrder(u, o);
 }
 
-/** Begin aan een opdracht. Geeft false als dat niet kan: het doel van de aanval is er niet meer. */
+/** Begin aan een opdracht. Geeft false als dat niet kan: het doel of de toren is er niet meer. */
 function startOrder(u: Unit, o: UnitOrder): boolean {
   const target = o.order === 'attack' && o.kind ? findTarget(o.kind, o.id!) : null;
   if (o.order === 'attack' && !target) return false;
+  if (o.order === 'enter' && !canEnter(u, o.id!)) return false;
+  if (u.tower !== undefined) comeOut(u);
+  if (o.order === 'enter') u.tower = o.id;
   u.order = o.order;
   u.tgt = target ?? null;
   u.path = null;
@@ -36,6 +42,12 @@ function startOrder(u: Unit, o: UnitOrder): boolean {
   u.gx = o.x;
   u.gy = o.y;
   return true;
+}
+
+/** Is dit een toren van hemzelf waar mensen in passen? (Een paard of een tank kan niet mee naar boven.) */
+function canEnter(u: Unit, id: number): boolean {
+  const b = bById.get(id);
+  return !!b && b.owner === u.owner && crewRoom(b) > 0 && onFoot(UNITS[u.k]);
 }
 
 /** Zijn opdracht zit erop: door met de volgende, of hier op wacht. */
@@ -55,6 +67,7 @@ export function guardHere(u: Unit): void {
   u.order = 'guard';
   u.gx = u.x;
   u.gy = u.y;
+  if (!u.hidden) u.tower = undefined;
 }
 
 /** Waar hij straks staat, als al zijn opdrachten erop zitten. */

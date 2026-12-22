@@ -6,9 +6,12 @@ import { gatherPull } from '../data/economy';
 import { NI, NODES, RES_NODES } from '../data/nodes';
 import { BASEW, GATHER, HARD, RES } from '../data/resources';
 import { wonderBuildRate } from '../data/wonders';
-import { avail, claimNode, farmCnt, litAt, siteCnt, wanted, wr } from './caches';
+import { avail, broken, claimNode, farmCnt, litAt, siteCnt, wanted, wr } from './caches';
+import { crewRoom, freePlaces, keepPlace } from './crew';
 import { completeBuilding } from './entities';
 import { chips, floater } from './fx';
+import { isRaider } from './military';
+import { isDamaged, repairBit } from './repair';
 import { G, bById } from './state';
 import { isNight, season } from './time';
 import { mul } from './bonus';
@@ -17,7 +20,7 @@ import { clamp, dist } from '../util/math';
 import { findPath, follow, mayFindPath } from '../world/pathfinding';
 import { farmBoostFor } from './charm';
 import { roadLinked, roadRate } from './roads';
-import { amt, claims, isUnl, node, nodeLists, unreach, walkable } from '../world/world';
+import { amt, bmap, claims, isUnl, node, nodeLists, unreach, walkable } from '../world/world';
 import { out, sfxAt } from './signals';
 import { fairTarget } from './diplomacy';
 import { foesAbout, people } from './near';
@@ -38,13 +41,17 @@ function nearestDrop(x: number, y: number): Building | null {
   }
   return best;
 }
-function nearestShelter(x: number, y: number): Building | null {
+/** Het dichtstbijzijnde huis. Met `towers` mag het ook een toren zijn waar nog plek is. */
+function nearestShelter(x: number, y: number, towers = false): Building | null {
   let best = null,
     bd = 1e9;
   for (const b of G.bs) {
-    const d = B[b.type];
-    if (!b.done || !d.pop) continue;
-    const dd = dist(x, y, b.x + d.size / 2, b.y + d.size / 2);
+    const d = B[b.type],
+      tower = towers && freePlaces(b) > 0;
+    if (!b.done || (!d.pop && !tower)) continue;
+    let dd = dist(x, y, b.x + d.size / 2, b.y + d.size / 2);
+    // Luidt de bel, dan liever iets verder naar een toren: daar kunnen ze meeschieten
+    if (tower && G.bell) dd -= 8;
     if (dd < bd) {
       bd = dd;
       best = b;
@@ -95,14 +102,41 @@ function goHome(v: Villager) {
   walkTo(v, t[0], t[1], 'sleep');
 }
 function goShelter(v: Villager) {
-  const b = nearestShelter(v.x, v.y);
-  if (!b) return;
+  const b = nearestShelter(v.x, v.y, true);
+  if (b) goInto(v, b);
+}
+/** Loop naar gebouw b en schuil daar. */
+export function goInto(v: Villager, b: Building): void {
   const t = bTile(b, v.x, v.y);
   v.tgt = null;
   v.shelter = b.id;
+  keepPlace(b.id);
   walkTo(v, t[0], t[1], 'shelter');
 }
+/** Een vrije plek naast muur b, aan de kant van het dorp. Bij een ander gebouw null: daar kan hij gewoon in lopen. */
+function nextTo(b: Building, v: Villager): Tile | null {
+  const d = B[b.type];
+  if (!d.wall) return null;
+  let best: Tile | null = null,
+    bestScore = Infinity;
+  for (let y = b.y - 1; y <= b.y + d.size; y++)
+    for (let x = b.x - 1; x <= b.x + d.size; x++) {
+      if (!walkable(x, y) || bmap[y * W + x] === b.id) continue;
+      const score = dist(x, y, G.home.x, G.home.y) + 0.3 * dist(x, y, v.x, v.y);
+      if (score < bestScore) {
+        bestScore = score;
+        best = [x, y];
+      }
+    }
+  return best;
+}
 function hide(v: Villager, kind: 'sleep' | 'shelter') {
+  const b = bById.get(v.shelter!);
+  // Net te laat: de toren is vol. Dan maar naar een huis.
+  if (b && kind === 'shelter' && !B[b.type].pop) {
+    if ((b.crew ?? 0) >= crewRoom(b)) return goHome(v);
+    b.crew = (b.crew ?? 0) + 1;
+  }
   v.hidden = true;
   v.state = kind;
   v.tgt = null;
@@ -112,6 +146,7 @@ function hide(v: Villager, kind: 'sleep' | 'shelter') {
 export function unhide(v: Villager) {
   const b = bById.get(v.shelter!);
   v.hidden = false;
+  v.post = false;
   v.state = 'idle';
   v.wait = Math.random() * 0.6;
   if (b) {
@@ -126,6 +161,7 @@ export function unhide(v: Villager) {
 }
 /** Een dorpeling laat los waar hij mee bezig was (en komt naar buiten als hij schuilt), zodat hij iets nieuws kan doen. */
 export function dropTask(v: Villager): void {
+  v.post = false;
   if (v.hidden) {
     v.hidden = false;
     const b = bById.get(v.shelter!);
@@ -159,6 +195,38 @@ function pickSite(v: Villager, explicit: boolean, night: boolean): Building | nu
     }
   }
   return best;
+}
+/**
+ * Een gebouw dat gerepareerd of geblust moet worden. Bouwers doen dat altijd (tijdens een aanval ook in het donker),
+ * wie zelf zijn werk kiest alleen overdag.
+ */
+function pickBroken(v: Villager, night: boolean): Building | null {
+  const mine = v.prefSite;
+  if (mine && isDamaged(mine)) return mine;
+  if (!broken.length || (v.job !== 'build' && (v.job !== 'auto' || night))) return null;
+  const most = v.job === 'build' ? 4 : 2,
+    inDark = night && !G.foes.some(isRaider);
+  let best: Building | null = null,
+    bestDistance = 45;
+  for (const b of broken) {
+    if (b.dead || (siteCnt.get(b.id) || 0) >= most) continue;
+    if (inDark && !litAt(b.x + 0.5, b.y + 0.5)) continue;
+    // (muren en torens gaan voor: die houden de rest veilig)
+    const d = dist(v.x, v.y, b.x, b.y) + (B[b.type].wall || B[b.type].def || b.fire ? 0 : 12);
+    if (d < bestDistance) {
+      bestDistance = d;
+      best = b;
+    }
+  }
+  return best;
+}
+function goFix(v: Villager, b: Building): void {
+  if (v.carry.amt) return goDeliver(v);
+  v.tgt = { k: 'fix', b };
+  siteCnt.set(b.id, (siteCnt.get(b.id) || 0) + 1);
+  const s = B[b.type].size,
+    [x, y] = nextTo(b, v) ?? [b.x + (v.id % s), b.y + s - 1];
+  walkTo(v, x, y, 'build');
 }
 function pickTarget(v: Villager, res: string, night: boolean): VTarget | null {
   const ok = (x: number, y: number) => !night || litAt(x + 0.5, y + 0.5);
@@ -230,7 +298,9 @@ function autoOrder() {
   return arr.map(a => a[1]);
 }
 function decide(v: Villager) {
-  const night = isNight();
+  const night = isNight(),
+    damaged = pickBroken(v, night);
+  if (damaged) return goFix(v, damaged);
   if (v.job === 'auto' || v.job === 'build') {
     const site = pickSite(v, v.job === 'build', night);
     if (site) {
@@ -294,9 +364,15 @@ function dangerNear(x: number, y: number, r: number): boolean {
     x,
     y,
     r,
-    f => !f.retreat && !f.dead && (!f.camp || !!f.aggro) && fairTarget(f),
+    f => !f.retreat && !f.dead && !f.sly && (!f.camp || !!f.aggro) && fairTarget(f),
   );
-  return !!foe || (manyPlayers() && !!people.nearest(x, y, r, e => e.kind === 'u' && isOpponent(e.owner)));
+  const soldier = () => people.nearest(x, y, r, e => e.kind === 'u' && !e.hidden && isOpponent(e.owner));
+  return !!foe || (manyPlayers() && !!soldier());
+}
+/** Moet hij nu naar binnen vluchten? Wie een muur repareert, blijft staan tot een vijand echt bij hem is. */
+function mustHide(v: Villager): boolean {
+  const brave = v.tgt?.k === 'fix' && v.hp > v.mhp / 2;
+  return G.bell || dangerNear(v.x, v.y, brave ? 1.6 : 6);
 }
 export function vUpdate(v: Villager, dt: number) {
   v.anim += dt;
@@ -304,8 +380,8 @@ export function vUpdate(v: Villager, dt: number) {
   if (v.hidden) {
     v.hp = Math.min(v.mhp, v.hp + dt * 2);
     if (v.state === 'sleep') {
-      if (!isNight() && !dangerNear(v.x, v.y, 9)) unhide(v);
-    } else {
+      if (!isNight() ? !dangerNear(v.x, v.y, 9) : neededOnTheWall(v)) unhide(v);
+    } else if (!v.post && !G.bell) {
       v.wait -= dt;
       if (v.wait <= 0) {
         if (dangerNear(v.x, v.y, 9)) v.wait = 2;
@@ -318,8 +394,9 @@ export function vUpdate(v: Villager, dt: number) {
   v.threat -= dt;
   if (v.threat <= 0) {
     v.threat = 0.4;
-    if (v.on !== 'shelter' && dangerNear(v.x, v.y, 6)) {
-      goShelter(v);
+    if (v.on !== 'shelter' && mustHide(v)) {
+      if (mayFindPath()) goShelter(v);
+      else v.threat = 0; // meteen de volgende tik
       return;
     }
   }
@@ -462,7 +539,17 @@ function deplete(i: number): void {
   if (t === NI.tree) G.regrow.push({ i, t, at: G.t + 240 * w });
   else if (t === NI.bush) G.regrow.push({ i, t, at: G.t + 150 * w });
 }
+/** Een bouwer die slaapt, wordt wakker als er vannacht een muur of toren kapot gaat. */
+const neededOnTheWall = (v: Villager): boolean =>
+  v.job === 'build' &&
+  !G.bell &&
+  broken.length > 0 &&
+  (siteCnt.get(broken[0].id) || 0) < 2 &&
+  (!!B[broken[0].type].wall || !!B[broken[0].type].def) &&
+  G.foes.some(isRaider);
+
 function doBuild(v: Villager, dt: number) {
+  if (v.tgt?.k === 'fix') return doFix(v, v.tgt.b, dt);
   const b = v.tgt && v.tgt.k !== 'node' ? v.tgt.b : null;
   if (!b || b.dead || b.done) {
     v.tgt = null;
@@ -484,4 +571,11 @@ function doBuild(v: Villager, dt: number) {
     completeBuilding(b);
     v.prefSite = null;
   }
+}
+/** Repareren of blussen. */
+function doFix(v: Villager, b: Building, dt: number): void {
+  if (isDamaged(b) && !repairBit(b, dt, (1 + G.age * 0.1) * mul('build.speed'))) return;
+  v.tgt = null;
+  v.prefSite = null;
+  v.state = 'idle';
 }

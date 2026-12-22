@@ -88,9 +88,9 @@ function outward(way: Way, value: unknown): Wire {
       return value;
   }
 }
-/** Een bron op tegel 80 is 'n80', akker 12 is 'f12' en bouwplaats 12 is 's12'. */
-const goalText = (t: VTarget): string =>
-  t.k === 'node' ? `n${t.i}` : `${t.k === 'farm' ? 'f' : 's'}${t.b.id}`;
+/** Een bron op tegel 80 is 'n80', akker 12 is 'f12', bouwplaats 12 is 's12' en repareren aan gebouw 12 is 'r12'. */
+const goalText = (t: VTarget): string => (t.k === 'node' ? `n${t.i}` : GOAL_LETTER[t.k] + t.b.id);
+const GOAL_LETTER = { farm: 'f', site: 's', fix: 'r' };
 const loadText = (carry: { res: string | null; amt: number }): string =>
   carry.res && carry.amt ? `${carry.res} ${Math.floor(carry.amt)}` : '';
 

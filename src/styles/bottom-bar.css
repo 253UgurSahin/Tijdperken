@@ -1243,3 +1243,9 @@ body.v2 #bigMap #mapBig {
 .welvaartbar .bar i {
   min-width: 4px;
 }
+
+/* Wat er in een vijandelijk kamp te halen is */
+.cost.camploot {
+  flex-wrap: wrap;
+  margin-top: 4px;
+}

@@ -1,8 +1,12 @@
 // Dag en nacht, seizoenen en wanneer aanvallen komen.
+import { store } from '../core/store';
 import { DAYLEN } from '../config';
 import { difficulty } from '../data/difficulty';
 import { seasonIndex } from '../data/modifiers';
-import { forMe, raidSize, spawnRaid } from './military';
+import { campsAtDawn } from './camps';
+import { forMe, isRaider } from './military';
+import { gotAway } from './roles';
+import { raidDirection, raidSize, scoutRaid, spawnRaid } from './raids';
 import { dayPace, hasRule } from './mods';
 import { eachPlayer } from './players';
 import { G } from './state';
@@ -49,7 +53,10 @@ export function advanceClock(dt: number): void {
   const before = G.clock;
   G.clock = (G.clock + (dt * 24 * dayPace()) / DAYLEN) % 24;
   const now = G.clock;
-  if (crossed(before, now, 6)) newDay();
+  if (crossed(before, now, 6)) {
+    newDay();
+    campsAtDawn(); // kampen die je met rust laat, groeien (zie game/camps.ts)
+  }
   eachPlayer(() => clockMoments(before, now));
 }
 
@@ -75,13 +82,23 @@ function clockMoments(p: number, c: number): void {
   if (crossed(p, c, 18.3)) {
     if (G.day === 1)
       toast('De avond valt. Buiten het licht gaan dorpelingen naar huis. Kampvuren houden ze aan het werk.');
-    if (raidNight() && !hasT('radio')) toast(raidWarning(false), 'bad');
+    if (raidNight()) seeThemComing();
   }
   if (crossed(p, c, 12) && raidNight() && hasT('radio')) toast(raidWarning(true), 'bad');
   if (crossed(p, c, 21) && raidNight()) spawnRaid();
   // Spelregel Dubbele aanvallen: rond middernacht komt een tweede golf (de dag telt pas om 6 uur verder)
   if (crossed(p, c, 0.5) && raidNight() && hasRule('raidsX2')) spawnRaid();
   if (crossed(p, c, 6.3)) morning();
+}
+
+/** De avond voor een aanval: verkenners zien waar ze vandaan komen. (Met de radio hoorde je 's middags al dat ze komen.) */
+function seeThemComing(): void {
+  scoutRaid();
+  if (!G.raidFrom.length) return;
+  const [[x, y], ...more] = G.raidFrom;
+  store.notePos = [x, y];
+  toast(hasT('radio') ? `Verkenners zien ze in het ${raidDirection()}.` : raidWarning(false), 'bad');
+  out.raidPing(x, y, more);
 }
 
 /** Het is licht: wie de nacht doorstond, viert dat, en de aanvallers gaan weg. */
@@ -103,9 +120,11 @@ function morning(): void {
   for (const f of G.foes)
     if (!f.camp && !f.rival && !f.retreat && forMe(f)) {
       f.retreat = true;
+      gotAway(f); // een dief met jouw spullen
       n++;
       if (f.boss) boss = f;
     }
+  if (G.bell && !G.foes.some(isRaider)) G.bell = false; // het is licht en rustig: de bel hoeft niet meer
   if (n) {
     toast('De aanvallers trekken zich terug.', 'good');
     sfx('raidend');
@@ -120,7 +139,7 @@ function raidWarning(radio: boolean): string {
   if (isCharging())
     return `Vannacht valt iedereen de sterrenpoort aan, uit ${FINALE_SIDES} richtingen${ledBy()}.`;
   if (radio) return `Radio: vannacht valt een groep van ±${raidSize()} aan${ledBy()}.`;
-  return `Er naderen vijanden${ledBy()}. Vannacht volgt een aanval.`;
+  return `Verkenners zien vijanden in het ${raidDirection()}${ledBy()}. Vannacht vallen ze aan.`;
 }
 // ", geleid door Grimnar de Verscheurder" als de kampioen echt meekomt met de aanval van vannacht
 function ledBy(): string {

@@ -9,6 +9,7 @@ import { NI, NODES, RES_NODES } from '../data/nodes';
 import { GATHER, RES, RKEYS } from '../data/resources';
 import { popCap, popNow, trainCost } from './entities';
 import { armyUpkeep } from './military';
+import { needsFixing } from './repair';
 import { G } from './state';
 import { darkness } from './time';
 import { mul } from './bonus';
@@ -45,6 +46,8 @@ export let lights: { x: number; y: number; r: number; warm: boolean }[] = [],
   /** Hoeveel dorpelingen op weg zijn naar elke bouwplaats en akker (op id). */
   siteCnt = new Map<number, number>(),
   farmCnt = new Map<number, number>();
+/** Gebouwen die gerepareerd of geblust moeten worden: muren en torens eerst. */
+export let broken: Building[] = [];
 /** De tegels waar deze speler dorpelingen naartoe stuurde (zie claimNode). */
 let claimed: number[] = [];
 
@@ -62,6 +65,7 @@ ownPerPlayer({
     wanted: {},
     siteCnt: new Map<number, number>(),
     farmCnt: new Map<number, number>(),
+    broken: [] as Building[],
     claimed: [] as number[],
   }),
   take: () => ({
@@ -77,11 +81,12 @@ ownPerPlayer({
     wanted,
     siteCnt,
     farmCnt,
+    broken,
     claimed,
   }),
   put(own) {
     ({ lights, powerRatio, powerSup, powerDem, avail, wr, demand, goal, usePerMin, wanted } = own);
-    ({ siteCnt, farmCnt, claimed } = own);
+    ({ siteCnt, farmCnt, broken, claimed } = own);
   },
 });
 
@@ -152,10 +157,12 @@ export function computeCaches(): void {
     if (t) {
       if (t.k === 'node') claimNode(t.i);
       else if (t.k === 'farm') farmCnt.set(t.b.id, (farmCnt.get(t.b.id) || 0) + 1);
-      else if (t.k === 'site') siteCnt.set(t.b.id, (siteCnt.get(t.b.id) || 0) + 1);
+      else siteCnt.set(t.b.id, (siteCnt.get(t.b.id) || 0) + 1);
     }
     if (v.res && (v.state === 'gather' || v.state === 'walk')) wr[v.res] = (wr[v.res] || 0) + 1;
   }
+  const guards = (b: Building) => (B[b.type].wall || B[b.type].def ? 0 : 1);
+  broken = G.bs.filter(needsFixing).sort((a, b) => guards(a) - guards(b));
   demand = {};
   for (const b of G.bs) {
     if (!b.done || !b.on || b.plenty) continue;

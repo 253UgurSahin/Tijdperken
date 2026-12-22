@@ -8,6 +8,7 @@ import {
   closeTogether,
   facingTo,
   formationGoals,
+  roomFor,
   rowGoals,
   unitRole,
   type FormationUnit,
@@ -87,7 +88,7 @@ export function formOf(units: Unit[]): Formation {
 const startsOf = (units: Unit[], later = false): FormationUnit[] =>
   units.map(u => {
     const { x, y } = later ? lastPlace(u) : u;
-    return { x, y, role: unitRole(UNITS[u.k]) };
+    return { x, y, role: unitRole(UNITS[u.k]), room: roomFor(UNITS[u.k]) };
   });
 
 /** Welke kant een groep nu op kijkt. Weten we dat niet, dan van je stamhuis af. */

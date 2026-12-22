@@ -6,7 +6,8 @@ import { FINALE_RAID_MUL, FINALE_SIDES, chargeHours, nightsLeft, resetCharge } f
 import { attackSize, homeGuard } from '../data/rivals';
 import { VICTORY } from '../data/victories';
 import { burst, floater, fxRing } from './fx';
-import { forMe, raidSize } from './military';
+import { forMe } from './military';
+import { raidSize } from './raids';
 import { dayPace } from './mods';
 import { launchAttack, rivalArmy, rivalUnitsFor, spawnRivalUnit } from './rivals';
 import { G } from './state';

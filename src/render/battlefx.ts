@@ -242,7 +242,7 @@ function pickSmokers() {
   nearby.length = 0;
   for (const b of allBuildings()) {
     if (!b.done || B[b.type].wall) continue;
-    const tier = damageTier(b.hp, fullHp(b));
+    const tier = b.fire ? 2 : damageTier(b.hp, fullHp(b)); // (een fakkel van een brandstichter: meteen vlammen)
     if (!tier) continue;
     const s = B[b.type].size,
       cx = b.x + s / 2,
