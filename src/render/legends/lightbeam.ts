@@ -54,12 +54,12 @@ export function beamMaterial(colour: string, strength: number): T3.MeshBasicMate
           dust = texture2D(uGrain, vec2(vBeam.x * 0.035, high * 0.006 - uWind * 0.0011)).r;
         // (de waas in het kwadraat: in het donker valt ook een klein beetje licht op, en dan zag je toch een rand)
         float seen = haze * haze * rays * fade * (0.6 + 0.8 * dust);
-        // In het hart is de bundel bijna wit: dan lijkt het licht, en geen gekleurde mist
-        vec3 glow = mix(diffuse, vec3(1.0, 0.97, 0.9), 0.5 * heart);
+        // Licht dat je bij de wereld optelt wordt snel bleek: daarom een vollere kleur, met alleen in het hart bijna wit
+        vec3 full = pow(diffuse, vec3(1.7)), glow = mix(full, vec3(1.0, 0.95, 0.85), 0.4 * heart);
         #ifdef TONE_MAPPING
           // Op Laag en Midden tekent het spel meteen op het scherm: daar telt licht anders op, en wordt wit al gauw grijs
           seen *= 0.85;
-          glow = pow(diffuse, vec3(1.7));
+          glow = full;
         #endif
         vec4 diffuseColor = vec4(glow, opacity * seen);`,
       );
