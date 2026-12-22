@@ -291,6 +291,7 @@
   gap: 6px;
 }
 .vic.lbvic {
+  grid-template-columns: 20px minmax(0, 1fr);
   align-items: center;
   padding: 7px 10px;
 }

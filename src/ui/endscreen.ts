@@ -150,7 +150,10 @@ function togetherParts(won: boolean, result: GameResult) {
   if (winner) {
     const names = G.players.filter(p => p.team === winner.team).map(p => p.name);
     parts.head = `<div class="eyebrow">Dag ${G.day}</div><h1>${esc(names.join(' en '))} ${names.length > 1 ? 'winnen' : 'wint'}.</h1>`;
-    parts.story = `${VICTORY[winner.wonBy]?.n ?? 'Gewonnen'}: dat was het doel. ${placeName()} bereikte ${theAge(G.age)}.`;
+    // Ging je stamhuis eraan, of was een ander gewoon eerder bij het doel?
+    parts.story = G.over
+      ? `Je stamhuis is gevallen. ${placeName()} hield ${G.day} ${G.day === 1 ? 'dag' : 'dagen'} stand en bereikte ${theAge(G.age)}.`
+      : `Het doel was: ${VICTORY[winner.wonBy]?.d ?? 'winnen'}. ${placeName()} kwam tot ${theAge(G.age)}.`;
   }
   const stay = won ? 'Verder bouwen' : G.over ? 'Blijven kijken' : 'Verder spelen';
   parts.buttons = `<button class="primary" data-m="close">${stay}</button><button data-m="leave">Spel verlaten</button>`;
