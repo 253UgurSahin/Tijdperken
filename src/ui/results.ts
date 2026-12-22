@@ -9,12 +9,14 @@ import {
   replaceResult,
   saveProfile,
 } from '../core/profile';
+import { store } from '../core/store';
 import { sfx } from '../audio/sound';
 import { ACHIEVEMENT, newAchievements } from '../data/achievements';
 import { PEOPLE } from '../data/peoples';
 import { DAILY } from '../data/scenarios';
 import type { Score } from '../data/score';
 import { gameFacts, scoreNow } from '../game/score';
+import { firstTimeInGame } from '../online/session';
 import { note } from '../game/signals';
 import { G } from '../game/state';
 import { startFireworks } from '../render/fireworks';
@@ -31,7 +33,7 @@ export function checkAchievements(): void {
   // Het eerste moment dat er echt gespeeld wordt, telt het spel mee als gespeeld
   if (!G.countedAsPlayed) {
     G.countedAsPlayed = true;
-    profile.games++;
+    if (!store.online || firstTimeInGame()) profile.games++;
     saveProfile();
   }
   const keys = newAchievements(gameFacts(), profile.achievements);
