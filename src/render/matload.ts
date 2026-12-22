@@ -3,7 +3,6 @@ import * as T3 from 'three';
 import { MATERIALS } from '../data/materials';
 import { packMaterial, type PackedMaterial, type Pixels } from './matpack';
 import PackWorker from './matpack.worker?worker&inline';
-import { R3 } from './scene';
 
 /*
  * Het spel begint meteen, met patronen die de videokaart zelf uitrekent (zie surface.ts). Ondertussen komen de foto's
@@ -11,6 +10,9 @@ import { R3 } from './scene';
  * hapert. Zijn ze er allemaal, dan lopen de echte materialen in een tel of wat over de patronen heen.
  * Lukt het laden niet (geen internet, een los bestand zonder de map textures), dan blijven de patronen gewoon staan.
  */
+
+/** De tekenaar van het spel. Die krijgen we van quality.ts: zo hoeft dit bestand de scène niet te kennen. */
+let R3!: T3.WebGLRenderer;
 
 /** De map met plaatjes staat naast de pagina: zo werkt het op elk adres en in elke submap. */
 const folder = () => new URL('textures/', document.baseURI).href;
@@ -56,7 +58,8 @@ function switchOn(m: T3.Material, on: boolean): void {
   m.needsUpdate = true; // (een andere shader)
 }
 /** Echte materialen aan of uit. Aan: ze worden geladen als dat nog niet gebeurd was. */
-export function setMaterialsOn(on: boolean): void {
+export function setMaterialsOn(on: boolean, renderer: T3.WebGLRenderer): void {
+  R3 = renderer;
   inUse = on && canUseMaterials();
   for (const m of USERS) switchOn(m, inUse);
   if (inUse) loadMaterials();

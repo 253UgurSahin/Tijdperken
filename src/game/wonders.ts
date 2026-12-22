@@ -1,10 +1,10 @@
 // Wereldwonderen in het spel: wie welk wonder heeft, wie eraan bouwt, en wat er gebeurt als er een af of kapot is.
-import type { Building, Rival, RivalBuilding, WonderOwner } from '../types';
+import type { Building, GameState, Rival, RivalBuilding, WonderOwner } from '../types';
 import { store } from '../core/store';
-import { sfx } from '../audio/sound';
 import { W } from '../config';
 import { B } from '../data/buildings';
 import { RIVAL, verb } from '../data/rivals';
+import { nrOfKey, playerKey } from '../data/players';
 import { TheWonder, ownWonders, theWonder, winBackText, wonderStatusText, wonderVerb } from '../data/wonders';
 import type { WonderStatus } from '../data/wonders';
 import { applyBonusChange } from './bonus';
@@ -12,11 +12,13 @@ import { gain } from './economy';
 import { floater, fxRing } from './fx';
 import { buildCost } from './placement';
 import { cancelRivalWonder, rivalWonderSaving } from './rivals';
-import { G, bById, sel } from './state';
+import { G, bById } from './state';
 import { isCharging } from './finale';
 import { checkVictory } from './victory';
-import { toast } from '../ui/hud';
 import { bmap, setBlk } from '../world/world';
+import { NOBODY, asEach, eachPlayer, teamPlayers } from './players';
+import { sfx, toast } from './signals';
+import { noteMates } from './tell';
 
 /** Een bouwplaats van een wonder: van wie ('you' of de sleutel van een rivaal), hoe ver (0 tot 1), het gebouw. */
 export interface WonderSite {
@@ -59,32 +61,35 @@ export function wondersFromBuildings(before: Record<string, WonderOwner> = {}): 
     const old = before[k];
     now[k] = { by, day: old && old.by === by ? old.day : G.day };
   };
-  for (const b of G.bs) if (b.done && B[b.type].wonder) put(b.type, 'you');
+  // Een wonder van een andere speler krijgt zijn nummer als eigenaar ('p2', zie data/players.ts)
+  for (const p of G.players)
+    for (const b of p.bs) if (b.done && B[b.type].wonder) put(b.type, p === G ? 'you' : playerKey(p.nr));
   for (const r of G.rivals || [])
     if (!r.dead) for (const b of r.bs) if (b.done && B[b.type].wonder) put(b.type, r.k);
   return now;
 }
 
-/** Zet G.wonders opnieuw na een verandering. Via het bonusregister, zodat de bonussen meteen gelden. */
+/** Zet G.wonders opnieuw na een verandering, voor elke speler. Via het bonusregister, zodat de bonussen meteen gelden. */
 export function refreshWonders(): void {
-  applyBonusChange(() => (G.wonders = wondersFromBuildings(G.wonders)));
-  store.uiDirty = true;
+  asEach(G.players, () => {
+    applyBonusChange(() => (G.wonders = wondersFromBuildings(G.wonders)));
+    store.uiDirty = true;
+  });
 }
 
 /** Hoeveel wonderen nu van jou zijn. */
 export const myWonderCount = (): number => ownWonders(G.wonders).length;
-
-/** De rivaal die dit wonder heeft, of null. */
-const ownerRival = (k: string): Rival | null => {
-  const w = G.wonders[k];
-  return w && w.by !== 'you' ? G.rivals.find(r => r.k === w.by) || null : null;
-};
+/** Hoeveel wonderen jij en je teamgenoten samen hebben. */
+export const teamWonderCount = (): number =>
+  teamPlayers().reduce((sum, p) => sum + ownWonders(p.wonders).length, 0);
 
 /** Bouwplaatsen van een wonder: [{ by: 'you' of rivaalsleutel, frac, b, rival }] */
 export function wonderSites(k: string): WonderSite[] {
   const sites: WonderSite[] = [];
-  for (const b of G.bs)
-    if (b.type === k && !b.done) sites.push({ by: 'you', frac: b.prog / b.bt, b, rival: null });
+  for (const p of G.players)
+    for (const b of p.bs)
+      if (b.type === k && !b.done)
+        sites.push({ by: p === G ? 'you' : playerKey(p.nr), frac: b.prog / b.bt, b, rival: null });
   for (const r of G.rivals || [])
     if (!r.dead)
       for (const b of r.bs)
@@ -99,7 +104,7 @@ export function wonderStatus(k: string): WonderInfo {
   const saving = rivalWonderSavings()
     .filter(s => s.k === k)
     .map(s => ({ by: s.rival.k, frac: s.frac }));
-  return { owner, sites, ...wonderStatusText(owner, sites, saving) };
+  return { owner, sites, ...wonderStatusText(owner, sites, saving, ownerName) };
 }
 
 /** Rivalen die zichtbaar sparen voor een wonder (vanaf de helft): [{ k, rival, frac }], de verste eerst. */
@@ -126,18 +131,27 @@ export function rivalWonderRaces(): WonderRace[] {
 export function wonderBlocked(k: string): string | null {
   const owner = G.wonders[k];
   if (owner && owner.by === 'you') return `${TheWonder(k)} ${wonderVerb(k, 'is', 'zijn')} al van jou`;
-  if (owner) return `${TheWonder(k)} ${wonderVerb(k, 'is', 'zijn')} al gebouwd door ${rivalName(owner.by)}`;
+  if (owner) return `${TheWonder(k)} ${wonderVerb(k, 'is', 'zijn')} al gebouwd door ${ownerName(owner.by)}`;
   if (G.bs.some(b => b.type === k)) return `Je bouwt al aan ${theWonder(k)}`;
   return null;
 }
-const rivalName = (k: string): string => (RIVAL[k] ? RIVAL[k].n : 'een rivaal');
+/** De naam bij een eigenaar van een wonder: een rivaal ('wolven') of een andere speler ('p2'). */
+function ownerName(key: string): string {
+  return RIVAL[key]?.n ?? playerOf(key)?.name ?? 'een rivaal';
+}
+const playerOf = (key: string): GameState | undefined => G.players[nrOfKey(key) ?? NOBODY];
+/** Hoe je een wonder van een ander terugkrijgt, in één zin (leeg als het van een teamgenoot is). */
+function winBack(k: string, by: string): string {
+  const player = playerOf(by);
+  return player && player.team === G.team ? '' : winBackText(k, by, ownerName);
+}
 
 /** Hetzelfde als een hele melding, en bij een wonder van een rivaal ook hoe je het terugkrijgt (of null). */
 export function wonderBlockedNote(k: string): string | null {
   const why = wonderBlocked(k);
   if (!why) return null;
   const owner = G.wonders[k];
-  return owner && owner.by !== 'you' ? `${why}. ${winBackText(k, owner.by)}` : `${why}.`;
+  return owner && owner.by !== 'you' ? `${why}. ${winBack(k, owner.by)}`.trim() : `${why}.`;
 }
 
 // ---- Af ----
@@ -153,6 +167,12 @@ export function playerWonderDone(b: Building, silent?: boolean): void {
         cancelRivalWonder(r, site);
         beaten.push(r);
       }
+  const winner = G,
+    news = `${G.name} heeft ${theWonder(k)} gebouwd.`;
+  asEach(
+    G.players.filter(p => p !== winner && !p.over),
+    () => lostRace(k, news, winner.team === G.team ? 'good' : 'bad', b),
+  );
   refreshWonders();
   if (silent) return;
   G.stats.wondersBuilt++;
@@ -172,13 +192,18 @@ export function playerWonderDone(b: Building, silent?: boolean): void {
  */
 export function rivalWonderDone(r: Rival, wonder: RivalBuilding): void {
   const k = wonder.type;
+  const news = `${RIVAL[r.k].n} ${verb(RIVAL[r.k], 'heeft', 'hebben')} ${theWonder(k)} gebouwd.`;
+  eachPlayer(() => lostRace(k, news, 'bad', wonder, winBackText(k, r.k)));
+  refreshWonders();
+}
+
+/** Een ander heeft wonder k af. Bouwde jij er ook aan, dan verdwijnt je bouwplaats en krijg je alles terug. */
+function lostRace(k: string, news: string, kind: string, wonder: Building | RivalBuilding, tip = ''): void {
   const mine = G.bs.filter(b => b.type === k && !b.done);
   for (const b of mine) removeSite(b);
-  refreshWonders();
-  const who = `${RIVAL[r.k].n} ${verb(RIVAL[r.k], 'heeft', 'hebben')}`;
   const back = mine.length ? ' Je bouwplaats is weg; je krijgt je grondstoffen terug.' : '';
   store.notePos = [wonder.x + 1.5, wonder.y + 1.5];
-  toast(`${who} ${theWonder(k)} gebouwd.${back} ${winBackText(k, r.k)}`, 'bad');
+  toast(`${news}${back} ${tip}`.trim(), kind);
 }
 
 // Een bouwplaats van jou weghalen, met alles wat je ervoor betaalde terug
@@ -194,7 +219,6 @@ function removeSite(b: Building): void {
     }
   G.bs = G.bs.filter(o => o !== b);
   bById.delete(b.id);
-  if (sel.b === b.id) sel.b = null;
   store.mapVersion++;
 }
 
@@ -209,6 +233,7 @@ export function wonderDestroyed(b: Building | RivalBuilding): void {
   refreshWonders();
   store.notePos = [b.x + 1.5, b.y + 1.5];
   if (b.kind === 'b') {
+    if (b.done) noteMates(`${TheWonder(k)} van ${G.name} ${wonderVerb(k, 'is', 'zijn')} verwoest.`, 'bad');
     if (b.done)
       toast(
         `Je ${B[k].n} ${wonderVerb(k, 'is', 'zijn')} verwoest. Het wonder is weer vrij: iedereen kan het opnieuw bouwen.`,
@@ -251,6 +276,5 @@ export function ownerLine(k: string): string {
   const w = G.wonders[k];
   if (!w) return '';
   if (w.by === 'you') return `Van jou sinds dag ${w.day}`;
-  const r = ownerRival(k);
-  return r ? `Van ${RIVAL[r.k].n} sinds dag ${w.day}` : '';
+  return `Van ${ownerName(w.by)} sinds dag ${w.day}`;
 }

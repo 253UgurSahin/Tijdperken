@@ -1,7 +1,5 @@
 // Eén speltik: werkt alles in de wereld een klein stapje bij.
-import type { Foe } from '../types';
-import { store } from '../core/store';
-import { sfx } from '../audio/sound';
+import type { Arrival, Foe, Unit } from '../types';
 import { VILLAGER_FOOD } from '../data/economy';
 import { NODES } from '../data/nodes';
 import { RKEYS } from '../data/resources';
@@ -11,6 +9,7 @@ import { computeAvail, computeCaches } from './caches';
 import { spawnFoe, spawnVillager, trainCost } from './entities';
 import { makeOffer, th, updateEvents } from './events';
 import { expireRivalOffer } from './diplomacy';
+import { pruneGroups } from './army';
 import { armyUpkeep, fUpdate, isRaider, uUpdate, updateProj } from './military';
 import { updateRivals } from './rivals';
 import { G } from './state';
@@ -20,31 +19,81 @@ import { hasRule } from './mods';
 import { bMaxHp, researchTime } from './upgrades';
 import { updateGrades } from './houses';
 import { vUpdate } from './villagers';
-import { sigs } from '../ui/header';
-import { note, toast } from '../ui/hud';
 import { dist } from '../util/math';
 import { amt, bmap, node, nodeLists } from '../world/world';
 import { updateMeteors } from './meteors';
-import { checkAchievements } from './achievements';
 import { checkVictory } from './victory';
 import { makeBoss } from './bosses';
+import { rebuildHall } from './fall';
 import { updateFinale } from './finale';
-import { updateCarts } from './carts';
+import { ownPerPlayer } from './perplayer';
+import { allUnits, allVillagers, asEach, asPlayer, eachPlayer, livingPlayers, opponents } from './players';
+import { note, sfx, toast } from './signals';
+import { redraw } from '../core/redraw';
 
 /** Onthoud waar alles stond vóór de volgende speltik, zodat de weergave ertussen kan tekenen. */
 export function rememberPositions() {
-  for (const list of [G.vs, G.us, G.foes, G.proj])
+  for (const list of [allVillagers(), allUnits(), G.foes, G.proj])
     for (const e of list) {
       e.prevX = e.x;
       e.prevY = e.y;
     }
 }
 
+// Niet alles hoeft elke speltik: deze klokjes tellen af tot het weer nodig is (ieder heeft zijn eigen)
+interface Timers {
+  /** Voorraadplekken, stroom, bereik, ... (game/caches.ts). */
+  caches: number;
+  /** Wat er in je gebied te halen is. */
+  avail: number;
+  /** De grafiek van je voorraad. */
+  history: number;
+  /** Hoe lang je al vastzit zonder volk en zonder eten (zie rescueIfStuck). */
+  stuck: number;
+}
+const newTimers = (): Timers => ({ caches: 0, avail: 0, history: 0, stuck: 0 });
+let timers = newTimers();
+ownPerPlayer({ fresh: newTimers, take: () => timers, put: mine => (timers = mine) });
+
+/** Eén speltik: eerst de klok, dan elk dorp, dan de vijanden, en als laatste de rest van de wereld. */
 export function update(dt: number) {
-  if (G.over) return;
+  const living = livingPlayers();
+  if (!living.length) return;
   G.t += dt;
   advanceClock(dt);
-  // Af en toe komt er een reizende handelaar langs (bij de Hanze vaker, met Gesloten grenzen nooit)
+  asEach(living, () => {
+    if (!G.over) updateTown(dt);
+  });
+  updateFoes(dt);
+  updateRivals(dt); // rivaliserende beschavingen: bouwen, trainen, aanvallen (zie game/rivals.ts)
+  eachPlayer(() => updateFinale(dt)); // de sterrenpoort laadt op (zie game/finale.ts)
+  updateMeteors(dt);
+  updateProj(dt);
+  eachPlayer(() => repairHall(dt));
+  growBack(dt);
+}
+
+/** Het dorp van de speler die aan de beurt is: handelaar, onderzoek, gebeurtenissen, eten, gebouwen, volk en leger. */
+function updateTown(dt: number): void {
+  traders(dt);
+  updateResearch(dt);
+  rescueIfStuck(dt);
+  rebuildHall(); // samen spelen: je bondgenoten bouwen een gevallen stamhuis weer op (zie game/fall.ts)
+  // Genezen (bijv. door Kruidenkunde): je volk krijgt elke seconde levens terug
+  const heal = add('heal');
+  if (heal) for (const v of G.vs) if (!v.hidden) v.hp = Math.min(v.mhp, v.hp + dt * heal);
+  // Gebeurtenissen met keuzes, hun vervolgen en tijdelijke bonussen (zie game/events.ts)
+  updateEvents(dt);
+  recount(dt);
+  eat(dt);
+  for (const b of G.bs) bUpdate(b, dt);
+  for (const v of G.vs) vUpdate(v, dt);
+  for (const u of G.us) uUpdate(u, dt);
+}
+
+/** De reizende handelaar, en aanbiedingen die verlopen. */
+function traders(dt: number): void {
+  // Af en toe komt er een langs (bij de Hanze vaker, met Gesloten grenzen nooit)
   const tradersCome = !G.offer && !hasRule('noTrade') && G.day >= 2 && !isNight();
   if (tradersCome && Math.random() < (dt / 420) * mul('trader.rate')) makeOffer();
   // Met het Oost-Indisch Huis (bonus 'trader.daily') komt er elke ochtend zeker een handelaar
@@ -53,73 +102,68 @@ export function update(dt: number) {
     G.traderDay = G.day;
     makeOffer();
   }
-  if (G.offer && G.t > G.offer.until) {
-    // Een bericht van een rivaal zonder antwoord telt als nee (zie game/diplomacy.ts)
-    if (G.offer.from) expireRivalOffer();
-    else {
-      G.offer = null;
-      sigs.offer = null;
-      note('De handelaar is verder getrokken.');
-    }
+  if (!G.offer || G.t <= G.offer.until) return;
+  // Een bericht van een rivaal zonder antwoord telt als nee (zie game/diplomacy.ts)
+  if (G.offer.from) expireRivalOffer();
+  else {
+    G.offer = null;
+    redraw('offer');
+    note('De handelaar is verder getrokken.');
   }
-  if (G.research) {
-    G.research.t += dt;
-    const T = TK[G.research.k];
-    if (G.research.t >= researchTime(T)) {
-      // Via het bonusregister: geeft het onderzoek meer levens, dan groeit wat er al staat mee
-      applyBonusChange(() => (G.tech[T.k] = 1));
-      G.research = null;
-      toast(`Onderzoek klaar: ${T.n}. ${T.d}.`, 'good');
-      sfx('upgrade');
-      sigs.upg = null;
-    }
-  }
-  rescueIfStuck(dt);
-  // Genezen (bijv. door Kruidenkunde): je volk krijgt elke seconde levens terug
-  const heal = add('heal');
-  if (heal) for (const v of G.vs) if (!v.hidden) v.hp = Math.min(v.mhp, v.hp + dt * heal);
-  // Gebeurtenissen met keuzes, hun vervolgen en tijdelijke bonussen (zie game/events.ts)
-  updateEvents(dt);
-  store.histT -= dt;
-  if (store.histT <= 0) {
-    store.histT = 10;
+}
+
+function updateResearch(dt: number): void {
+  if (!G.research) return;
+  G.research.t += dt;
+  const T = TK[G.research.k];
+  if (G.research.t < researchTime(T)) return;
+  // Via het bonusregister: geeft het onderzoek meer levens, dan groeit wat er al staat mee
+  applyBonusChange(() => (G.tech[T.k] = 1));
+  G.research = null;
+  toast(`Onderzoek klaar: ${T.n}. ${T.d}.`, 'good');
+  sfx('upgrade');
+  redraw('upg');
+}
+
+/** Wat maar af en toe hoeft: de voorraadgrafiek, de tussenstanden en kijken of je gewonnen hebt. */
+function recount(dt: number): void {
+  timers.history -= dt;
+  if (timers.history <= 0) {
+    timers.history = 10;
     G.hist.push(RKEYS.map(k => Math.round(G.res[k])));
     if (G.hist.length > 60) G.hist.shift();
   }
-  store.periodic -= dt;
-  if (store.periodic <= 0) {
-    store.periodic = 0.5;
+  timers.caches -= dt;
+  if (timers.caches <= 0) {
+    timers.caches = 0.5;
     computeCaches();
     updateGrades(0.5); // huizen groeien of vervallen langzaam (zie game/houses.ts)
+    pruneGroups(); // is iedereen van een groep gesneuveld, dan is de groep ook weg
     checkVictory(); // een gekozen doel gehaald, zoals 30 nachten of de Gouden Eeuw?
   }
-  store.slowP -= dt;
-  if (store.slowP <= 0) {
-    store.slowP = 2;
+  timers.avail -= dt;
+  if (timers.avail <= 0) {
+    timers.avail = 2;
     computeAvail();
   }
-  store.achievementTimer -= dt;
-  if (store.achievementTimer <= 0) {
-    store.achievementTimer = 3;
-    checkAchievements();
-  }
-  // Je volk en je leger eten (zie VILLAGER_FOOD in data/economy.ts en armyUpkeep in game/military.ts)
+}
+
+/** Je volk en je leger eten (zie VILLAGER_FOOD in data/economy.ts en armyUpkeep in game/military.ts). */
+function eat(dt: number): void {
   const eatPerMinute = G.vs.length * VILLAGER_FOOD + armyUpkeep();
   G.res.food -= (eatPerMinute / 60) * dt;
   if (G.res.food < 0) {
     G.res.food = 0;
-    if (!G.hungry) {
-      G.hungry = true;
-      // Maar één melding, ook als er af en toe een klein beetje voedsel binnenkomt
-      if (!G.hungerTold) {
-        G.hungerTold = true;
-        toast(
-          G.us.length
-            ? 'Er is geen voedsel meer. Je volk werkt half zo snel en je leger vecht slechter.'
-            : 'Er is geen voedsel meer. Je volk werkt half zo snel.',
-          'bad',
-        );
-      }
+    G.hungry = true;
+    // Maar één melding, ook als er af en toe een klein beetje voedsel binnenkomt
+    if (!G.hungerTold) {
+      G.hungerTold = true;
+      toast(
+        G.us.length
+          ? 'Er is geen voedsel meer. Je volk werkt half zo snel en je leger vecht slechter.'
+          : 'Er is geen voedsel meer. Je volk werkt half zo snel.',
+        'bad',
+      );
     }
   } else if (G.res.food > 20) G.hungry = false;
   // Weer voedsel voor minstens een minuut eten: dan is de honger echt voorbij
@@ -127,82 +171,64 @@ export function update(dt: number) {
     G.hungerTold = false;
     note('Er is weer voedsel: je volk en je leger zijn weer op krachten.', 'good');
   }
-  for (const b of G.bs) bUpdate(b, dt);
-  for (const v of G.vs) vUpdate(v, dt);
-  for (const u of G.us) uUpdate(u, dt);
-  for (const f of G.foes) if (!f.dead) fUpdate(f, dt);
+}
+
+/** Alle vijanden doen hun ding, elk bij de speler waar hij voor komt. En wie nog moet komen, komt. */
+function updateFoes(dt: number): void {
+  // Soldaten van een rivaal kunnen tijdens hun beurt naar huis gaan: dan verandert hun speler. Vandaar per vijand.
+  for (const f of G.foes) if (!f.dead) asPlayer(G.players[f.pl ?? 0], () => fUpdate(f, dt));
   // Alleen een nieuwe lijst maken als er echt iemand gesneuveld is (scheelt elke speltik werk en geheugen)
   if (G.foes.some(f => f.dead)) G.foes = G.foes.filter(f => !f.dead);
   if (G.spawnQ.length && G.peaceful) G.spawnQ = []; // vredig gezet terwijl er nog aanvallers aankwamen
-  if (G.spawnQ.length) {
-    const now = G.spawnQ.filter(s => s.at <= G.t);
-    if (now.length) {
-      for (const s of now) {
-        const f = spawnFoe(s.type, s.x, s.y, s.scale);
-        // Bonussen kunnen aanvallers sterker of zwakker maken
-        f.hp *= mul('raid.hp');
-        f.mhp *= mul('raid.hp');
-        if (s.boss) makeBoss(f, s.boss); // de kampioen van deze aanval (zie game/bosses.ts)
-      }
-      G.spawnQ = G.spawnQ.filter(s => s.at > G.t);
+  const now = G.spawnQ.filter(s => s.at <= G.t);
+  if (!now.length) return;
+  G.spawnQ = G.spawnQ.filter(s => s.at > G.t);
+  for (const s of now) asPlayer(G.players[s.pl ?? 0], () => arrive(s));
+}
+/** Een aanvaller komt aan bij de speler die aan de beurt is. */
+function arrive(s: Arrival): void {
+  const f = spawnFoe(s.type, s.x, s.y, s.scale);
+  f.pl = G.nr;
+  // Bonussen kunnen aanvallers sterker of zwakker maken
+  f.hp *= mul('raid.hp');
+  f.mhp *= mul('raid.hp');
+  if (s.boss) makeBoss(f, s.boss); // de kampioen van deze aanval (zie game/bosses.ts)
+}
+
+/** Je stamhuis herstelt vanzelf zolang er geen aanvallers zijn. */
+function repairHall(dt: number): void {
+  const h = th();
+  if (!h || !h.done) return;
+  const full = bMaxHp(h);
+  if (h.hp >= full) return;
+  const close = (e: Foe | Unit) => dist(e.x, e.y, h.x + 1, h.y + 1) < 12;
+  // Kampbewakers en rivalen thuis tellen alleen als ze dichtbij zijn; helpers van een bondgenoot zijn geen gevaar
+  const threat = (f: Foe) => !f.retreat && !f.helper && (isRaider(f) || close(f));
+  if (G.foes.some(threat) || opponents().some(p => p.us.some(close))) return;
+  h.hp = Math.min(full, h.hp + (full * dt) / 240);
+}
+
+/** Gekapte bomen en geplukte struiken groeien na een tijd terug. */
+function growBack(dt: number): void {
+  if (!G.regrow.length || Math.random() >= dt) return;
+  G.regrow = G.regrow.filter(r => {
+    if (r.at > G.t) return true;
+    if (!node[r.i] && !bmap[r.i]) {
+      node[r.i] = r.t;
+      amt[r.i] = NODES[r.t].amt[0];
+      nodeLists[r.t].push(r.i);
     }
-  }
-  updateRivals(dt); // rivaliserende beschavingen: bouwen, trainen, aanvallen (zie game/rivals.ts)
-  updateFinale(dt); // de sterrenpoort laadt op (zie game/finale.ts)
-  updateMeteors(dt);
-  updateProj(dt);
-  updateCarts(dt);
-  for (const e of G.fx) {
-    e.life -= dt;
-    if (e.type === 'smoke') {
-      e.z += e.vz * dt;
-      e.x += 0.12 * dt;
-      e.y -= 0.12 * dt;
-    } else if (e.type === 'float') e.z = (e.z || 0) + dt * 18;
-    else if (e.type === 'chip') {
-      e.x += e.vx * dt;
-      e.y += e.vy * dt;
-      e.z += e.vz * dt;
-      e.vz -= 180 * dt;
-      if (e.z < 0) e.z = 0;
-    }
-  }
-  G.fx = G.fx.filter(e => e.life > 0);
-  {
-    const h = th();
-    if (h && h.done && !G.over) {
-      const mx = bMaxHp(h);
-      // Herstellen zolang er geen aanvallers zijn (kampbewakers en rivalen thuis tellen alleen als ze dichtbij zijn)
-      // (helpers van een bondgenoot zijn geen gevaar)
-      const threat = (f: Foe) =>
-        !f.retreat && !f.helper && (isRaider(f) || dist(f.x, f.y, h.x + 1, h.y + 1) < 12);
-      if (h.hp < mx && !G.foes.some(threat)) h.hp = Math.min(mx, h.hp + (mx * dt) / 240);
-    }
-  }
-  if (G.regrow.length && Math.random() < dt)
-    G.regrow = G.regrow.filter(r => {
-      if (r.at > G.t) return true;
-      if (!node[r.i] && !bmap[r.i]) {
-        node[r.i] = r.t;
-        amt[r.i] = NODES[r.t].amt[0];
-        nodeLists[r.t].push(r.i);
-      }
-      return false;
-    });
-  if (store.raidPing) {
-    store.raidPing.t -= dt;
-    if (store.raidPing.t <= 0) store.raidPing = null;
-  }
+    return false;
+  });
 }
 
 // Niemand meer over en geen eten om iemand op te leiden: dan zat het spel muurvast (geen verlies, maar ook
 // niets te doen). Na een halve minuut sluit een zwerver zich aan, zodat je weer verder kunt.
-let strayT = 0;
 function rescueIfStuck(dt: number): void {
-  const stuck = !G.vs.length && !G.training && G.res.food < trainCost() && !G.over;
-  strayT = stuck ? strayT + dt : 0;
-  if (strayT < 30) return;
-  strayT = 0;
+  const stuck = !G.vs.length && !G.training && G.res.food < trainCost();
+  timers.stuck = stuck ? timers.stuck + dt : 0;
+  if (timers.stuck < 30) return;
+  timers.stuck = 0;
   const home = th();
   if (!home) return;
   spawnVillager(home.x + 1, home.y + 2.4);

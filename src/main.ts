@@ -18,7 +18,7 @@ import './data/tech';
 import './data/units';
 import './world/pathfinding';
 import './world/world';
-import './game/achievements';
+import './game/age';
 import './game/buildings';
 import './game/caches';
 import './game/chapters';
@@ -58,6 +58,7 @@ import './input/selection';
 import './audio/sound';
 import './ui/format';
 import './ui/achievements';
+import './ui/connect';
 import './ui/age';
 import './ui/blessings';
 import './ui/buildmenu';
@@ -82,8 +83,10 @@ import './ui/resources';
 import { store } from './core/store';
 import { SET } from './core/settings';
 import { RKEYS } from './data/resources';
-import { deserialize, load, save, serialize } from './game/save';
-import { G, newGame, sel } from './game/state';
+import { G, newGame } from './game/state';
+import { sel } from './core/sel';
+import { gameText, load, loadText, save } from './ui/storage';
+import { tickView } from './ui/tickview';
 import { rememberPositions, update } from './game/update';
 import { drag, keys, mouse, refreshMouseTile, setView } from './input/input';
 import {
@@ -134,6 +137,7 @@ import { precompileNightShaders } from './render/lighting';
 import { setSpeed, toast } from './ui/hud';
 import { AGES } from './data/ages';
 import { QUICK_AGE } from './data/victories';
+import { pruneSelection } from './input/selection';
 
 /** De allereerste wereld: een snel spel op een gewone kaart (zie data/victories.ts). */
 const FIRST_GAME = { victories: ['quick'], size: 256 };
@@ -244,6 +248,7 @@ function tick(now: number) {
     while (acc >= 1 / 30 && n < 16) {
       rememberPositions();
       update(1 / 30);
+      tickView(1 / 30);
       acc -= 1 / 30;
       n++;
     }
@@ -280,6 +285,7 @@ function tick(now: number) {
     uiT = 0.25;
     store.uiDirty = false;
     if (store.curAge !== G.age) onAgeChange();
+    pruneSelection();
     updateHeader();
     updateWorldTop();
     renderChronicle();
@@ -435,7 +441,7 @@ function start(data?: HotData) {
   let ok = false;
   if (data && data.save) {
     try {
-      ok = deserialize(data.save);
+      ok = loadText(data.save);
     } catch (e) {
       ok = false;
     }
@@ -460,7 +466,7 @@ const hot = window.claude && window.claude.hot;
 if (hot && hot.snapshot)
   try {
     // (op het titelscherm met de camera van de speler, niet het draaiende titelshot)
-    hot.snapshot(() => ({ save: G ? withPlayCamera(serialize) : null }));
+    hot.snapshot(() => ({ save: G ? withPlayCamera(gameText) : null }));
   } catch (e) {}
 if (hot && hot.ready) hot.ready(start);
 else start((hot && hot.data) || {});

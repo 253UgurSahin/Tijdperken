@@ -380,7 +380,7 @@ interface ReachableInput {
  * (Stap 7 lijkt hierop, maar kijkt niet of je er kunt komen. Die blijft zoals hij was,
  * zodat werelden uit oude opslag precies hetzelfde blijven.)
  */
-function ensureReachable({ ter, node, W, H, start, R, place }: ReachableInput) {
+export function ensureReachable({ ter, node, W, H, start, R, place }: ReachableInput) {
   const reachable = reachableFrom(ter, W, H, start.y * W + start.x);
   for (const k of Object.keys(MAX_START_DIST)) {
     const limit = startLimit(k, W);

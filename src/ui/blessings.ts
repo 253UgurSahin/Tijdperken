@@ -5,14 +5,15 @@ import { sfx } from '../audio/sound';
 import { AGES } from '../data/ages';
 import { BLESSING, BLESSING_CATS, type BlessingDef } from '../data/blessings';
 import { bossForAge, bossName } from '../data/bosses';
-import { blessingChoices, skipBlessing, takeBlessing, waitingBlessing } from '../game/blessings';
+import { blessingChoices, waitingBlessing } from '../game/blessings';
 import { G } from '../game/state';
 import { TOUCH } from './format';
 import { ico } from './glyphs';
-import { sigs } from './header';
+import { sigs } from '../core/redraw';
 import { toast } from './hud';
 import { closeModal, openModal } from './modals';
 import { $ } from '../util/dom';
+import { give } from './send';
 
 // Zo lang na het openen tellen klikken en toetsen nog niet: wie net op 1 of 2 drukte om iets te
 // bouwen, kiest dan niet per ongeluk een kaart.
@@ -47,7 +48,7 @@ function cardHTML(blessing: BlessingDef, nr: number) {
 function showBlessingChoice() {
   const cards = blessingChoices();
   if (!cards.length) {
-    skipBlessing(); // alles is al gekozen: niets meer te kiezen
+    give({ c: 'skipBlessing' }); // alles is al gekozen: niets meer te kiezen
     return;
   }
   // Er liggen kaarten klaar, dus er wacht ook een keuze
@@ -70,8 +71,9 @@ function showBlessingChoice() {
 
 function choose(k: string) {
   if (alreadyChosen || performance.now() - openedAt < SAFE_DELAY) return;
-  const blessing = takeBlessing(k);
+  const blessing = blessingChoices().find(card => card.k === k);
   if (!blessing) return;
+  give({ c: 'blessing', k });
   alreadyChosen = true;
   sfx('upgrade');
   // De gekozen kaart licht even op en de andere vervagen; daarna gaat het spel verder

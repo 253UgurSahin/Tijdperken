@@ -1,7 +1,6 @@
 import type { Building, Cost, TechDef } from '../types';
 // Gebouwniveaus, werktuigen en wapens verbeteren.
 import { store } from '../core/store';
-import { sfx } from '../audio/sound';
 import { AGES, AGE_MAT } from '../data/ages';
 import { B } from '../data/buildings';
 import { tradePrices } from '../data/resources';
@@ -12,7 +11,7 @@ import { floater, fxRing } from './fx';
 import { G } from './state';
 import { gradePopBonus } from '../data/houses';
 import { gradeOf } from './houses';
-import { toast } from '../ui/hud';
+import { sfx, toast } from './signals';
 
 /** Eén regel van een verbetering: [naam, nu, straks]. */
 type UpgradeRow = [string, number | string, number | string];

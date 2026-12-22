@@ -7,6 +7,7 @@ import { peopleBonuses } from '../data/peoples';
 import { TECH } from '../data/tech';
 import { wonderBonuses } from '../data/wonders';
 import { G } from './state';
+import { ownPerPlayer } from './perplayer';
 
 /*
  * Waar bonussen vandaan komen. Elke bron krijgt de spelstand en geeft een lijst bonus-objecten,
@@ -37,7 +38,14 @@ export const activeBonuses = (): (Bonus | undefined)[] => (G ? SOURCES.flatMap(s
 
 // mul() en add() worden elke speltik heel vaak gevraagd. Daarom tellen we pas opnieuw
 // als er een ander spel is, als de speltijd verder is, of na applyBonusChange().
-let lastCount: { game: GameState | null; time: number; sums: Bonus } = { game: null, time: NaN, sums: {} };
+interface Count {
+  game: GameState | null;
+  time: number;
+  sums: Bonus;
+}
+const notCounted = (): Count => ({ game: null, time: NaN, sums: {} });
+let lastCount = notCounted();
+ownPerPlayer({ fresh: notCounted, take: () => lastCount, put: count => (lastCount = count) });
 function totals(): Bonus {
   if (!G) return {};
   const stale = lastCount.game !== G || lastCount.time !== G.t;

@@ -10,7 +10,7 @@ export const RIVAL_MIN_DIST = 70;
 const RIVAL_SPACING = 64;
 
 /** Hoe streng we zoeken: minstens zo ver van het midden, en minstens zo'n deel land (0 tot 1). */
-interface SearchRule {
+export interface SearchRule {
   minDist: number;
   land: number;
 }
@@ -21,7 +21,7 @@ export interface RivalSite {
   chunks: number[];
 }
 /** Een mogelijke plek, met afstand en richting vanaf het midden en een beetje toeval (om te kiezen). */
-interface SiteOption extends RivalSite {
+export interface SiteOption extends RivalSite {
   dist: number;
   angle: number;
   jitter: number;
@@ -29,7 +29,7 @@ interface SiteOption extends RivalSite {
 /** Kun je op tegel (x, y) staan? Geeft 0 of false als dat niet kan. */
 type TileCheck = (x: number, y: number) => number | boolean;
 /** Wat candidates nodig heeft: de kaart, het midden en het toeval. */
-interface SiteSearch {
+export interface SiteSearch {
   ok: TileCheck;
   ter: Uint8Array;
   W: number;
@@ -88,8 +88,8 @@ export function pickRivalSites(ter: Uint8Array, W: number, H: number, seed: numb
   return sites;
 }
 
-// Alle hoekpunten tussen vier gebieden die als thuis voor een rivaal kunnen dienen
-function candidates(rule: SearchRule, { ok, ter, W, CN, cx, cy, R }: SiteSearch): SiteOption[] {
+/** Alle hoekpunten tussen vier gebieden die als thuis kunnen dienen (voor een rivaal of een speler). */
+export function candidates(rule: SearchRule, { ok, ter, W, CN, cx, cy, R }: SiteSearch): SiteOption[] {
   const list: SiteOption[] = [];
   for (let by = 1; by < CN; by++)
     for (let bx = 1; bx < CN; bx++) {

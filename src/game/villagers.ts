@@ -1,13 +1,12 @@
-import type { Building, Foe, Tile, VTarget, Villager } from '../types';
+import type { Building, Tile, VTarget, Villager } from '../types';
 // Het brein van de dorpelingen: kiezen wat ze doen, verzamelen, bouwen, schuilen.
-import { sfx } from '../audio/sound';
 import { W } from '../config';
 import { B } from '../data/buildings';
 import { gatherPull } from '../data/economy';
 import { NI, NODES, RES_NODES } from '../data/nodes';
 import { BASEW, GATHER, HARD, RES } from '../data/resources';
 import { wonderBuildRate } from '../data/wonders';
-import { avail, farmCnt, litAt, siteCnt, wanted, wr } from './caches';
+import { avail, claimNode, farmCnt, litAt, siteCnt, wanted, wr } from './caches';
 import { completeBuilding } from './entities';
 import { chips, floater } from './fx';
 import { G, bById } from './state';
@@ -18,8 +17,11 @@ import { clamp, dist } from '../util/math';
 import { findPath, follow } from '../world/pathfinding';
 import { farmBoostFor } from './charm';
 import { roadLinked, roadRate } from './roads';
-import { flyToBar } from '../ui/flyres';
 import { amt, claims, isUnl, node, nodeLists, unreach, walkable } from '../world/world';
+import { out, sfxAt } from './signals';
+import { fairTarget } from './diplomacy';
+import { foesAbout, people } from './near';
+import { isOpponent, manyPlayers } from './players';
 
 function nearestDrop(x: number, y: number): Building | null {
   let best = null,
@@ -121,6 +123,23 @@ export function unhide(v: Villager) {
       v.y = b.y + 0.5;
     }
   }
+}
+/** Een dorpeling laat los waar hij mee bezig was (en komt naar buiten als hij schuilt), zodat hij iets nieuws kan doen. */
+export function dropTask(v: Villager): void {
+  if (v.hidden) {
+    v.hidden = false;
+    const b = bById.get(v.shelter!);
+    if (b) {
+      v.x = b.x + 0.5;
+      v.y = b.y + B[b.type].size + 0.2;
+    }
+  }
+  v.tgt = null;
+  v.path = null;
+  v.state = 'idle';
+  v.wait = 0;
+  v.prefSite = null;
+  v.keep = null;
 }
 function farmFree(b: Building, v?: Villager): boolean {
   return (farmCnt.get(b.id) || 0) < farmSlots(b) || !!(v && v.tgt && v.tgt.k !== 'node' && v.tgt.b === b);
@@ -243,7 +262,7 @@ function decide(v: Villager) {
     wr[res] = (wr[res] || 0) + 1;
     let tx, ty;
     if (t.k === 'node') {
-      claims[t.i]++;
+      claimNode(t.i);
       tx = t.i % W;
       ty = (t.i / W) | 0;
     } else {
@@ -268,13 +287,16 @@ function idleOrHome(v: Villager, night: boolean) {
     v.wait = 1.5;
   }
 }
-function foeNear(x: number, y: number, r: number): Foe | null {
-  for (const f of G.foes) {
-    if (f.retreat || f.helper) continue; // helpers van een bondgenoot zijn geen gevaar
-    if (f.camp && !f.aggro) continue;
-    if (Math.abs(f.x - x) < r && Math.abs(f.y - y) < r && dist(f.x, f.y, x, y) < r) return f;
-  }
-  return null;
+/** Is er gevaar binnen r tegels: iemand die aanvalt, of een soldaat van een tegenstander? */
+function dangerNear(x: number, y: number, r: number): boolean {
+  // (geen gevaar: wie vlucht, een kampbewaker op zijn post, een helper, of een buurvolk waarmee het vrede is)
+  const foe = foesAbout.nearest(
+    x,
+    y,
+    r,
+    f => !f.retreat && !f.dead && (!f.camp || !!f.aggro) && fairTarget(f),
+  );
+  return !!foe || (manyPlayers() && !!people.nearest(x, y, r, e => e.kind === 'u' && isOpponent(e.owner)));
 }
 export function vUpdate(v: Villager, dt: number) {
   v.anim += dt;
@@ -282,11 +304,11 @@ export function vUpdate(v: Villager, dt: number) {
   if (v.hidden) {
     v.hp = Math.min(v.mhp, v.hp + dt * 2);
     if (v.state === 'sleep') {
-      if (!isNight() && !foeNear(v.x, v.y, 9)) unhide(v);
+      if (!isNight() && !dangerNear(v.x, v.y, 9)) unhide(v);
     } else {
       v.wait -= dt;
       if (v.wait <= 0) {
-        if (foeNear(v.x, v.y, 9)) v.wait = 2;
+        if (dangerNear(v.x, v.y, 9)) v.wait = 2;
         else unhide(v);
       }
     }
@@ -296,7 +318,7 @@ export function vUpdate(v: Villager, dt: number) {
   v.threat -= dt;
   if (v.threat <= 0) {
     v.threat = 0.4;
-    if (v.on !== 'shelter' && foeNear(v.x, v.y, 6)) {
+    if (v.on !== 'shelter' && dangerNear(v.x, v.y, 6)) {
       goShelter(v);
       return;
     }
@@ -344,8 +366,8 @@ function arrive(v: Villager) {
         G.res[r] += a;
         G.stats.gathered += a;
         floater(v.x, v.y, '+' + a, RES[r].c);
-        flyToBar(v.x, v.y, r); // een icoontje vliegt naar de teller bovenin (zie ui/flyres.ts)
-        sfx('drop', 0.25);
+        out.flyToBar(v.x, v.y, r); // een icoontje vliegt naar de teller bovenin (zie ui/flyres.ts)
+        sfxAt('drop', v.x, v.y, 0.25);
       }
       v.carry = { res: null, amt: 0 };
       v.state = 'idle';
@@ -404,7 +426,7 @@ function doGather(v: Villager, dt: number) {
   while (v.timer >= 1) {
     v.timer -= 1;
     chips(v.x + v.dir * 0.3, v.y, RES[v.res!].c);
-    if (t.k === 'node') sfx('chop', 0.4);
+    if (t.k === 'node') sfxAt('chop', v.x, v.y, 0.4);
     if (t.k === 'node') {
       amt[t.i]--;
       if (amt[t.i] === 0) deplete(t.i);

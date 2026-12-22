@@ -3,13 +3,18 @@ import type { Building } from '../types';
 import { B } from '../data/buildings';
 import { charmFrom, charmOfHome, farmBoostOf } from '../data/charm';
 import { G } from './state';
-import { markTip, tipSeen } from '../core/tips';
-import { toast } from '../ui/hud';
 import { floater } from './fx';
+import { out } from './signals';
+import { ownPerPlayer } from './perplayer';
 
 // Per gebouwnummer: de sfeer van een huis, en hoeveel sneller een akker oogst
-const homeCharm = new Map<number, number>();
-const farmBoost = new Map<number, number>();
+let homeCharm = new Map<number, number>(),
+  farmBoost = new Map<number, number>();
+ownPerPlayer({
+  fresh: () => ({ homeCharm: new Map<number, number>(), farmBoost: new Map<number, number>() }),
+  take: () => ({ homeCharm, farmBoost }),
+  put: own => ({ homeCharm, farmBoost } = own),
+});
 
 /** Een afgebouwd gebouw dat sfeer geeft of neemt, of akkers helpt. */
 const affects = (b: Building): boolean => b.done && (!!B[b.type].charm || !!B[b.type].aura);
@@ -37,11 +42,11 @@ export const farmBoostFor = (b: Building): number => farmBoost.get(b.id) || 1;
  * meer (de uitleg staat ook bij elk huis in het infopaneel).
  */
 export function charmTip(done: Building): void {
-  if (tipSeen('charm') || !B[done.type].pop || done.type === 'townhall') return;
+  if (!B[done.type].pop || done.type === 'townhall') return;
   const homes = G.bs.filter(b => b.done && B[b.type].pop && b.type !== 'townhall').length;
   if (homes < 4 || G.bs.some(b => B[b.type].cat === 'deco')) return;
-  markTip('charm');
-  toast(
+  out.tip(
+    'charm',
     'Tip: zet een bloemperk of totempaal tussen je huizen (tabblad Sfeer, toets G). Gezellige huizen kunnen groeien tot welvarend en prachtig (en hebben dan plek voor meer mensen); fabrieken maken ze juist somber.',
     'good',
   );

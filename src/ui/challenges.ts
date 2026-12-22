@@ -22,7 +22,7 @@ import {
   medalRuleText,
   type ScenarioDef,
 } from '../data/scenarios';
-import { parkLiveGame, save, wipe } from '../game/save';
+import { parkLiveGame, save, wipe } from './storage';
 import { slotName } from '../data/saveslots';
 import { toast } from './hud';
 import { currentChallenge } from '../game/scenario';

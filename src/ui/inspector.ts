@@ -10,11 +10,11 @@ import { NODES } from '../data/nodes';
 import { PEOPLE } from '../data/peoples';
 import { GATHER, MARKET_RES, RES } from '../data/resources';
 import { UNITS } from '../data/units';
-import { avail, computeCaches, powerDem, powerRatio, powerSup, siteCnt } from '../game/caches';
-import { gain, has, pay, waitReason } from '../game/economy';
+import { avail, powerDem, powerRatio, powerSup, siteCnt } from '../game/caches';
+import { has, waitReason } from '../game/economy';
 import { popCap, popNow, trainCost } from '../game/entities';
-import { burst } from '../game/fx';
-import { G, bById, placeName, sel } from '../game/state';
+import { G, bById, placeName } from '../game/state';
+import { sel } from '../core/sel';
 import {
   UPG_OK,
   armsCost,
@@ -30,15 +30,9 @@ import {
   towerRange,
   upgCost,
   upgradeRows,
-  upgrade,
-  upgradeArms,
-  upgradeTools,
 } from '../game/upgrades';
-import { buildCost } from '../game/placement';
 import {
-  buildRoadLink,
   buildingsOnStretch,
-  markRoadsChanged,
   onRoadNet,
   planRoadLink,
   roadLinkCost,
@@ -47,14 +41,14 @@ import {
 } from '../game/roads';
 import { LINK_MAX, needsRoad, offRoadEffect } from '../data/roads';
 import { lackText } from '../game/placement';
-import { renewRoads, roadRenewCost } from '../game/renew';
+import { roadRenewCost } from '../game/renew';
 import { roadTier } from '../game/upgrades';
 import { road } from '../world/world';
-import { formationMove, unitRank, veteranMul } from '../game/army';
+import { unitRank, veteranMul } from '../game/army';
 import { chevronsHTML, formationLineHTML, rankLineHTML } from './army';
-import { unhide } from '../game/villagers';
 import { flowRoute } from '../game/carts';
-import { clearSel, resetV, selUnits, selVills } from '../input/selection';
+import { clearSel, selUnits, selVills } from '../input/selection';
+import { sendHome } from '../input/orders';
 import { centerOn } from '../render/camera';
 import { selectArmy, selectIdle } from '../input/input';
 import { CHAPTERS } from '../game/chapters';
@@ -62,13 +56,14 @@ import { iconFor, portrait } from '../render/icons';
 import { bShort } from './buildmenu';
 import { TOUCH, compareHTML, compareText, costHTML, esc, fmt, fmtDec, gem, hy, theAge } from './format';
 import { ico } from './glyphs';
-import { setHTML, sigs } from './header';
+import { sigs } from '../core/redraw';
+import { setHTML } from './header';
 import { setExpand, toast } from './hud';
 import { bannerHTML, showPeopleInfo } from './peoples';
 import { rivalCommand, rivalSelection } from './rivals';
 import { $ } from '../util/dom';
-import { clamp, dist } from '../util/math';
-import { amt, bmap, isUnl, node, setBlk } from '../world/world';
+import { clamp } from '../util/math';
+import { amt, isUnl, node } from '../world/world';
 import { canMake, fitsPeople } from '../data/succession';
 import { isNight } from '../game/time';
 import { charmOf, farmBoostFor } from '../game/charm';
@@ -86,6 +81,7 @@ import { gradeOf, homeState } from '../game/houses';
 import { charmText } from './buildmenu';
 import { SERVICE_BY_KEY, servicesUnlocked } from '../data/services';
 import { coverVersion, homesInDisc, isHome, servesOfType, sourceActive } from '../game/coverage';
+import { give } from './send';
 
 /**
  * De welvaart van een huis (zie game/houses.ts): de trede met stippen, wat het huis heeft en mist (weg,
@@ -189,7 +185,7 @@ function roadSig(b: Building): string {
   const plan = planRoadLink(b, LINK_MAX);
   return roadVersion() + '/' + (plan ? plan.length + (has(roadLinkCost(plan)) ? 'y' : 'n') : 'x');
 }
-import { canDemolish, noDemolishText, ownerLine, refreshWonders, wonderStatus } from '../game/wonders';
+import { canDemolish, ownerLine, wonderStatus } from '../game/wonders';
 
 // Selectiepaneel
 /** Opties voor een opdrachttegel: aan, gevaarlijk, uitgeschakeld, uitleg, plaatje en kosten. */
@@ -732,6 +728,8 @@ function flowLine(b: Building): string {
   if (!parts.length) return '';
   return `<div class="statline idle"><i class="dot"></i>${esc(parts.join(' · '))}</div>`;
 }
+/** De knop met de houding van nieuwe soldaten: elke klik kiest de volgende. */
+const NEXT_STANCE: Record<Stance, Stance> = { guard: 'hold', hold: 'aggr', aggr: 'guard' };
 export function insHandler(e: MouseEvent) {
   const t = (e.target as HTMLElement).closest('button');
   if (!t || t.disabled) return;
@@ -753,68 +751,32 @@ export function insHandler(e: MouseEvent) {
   if (t.dataset.x) {
     clearSel();
     sigs.grid = null;
+  } else if (t.dataset.st === 'cycle') {
+    give({ c: 'newStance', stance: NEXT_STANCE[G.stance] });
   } else if (t.dataset.st) {
-    if (t.dataset.st === 'cycle') {
-      G.stance = G.stance === 'guard' ? 'hold' : G.stance === 'hold' ? 'aggr' : 'guard';
-    } else
-      selUnits().forEach(u => {
-        u.stance = t.dataset.st as Stance;
-        if (u.stance === 'hold') {
-          u.order = 'guard';
-          u.gx = u.x;
-          u.gy = u.y;
-          u.path = null;
-        }
-      });
+    give({ c: 'stance', us: [...sel.us], stance: t.dataset.st as Stance });
   } else if (t.dataset.u === 'go') {
     const c = G.camps.find(c => c.id === sel.camp);
     if (c) centerOn(c.x + 1, c.y + 1);
   } else if (t.dataset.u === 'expand') {
     setExpand(true);
+  } else if (t.dataset.u === 'send') {
+    give({ c: 'sendTo', i: sel.node, n: 1 });
   } else if (t.dataset.u === 'send3') {
-    const i = sel.node;
-    G.vs
-      .filter(v => !v.hidden && v.job === 'auto')
-      .sort((a, b) => dist(a.x, a.y, i % W, (i / W) | 0) - dist(b.x, b.y, i % W, (i / W) | 0))
-      .slice(0, 3)
-      .forEach(v => {
-        resetV(v);
-        v.job = NODES[node[i]].res;
-        v.keep = { k: 'node', i };
-      });
-    toast('Drie dorpelingen onderweg.');
+    give({ c: 'sendTo', i: sel.node, n: 3 });
   } else if (t.dataset.b === 'road' && b) {
-    const n = buildRoadLink(b);
-    if (n) {
-      sfx('place');
-      toast(`${n} ${n === 1 ? 'stuk' : 'stukken'} pad aangelegd.`, 'good');
-    } else toast('Dit pad lukt niet vanzelf: sleep zelf een pad naar je wegen.', 'bad');
+    give({ c: 'roadLink', b: b.id });
   } else if (t.dataset.b === 'roaddel' && sel.road >= 0) {
-    const i = sel.road;
-    road[i] = 0;
-    markRoadsChanged();
-    burst((i % W) + 0.5, ((i / W) | 0) + 0.5, '#8a7a62');
+    give({ c: 'roadRemove', i: sel.road });
     clearSel();
   } else if (t.dataset.b === 'roadnew') {
-    const n = renewRoads();
-    toast(
-      n ? `${n} stukken weg vernieuwd.` : 'Te weinig grondstoffen om de wegen te vernieuwen.',
-      n ? 'good' : 'bad',
-    );
+    give({ c: 'renewRoads' });
   } else if (t.dataset.b === 'pump') {
     store.placing = 'oilpump';
     store.expandMode = false;
     store.uiDirty = true;
   } else if (t.dataset.b === 'helpbuild' && b) {
-    G.vs
-      .filter(v => !v.hidden && v.job === 'auto' && !(v.tgt && v.tgt.k === 'site' && v.tgt.b === b))
-      .sort((p, q) => dist(p.x, p.y, b.x, b.y) - dist(q.x, q.y, b.x, b.y))
-      .slice(0, 2)
-      .forEach(v => {
-        resetV(v);
-        v.job = 'build';
-        v.prefSite = b;
-      });
+    give({ c: 'helpBuild', b: b.id });
   } else if (t.dataset.b === 'cover' && t.dataset.k) {
     // Het bereik van een voorziening aan of uit (zie render/coverage.ts)
     // Bij een huis zet dezelfde knop het weer uit; bij een voorziening kies je welke van zijn cirkels je ziet
@@ -822,113 +784,45 @@ export function insHandler(e: MouseEvent) {
     store.coverView = home && store.coverView === t.dataset.k ? null : t.dataset.k;
     store.uiDirty = true;
   } else if (t.dataset.b === 'train1') {
-    G.trainQ++;
+    give({ c: 'trainVillager' });
   } else if (t.dataset.b === 'rally' && b) {
     toast('Rechtsklik op de kaart om het verzamelpunt te zetten.');
   } else if (t.dataset.job) {
-    for (const v of selVills()) {
-      v.job = t.dataset.job;
-      resetV(v);
-    }
-    computeCaches();
+    give({ c: 'job', vs: [...sel.vs], job: t.dataset.job });
   } else if (t.dataset.u === 'home') {
-    // In formatie naar het plein voor het stamhuis, maar ieder op volle snelheid (vaak is het dringend)
-    const th = G.bs.find(x => x.type === 'townhall');
-    if (th) formationMove(selUnits(), th.x + 1, th.y + 4, 'move', { keepPace: false });
-  } else if (t.dataset.u === 'stop')
-    selUnits().forEach(u => {
-      u.tgt = null;
-      u.order = 'guard';
-      u.path = null;
-      u.gx = u.x;
-      u.gy = u.y;
-    });
-  else if (t.dataset.u === 'attackcamp') {
-    const c = G.camps.find(c => c.id === sel.camp)!;
-    G.us.forEach(u => {
-      u.tgt = c;
-      u.order = 'attack';
-      u.path = null;
-    });
+    sendHome([...sel.us]);
+  } else if (t.dataset.u === 'stop') {
+    give({ c: 'stop', us: [...sel.us] });
+  } else if (t.dataset.u === 'attackcamp') {
+    give({ c: 'attack', us: G.us.map(u => u.id), kind: 'camp', id: sel.camp! });
     toast('Het leger rukt uit.', 'good');
-  } else if (t.dataset.u === 'send') {
-    const i = sel.node,
-      v = G.vs
-        .filter(v => !v.hidden && v.job === 'auto')
-        .sort((a, b) => dist(a.x, a.y, i % W, (i / W) | 0) - dist(b.x, b.y, i % W, (i / W) | 0))[0];
-    if (v) {
-      resetV(v);
-      v.job = NODES[node[i]].res;
-      v.keep = { k: 'node', i };
-      toast(`${v.name} gaat ${RES[v.job].n.toLowerCase()} halen.`);
-    } else toast('Geen automatische dorpeling vrij.');
-  } else if (t.dataset.train && b && canMake(t.dataset.train, G.age, G.people)) {
-    const U = UNITS[t.dataset.train],
-      n = e.shiftKey ? 5 : 1;
-    for (let i = 0; i < n && has(U.cost); i++) {
-      pay(U.cost);
-      b.q.push(t.dataset.train);
-    }
+  } else if (t.dataset.train && b) {
+    give({ c: 'train', b: b.id, unit: t.dataset.train, n: e.shiftKey ? 5 : 1 });
   } else if (t.dataset.cq !== undefined && b) {
-    const i = +t.dataset.cq,
-      k = b.q.splice(i, 1)[0];
-    if (k) gain(UNITS[k].cost);
-    if (i === 0) b.qt = 0;
+    give({ c: 'cancelTrain', b: b.id, index: +t.dataset.cq });
   } else if (t.dataset.u === 'amove') {
     store.cmdMode = store.cmdMode === 'amove' ? null : 'amove';
   } else if (t.dataset.u === 'patrol') {
     store.cmdMode = store.cmdMode === 'patrol' ? null : 'patrol';
-  } else if (t.dataset.b === 'toggle' && b) b.on = !b.on;
-  else if (t.dataset.b === 'upgrade' && b) upgrade(b);
-  else if (t.dataset.g === 'tools') upgradeTools();
-  else if (t.dataset.g === 'arms') upgradeArms();
-  else if (t.dataset.b === 'demolish' && b) armDemolish(b);
-  else if (t.dataset.buy) {
-    // Koop- en verkoopknoppen staan alleen bij een geselecteerde markt, dus b is er
-    const r = t.dataset.buy,
-      c = marketPrices(b as Building, r).buy;
-    if (G.res.gold >= c) {
-      G.res.gold -= c;
-      G.res[r] += 100;
-    }
-  } else if (t.dataset.sell) {
-    const r = t.dataset.sell,
-      c = marketPrices(b as Building, r).sell;
-    if (G.res[r] >= 100) {
-      G.res[r] -= 100;
-      G.res.gold += c;
-    }
+  } else if (t.dataset.b === 'toggle' && b) {
+    give({ c: 'power', b: b.id, on: !b.on });
+  } else if (t.dataset.b === 'upgrade' && b) {
+    give({ c: 'upgrade', b: b.id });
+  } else if (t.dataset.g === 'tools') {
+    give({ c: 'tools' });
+  } else if (t.dataset.g === 'arms') {
+    give({ c: 'arms' });
+  } else if (t.dataset.b === 'demolish' && b) {
+    armDemolish(b);
+  } else if (t.dataset.buy && b) {
+    give({ c: 'buy', b: b.id, res: t.dataset.buy });
+  } else if (t.dataset.sell && b) {
+    give({ c: 'sell', b: b.id, res: t.dataset.sell });
   }
   sigs.ins = null;
   store.uiDirty = true;
 }
 $('#inspector').addEventListener('click', insHandler);
-export function demolish(b: Building) {
-  // Nog een keer nakijken: een knop kan er nog staan van vlak voordat de poort begon op te laden
-  if (!canDemolish(b)) {
-    toast(noDemolishText(b));
-    return;
-  }
-  setBlk(b, false);
-  const d = B[b.type],
-    f = b.done ? 0.5 : 0.75;
-  const cost = buildCost(b.type); // terug wat het nu kost, dus met bonussen
-  for (const k in cost) G.res[k] += Math.floor(cost[k] * f);
-  b.q.forEach(k => gain(UNITS[k].cost));
-  b.dead = true;
-  for (let dy = 0; dy < d.size; dy++) for (let dx = 0; dx < d.size; dx++) bmap[(b.y + dy) * W + b.x + dx] = 0;
-  G.bs = G.bs.filter(x => x !== b);
-  bById.delete(b.id);
-  if (sel.b === b.id) sel.b = null;
-  for (const v of G.vs) if (v.hidden && v.shelter === b.id) unhide(v);
-  if (!d.wall) toast(`${d.n} afgebroken.`);
-  burst(b.x + 0.5, b.y + 0.5, '#8a7a62');
-  // Een wonder (of de bouwplaats ervan) weg: zet de lijst met eigenaars en de bonussen opnieuw
-  if (d.wonder) refreshWonders();
-  store.demolishArm = 0;
-  store.uiDirty = true;
-}
-
 /**
  * Afbreken vraagt om een tweede klik (of toets) binnen een paar seconden; een dubbelklik telt niet. Zolang de
  * vraag openstaat, toont de knop "Zeker?" (store.demolishArm is dan het nummer van het gebouw).
@@ -936,7 +830,7 @@ export function demolish(b: Building) {
 export function armDemolish(b: Building): void {
   if (confirmTwice('demolish-' + b.id)) {
     store.demolishArm = 0;
-    demolish(b);
+    give({ c: 'demolish', b: b.id });
     return;
   }
   store.demolishArm = b.id;

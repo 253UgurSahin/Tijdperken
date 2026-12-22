@@ -174,6 +174,8 @@ interface Hittable {
 
 export interface Building extends Hittable {
   kind: 'b';
+  /** Nummer van de speler van wie dit is (alleen spelen: altijd 0). Ook bij dorpelingen en soldaten. */
+  owner: number;
   type: string;
   done: boolean;
   /** Bouwvoortgang (seconden werk) en totale bouwtijd. */
@@ -213,6 +215,7 @@ export type VState = 'idle' | 'walk' | 'gather' | 'build' | 'hold' | 'sleep' | '
 
 export interface Villager extends Hittable {
   kind: 'v';
+  owner: number;
   name: string;
   /** 'auto', 'build' of een grondstof. */
   job: string;
@@ -241,6 +244,7 @@ export type Stance = 'guard' | 'hold' | 'aggr';
 
 export interface Unit extends Hittable {
   kind: 'u';
+  owner: number;
   k: string;
   mhp: number;
   cd: number;
@@ -261,6 +265,8 @@ export interface Unit extends Hittable {
   kills?: number;
   /** Looptempo in formatie, zodat de groep samen aankomt; 0 = op volle snelheid (zie formationMove). */
   pace?: number;
+  /** Hij breekt eerst door deze muur van een tegenstander, op weg naar `goal`. */
+  breach?: { wall: Building; goal: Target } | null;
 }
 
 export interface Foe extends Hittable {
@@ -284,6 +290,11 @@ export interface Foe extends Hittable {
   alpha: number;
   /** Het kamp dat deze vijand bewaakt; 0 bij een aanval. */
   camp: number;
+  /**
+   * De speler waar deze vijand op afgaat (of, bij een helper, die hij helpt). Ontbreekt bij kampbewakers en bij
+   * soldaten van een rivaal die thuis zijn: die vechten met iedereen die te dichtbij komt.
+   */
+  pl?: number;
   /** Wachtpost: waar hij naar terugloopt als het rustig is. */
   hx: number;
   hy: number;
@@ -375,8 +386,22 @@ export interface Diplomacy {
   offerDay: number;
 }
 
-/** Een rivaliserende beschaving (zie newRival in game/rivals.ts), met de diplomatie erbij. */
-export interface Rival extends Diplomacy {
+/** Alles wat een rivaal van één team vindt en onthoudt. */
+export interface RivalTie extends Diplomacy {
+  /** De speler die het handelsverdrag sloot: die ruilt. */
+  trader: number;
+  /** Dag van hun laatste geschenk, en speltijd van de laatste aanval op hen. */
+  giftDay: number;
+  angry: number;
+}
+
+/**
+ * Een rivaliserende beschaving (zie newRival in game/rivals.ts). De velden van RivalTie (relatie, oorlog, handel)
+ * gelden voor het team van de speler die nu aan de beurt is: ze staan per team in `ties`.
+ */
+export interface Rival extends RivalTie {
+  /** Per team wat ze van dat team vinden. */
+  ties: RivalTie[];
   /** Klein nummer: soldaten en gebouwen verwijzen hiernaar. */
   id: number;
   /** Naam en kleur (sleutel uit data/rivals.ts). */
@@ -400,9 +425,7 @@ export interface Rival extends Diplomacy {
   /** Alleen in oude opslag: de dag van de volgende aanval (bij het laden weggehaald, zie cleanDiplomacy). */
   nextAttack?: number;
   grewDay: number;
-  giftDay: number;
-  /** Speltijd van jouw laatste aanval op hen, en van de laatste treffer op hun stad. */
-  angry: number;
+  /** Speltijd van de laatste treffer op hun stad. */
   alarm: number;
   buildWait: number;
   /** Spaarpot voor een wereldwonder, en hoe lang ze niet proberen er een neer te zetten. */
@@ -431,6 +454,8 @@ export interface Projectile {
   spd: number;
   col: string;
   foe: boolean;
+  /** De speler die schoot (een soldaat of toren), of -1 bij een schot van een vijand. */
+  owner: number;
   /** Geschoten door een helper van een bondgenoot, en van welke rivaal die is (anders 0). */
   ally: boolean;
   allyOf: number;
@@ -568,7 +593,10 @@ export interface PendingBoss {
   day: number;
 }
 
-/** Wie een wereldwonder heeft ('you' of de sleutel van een rivaal), en sinds welke dag. */
+/**
+ * Wie een wereldwonder heeft, gezien door één speler, en sinds welke dag. `by` is 'you' (jij), de sleutel van een
+ * rivaal, of bij een andere speler zijn nummer met een p ervoor: 'p2'.
+ */
 export interface WonderOwner {
   by: string;
   day: number;
@@ -585,6 +613,16 @@ export interface GameOpts {
   rivals: number;
   /** Kaartgrootte: n bij n tegels (zie MAP_SIZES in data/maps.ts). */
   size: number;
+}
+
+/** Een speler die meedoet aan een nieuw spel (zie newGame in game/state.ts). */
+export interface PlayerSetup {
+  name: string;
+  /** Volk (sleutel uit data/peoples.ts). */
+  people: string;
+  /** Wie hetzelfde teamnummer heeft, speelt samen. */
+  team: number;
+  colour: string;
 }
 
 /**
@@ -604,6 +642,8 @@ export interface NewGameOptions {
   mods?: string[];
   /** De uitdaging: sleutel, en bij de wereld van de dag de datum. */
   scenario?: { k: string; date: string };
+  /** Samen spelen: wie er meedoen. Zonder deze lijst speel je alleen. */
+  players?: PlayerSetup[];
 }
 
 /** De uitdaging van dit spel (zie cleanScenarioState in data/scenarios.ts). */
@@ -715,29 +755,70 @@ export interface Stats {
   [unit: string]: number | boolean;
 }
 
-export interface GameState {
+/** Een aanvaller die nog moet verschijnen; `boss` is het tijdperk van de kampioen die de aanval leidt. */
+export interface Arrival {
+  type: number;
+  x: number;
+  y: number;
+  scale: number;
+  /** Speltijd waarop hij verschijnt. */
+  at: number;
+  boss?: number;
+  /** Op welke speler hij afgaat (ontbreekt in oude opslag: dan speler 0). */
+  pl?: number;
+}
+
+/** De wereld: wat voor alle spelers hetzelfde is. */
+export interface WorldState {
   seed: number;
-  age: number;
-  res: Record<string, number>;
+  /** Iedereen die meedoet; hun plek in de lijst is hun nummer. Speel je alleen, dan ben jij de enige. */
+  players: GameState[];
   /** Speltijd in seconden, uur van de dag (0-24) en dagnummer. */
   t: number;
   clock: number;
   day: number;
   speed: number;
-  /** Gebieden (CN × CN) die van jou zijn: 1 = van jou. */
-  unl: number[];
-  bs: Building[];
-  vs: Villager[];
-  us: Unit[];
   foes: Foe[];
   proj: Projectile[];
   fx: Fx[];
   regrow: { i: number; t: number; at: number }[];
   camps: Camp[];
-  /** Aanvallers die nog komen; `boss` is het tijdperk van de kampioen die de aanval leidt. */
-  spawnQ: { type: number; x: number; y: number; scale: number; at: number; boss?: number }[];
-  log: LogEntry[];
+  /** Aanvallers die nog komen. */
+  spawnQ: Arrival[];
+  /** Het volgende vrije nummer, voor alles wat een nummer krijgt. */
   nid: number;
+  rain: number;
+  diff: number;
+  peaceful: boolean;
+  opts: GameOpts;
+  /** De uitdaging van dit spel, of null. */
+  scenario: ScenarioState | null;
+  /** Spelregels van een uitdaging (sleutels uit data/modifiers.ts). */
+  mods: string[];
+  rivals: Rival[];
+  /** Aangekondigde of vallende meteoriet, en wanneer de volgende komt. */
+  meteor?: Meteor | null;
+  nextMeteor?: number;
+  starMeteor?: boolean;
+}
+
+/** Eén speler: zijn dorp, zijn voorraad en alles wat hij koos. */
+export interface PlayerState {
+  /** Nummer (en plek in de lijst met spelers), naam, team en kleur. */
+  nr: number;
+  name: string;
+  team: number;
+  colour: string;
+  /** Waar het dorp begon: het midden van het eerste stamhuis. */
+  home: { x: number; y: number };
+  age: number;
+  res: Record<string, number>;
+  /** Gebieden (CN × CN) die van jou zijn: 1 = van jou. */
+  unl: number[];
+  bs: Building[];
+  vs: Villager[];
+  us: Unit[];
+  log: LogEntry[];
   raids: number;
   tools: number;
   carryCap: number;
@@ -745,13 +826,11 @@ export interface GameState {
   trainQ: number;
   toolLvl: number;
   armsLvl: number;
-  rain: number;
   groups: Record<string, number[]>;
   hist: number[][];
   /** Het kaartje bovenaan: een aanbod van de handelaar of een bericht van een rivaal, of null. */
   offer: Offer | RivalOffer | null;
   stance: Stance;
-  diff: number;
   tech: Record<string, number>;
   research: { k: string; t: number } | null;
   /** Je volk (sleutel uit data/peoples.ts). */
@@ -773,11 +852,16 @@ export interface GameState {
   buff?: { work?: number };
   training: boolean;
   trainT: number;
-  peaceful: boolean;
   won: boolean;
   /** Waarmee je won (sleutel uit data/victories.ts, of 'scenario'), of leeg. */
   wonBy: string;
+  /** Verloren: je stamhuis is gevallen (samen spelen: van het hele team). */
   over: boolean;
+  /**
+   * Samen spelen: speltijd waarop je bondgenoten je gevallen stamhuis weer hebben opgebouwd, en waar het stond
+   * (zie game/fall.ts). Anders null.
+   */
+  rebuild: { at: number; x: number; y: number } | null;
   bought: number;
   /** Geen voedsel: je volk werkt half zo snel en je leger vecht slechter (zie update in game/update.ts). */
   hungry: boolean;
@@ -790,13 +874,9 @@ export interface GameState {
   result: GameResult | null;
   /** Telt dit spel al mee bij "gespeeld" in je profiel? */
   countedAsPlayed: boolean;
-  opts: GameOpts;
-  /** De uitdaging van dit spel, of null. */
-  scenario: ScenarioState | null;
-  /** Spelregels van een uitdaging (sleutels uit data/modifiers.ts). */
-  mods: string[];
-  rivals: Rival[];
-  /** Wie welk wereldwonder heeft. */
+  /** Je allereerste spel: dan is de eerste aanval een oefening. (Opslag van vroeger weet dit niet.) */
+  practice?: boolean;
+  /** Wie welk wereldwonder heeft, gezien door deze speler (zie WonderOwner). */
   wonders: Record<string, WonderOwner>;
   /** De dag waarop de handelaar van het Oost-Indisch Huis voor het laatst kwam. */
   traderDay: number;
@@ -804,11 +884,14 @@ export interface GameState {
   finale: FinaleState | null;
   /** De kampioen die de volgende aanval leidt, of null. */
   boss: PendingBoss | null;
-  /** Aangekondigde of vallende meteoriet, en wanneer de volgende komt. */
-  meteor?: Meteor | null;
-  nextMeteor?: number;
-  starMeteor?: boolean;
 }
+
+/**
+ * Het spel zoals één speler het ziet: zijn eigen dorp én de gedeelde wereld. Zo hoeven de regels niet steeds te
+ * vragen wat van wie is: G.res is de voorraad van wie er nu aan de beurt is, G.foes is voor iedereen hetzelfde
+ * (zie game/players.ts).
+ */
+export interface GameState extends WorldState, PlayerState {}
 
 /** Wat de knop van de coach doet: een gebouw neerzetten (b) of iets anders (k). */
 export interface CoachAct {
@@ -826,4 +909,6 @@ export interface Meteor {
   y: number;
   t: number;
   falling: boolean;
+  /** Bij welke speler hij neerkomt: de ertsen passen bij wat die speler nodig heeft. */
+  pl?: number;
 }

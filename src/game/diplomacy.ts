@@ -3,9 +3,18 @@
 import { towerDamage } from './buildings';
 import { bMaxHp } from './upgrades';
 import { weightedPick } from '../util/random';
-import type { AttackTarget, Cost, Foe, OfferKind, Rival, RivalMode, RivalOffer, Target } from '../types';
+import type {
+  AttackTarget,
+  Cost,
+  Foe,
+  OfferKind,
+  Rival,
+  RivalMode,
+  RivalOffer,
+  Target,
+  Unit,
+} from '../types';
 import { store } from '../core/store';
-import { sfx } from '../audio/sound';
 import { W } from '../config';
 import { B } from '../data/buildings';
 import {
@@ -61,10 +70,12 @@ import { recallArmy, resText, rivalArmy, rivalById, spawnRivalUnit } from './riv
 import { G } from './state';
 import { armsMul } from './upgrades';
 import { veteranMul } from './army';
-import { sigs } from '../ui/header';
-import { note, toast } from '../ui/hud';
 import { dist } from '../util/math';
 import { isUnl, passable } from '../world/world';
+import { asPlayer, eachPlayer, eachTeammate, isOpponent, opponents, teamPlayers } from './players';
+import { note, sfx, toast } from './signals';
+import { noteMates, tellTeam } from './tell';
+import { redraw } from '../core/redraw';
 
 // Een soort bericht kiezen met gewicht (zie weightedPick)
 const pickOfferKind = (list: [OfferKind, number][]): OfferKind | null => {
@@ -93,8 +104,8 @@ const roll = (chance: number): boolean => Math.random() * 100 < chance;
 const relNow = (r: Rival): number => Math.round(r.rel);
 // De interface opnieuw laten tekenen: het paneel Leger, de selectie en het venster Diplomatie
 function refresh(): void {
-  sigs.rivals = null;
-  sigs.ins = null;
+  redraw('rivals');
+  redraw('ins');
   store.uiDirty = true;
 }
 
@@ -128,13 +139,19 @@ export function yourPower(): number {
     .map(b => ({ hp: bMaxHp(b), dmg: towerDamage(b), rate: B[b.type].def!.rate }));
   return armyPower(army) + armyPower(towers);
 }
-/** Hoeveel keer zo sterk jij bent als deze rivaal (1 = even sterk). */
-export const ratioWith = (r: Rival): number => powerRatio(yourPower(), rivalPower(r));
+/** Hoe sterk je hele team samen is. */
+const teamPower = (): number => teamPlayers().reduce((sum, p) => sum + asPlayer(p, yourPower), 0);
+/** Hoeveel keer zo sterk jij (met je team) bent als deze rivaal (1 = even sterk). */
+export const ratioWith = (r: Rival): number => powerRatio(teamPower(), rivalPower(r));
 
 // ---- Oorlog of vrede? ----
 
 /** Is het oorlog met de rivaal met dit nummer? */
 export const atWarWith = (id: number): boolean => !!rivalById(id)?.atWar;
+/** Is het oorlog tussen de rivaal met dit nummer en een ander team? */
+export const atWarWithTeam = (id: number, team: number): boolean => !!rivalById(id)?.ties[team]?.atWar;
+/** Ging deze soldaat van een rivaal op iemand van jouw team af? */
+const forOurTeam = (f: Foe): boolean => G.players[f.pl ?? 0].team === G.team;
 
 /**
  * Mag je leger of een toren deze soldaat vanzelf aanvallen? Ja bij gewone vijanden en bij soldaten die
@@ -143,8 +160,8 @@ export const atWarWith = (id: number): boolean => !!rivalById(id)?.atWar;
  */
 export function fairTarget(f: Foe): boolean {
   if (!f.rival) return true;
-  if (f.helper) return false;
-  if (f.mode === 'march' || f.mode === 'raid') return true;
+  if (f.helper) return isOpponent(f.pl ?? 0);
+  if ((f.mode === 'march' || f.mode === 'raid') && forOurTeam(f)) return true;
   return atWarWith(f.rival);
 }
 
@@ -194,21 +211,27 @@ export function changeRelation(r: Rival | null, delta: number): void {
 
 // Verdragen houden op als de relatie te laag wordt; heel laag en ze verklaren de oorlog
 function checkLimits(r: Rival): void {
+  const city: [number, number] = [r.x + 1, r.y + 1];
   if (r.ally && relNow(r) < ALLY_KEEP) {
     r.ally = false;
-    store.notePos = [r.x + 1, r.y + 1];
-    toast(`${says(r, 'zegt', 'zeggen')} het bondgenootschap op: de relatie is te laag geworden.`, 'bad');
+    tellTeam(
+      `${says(r, 'zegt', 'zeggen')} het bondgenootschap op: de relatie is te laag geworden.`,
+      'bad',
+      city,
+    );
   }
   if (r.trade && relNow(r) < TRADE_KEEP) {
     r.trade = null;
-    store.notePos = [r.x + 1, r.y + 1];
-    toast(`${says(r, 'stopt', 'stoppen')} de handel met jou: de relatie is te laag geworden.`, 'bad');
+    tellTeam(
+      `${says(r, 'stopt', 'stoppen')} de handel met jou: de relatie is te laag geworden.`,
+      'bad',
+      city,
+    );
   }
   if (!r.atWar && relNow(r) <= WAR_AT) {
     startWar(r);
-    store.notePos = [r.x + 1, r.y + 1];
-    toast(`${says(r, 'verklaart', 'verklaren')} je de oorlog! Ze vallen voortaan vaker aan.`, 'bad');
-    sfx('alarm');
+    tellTeam(`${says(r, 'verklaart', 'verklaren')} je de oorlog! Ze vallen voortaan vaker aan.`, 'bad', city);
+    eachTeammate(() => sfx('alarm'));
   }
 }
 
@@ -250,7 +273,7 @@ function makeAlly(r: Rival): void {
 // Anders vechten ze na de vrede gewoon door, en begint de oorlog meteen opnieuw.
 function standDown(r: Rival): void {
   // (alleen soldaten en gebouwen van een rivaal hebben een rivaal-nummer, zie AttackTarget)
-  for (const u of G.us) {
+  for (const u of teamPlayers().flatMap(p => p.us)) {
     if (!u.tgt || (u.tgt as AttackTarget).rival !== r.id) continue;
     u.tgt = null;
     u.path = null;
@@ -273,7 +296,9 @@ export function youAttacked(r: Rival): void {
   }
   r.rel = clampRel(r.rel + REL.attacked);
   startWar(r);
-  store.notePos = [r.x + 1, r.y + 1];
+  const city: [number, number] = [r.x + 1, r.y + 1];
+  noteMates(`${G.name} valt ${nameOf(r)} aan: nu is het oorlog, ook voor jou.`, 'bad', city);
+  store.notePos = city;
   // Zij vielen jou net aan: terugslaan mag, de anderen vinden dat niet erg
   if (theyRaidedYou(r)) {
     toast(`Je slaat terug: nu is het oorlog met ${nameOf(r)}.`, 'bad');
@@ -281,13 +306,14 @@ export function youAttacked(r: Rival): void {
   }
   const others = living().filter(o => o !== r);
   for (const o of others) changeRelation(o, REL.othersBetrayed);
+  store.notePos = city;
   const trust = others.length
     ? ` De andere volken vertrouwen je minder (relatie ${relText(REL.othersBetrayed)}).`
     : '';
   toast(`Je valt ${nameOf(r)} aan zonder oorlogsverklaring: nu is het oorlog.${trust}`, 'bad');
 }
 
-// ---- Een aanval zonder oorlogsverklaring vraagt om een tweede klik ----
+// ---- Een aanval zonder oorlogsverklaring (het scherm vraagt dan om een tweede klik, zie ui/surprise.ts) ----
 
 /**
  * Begint een aanval op dit doel (een gebouw of soldaat van een rivaal) een oorlog? Dan die rivaal, anders null.
@@ -299,14 +325,6 @@ export function surpriseTarget(t: AttackTarget | null | undefined): Rival | null
   return r && !r.dead && !r.atWar ? r : null;
 }
 
-// Na de eerste klik: welke rivaal, en tot wanneer (echte tijd, ook als het spel stilstaat) de tweede klik telt
-const CONFIRM_MS = 8000;
-let armed = { id: 0, until: 0 };
-
-/** Wacht de aanval op deze rivaal op een tweede klik? (Dan zegt de knop "Zeker?") */
-export const surpriseArmed = (r: Rival | null): boolean =>
-  !!r && armed.id === r.id && Date.now() < armed.until;
-
 /** Wat een aanval zonder oorlogsverklaring kost, in één zin (voor de waarschuwing en de tooltip). */
 export function surpriseText(r: Rival): string {
   if (theyRaidedYou(r))
@@ -314,22 +332,6 @@ export function surpriseText(r: Rival): string {
   const others =
     living().length > 1 ? ` en vertrouwen de anderen je minder (relatie ${relText(REL.othersBetrayed)})` : '';
   return `Dan is het oorlog met ${nameOf(r)}${others}.`;
-}
-
-/**
- * Een aanval zonder oorlogsverklaring: de eerste klik geeft een waarschuwing (false),
- * een tweede klik binnen 8 seconden op iets van dezelfde rivaal valt echt aan (true).
- */
-export function confirmSurprise(r: Rival): boolean {
-  if (surpriseArmed(r)) {
-    armed = { id: 0, until: 0 };
-    return true;
-  }
-  armed = { id: r.id, until: Date.now() + CONFIRM_MS };
-  store.notePos = [r.x + 1, r.y + 1];
-  toast(`${surpriseText(r)} Klik nog een keer om aan te vallen.`, 'bad');
-  refresh();
-  return false;
 }
 
 /** Je versloeg een gezamenlijke vijand (een kamp of een kampioen): rivalen waarmee het vrede is, vinden dat goed. */
@@ -345,10 +347,11 @@ export function commonEnemyBeaten(kind: 'camp' | 'boss'): void {
 /** Je versloeg een rivaal: een Krijger krijgt respect, de anderen worden bang. */
 export function rivalConquered(beaten: Rival): void {
   for (const r of living()) if (r !== beaten) changeRelation(r, conquestEffect(r.p));
-  if (G.offer && G.offer.from === beaten.id) {
+  eachPlayer(() => {
+    if (!G.offer || G.offer.from !== beaten.id) return;
     G.offer = null;
-    sigs.offer = null;
-  }
+    redraw('offer');
+  });
 }
 
 // ---- Elke seconde ----
@@ -359,7 +362,12 @@ export function diplomacySecond(r: Rival): void {
   r.rel = drift(r.rel, restingOf(r), days);
   r.gifts = Math.max(0, r.gifts - days);
   checkLimits(r);
-  if (r.trade) tradeTick(r);
+  if (r.trade) {
+    // Wie het verdrag sloot, ruilt. Ligt die eruit, dan neemt een teamgenoot het over.
+    const trader = teamPlayers().find(p => p.nr === r.trader) || G;
+    r.trader = trader.nr;
+    asPlayer(trader, () => tradeTick(r));
+  }
   maybeOffer(r);
 }
 
@@ -603,6 +611,7 @@ export function doDiplomacy(r: Rival | null, k: string): DiplomacyResult | null 
   if (result) {
     store.notePos = [r.x + 1, r.y + 1];
     toast(result.text, result.ok ? 'good' : 'bad');
+    noteMates(`${G.name}: ${result.text}`, '', [r.x + 1, r.y + 1]);
     sfx(result.ok ? 'upgrade' : 'bad', 0.6);
   }
   refresh();
@@ -644,6 +653,7 @@ const ACTIONS: Record<string, (r: Rival, a: DiplomacyAction) => DiplomacyResult>
       () => {
         r.trade = deal;
         r.tradeT = 0;
+        r.trader = G.nr;
         G.stats.treaties = (G.stats.treaties || 0) + 1;
         return `Handelsverdrag met ${nameOf(r)}: elke minuut ${deal.giveAmt} ${resName(deal.give)} voor ${deal.getAmt} ${resName(deal.get)}.`;
       },
@@ -772,7 +782,7 @@ export function makeRivalOffer(r: Rival, kind: OfferKind): boolean {
   store.notePos = [r.x + 1, r.y + 1];
   note(offer.text, kind === 'demand' ? 'bad' : '');
   sfx(kind === 'demand' ? 'bad' : 'select');
-  sigs.offer = null;
+  redraw('offer');
   return true;
 }
 
@@ -785,7 +795,7 @@ export function answerRivalOffer(yes: boolean): void {
   const o = G.offer as RivalOffer;
   const r = o && rivalById(o.from);
   G.offer = null;
-  sigs.offer = null;
+  redraw('offer');
   store.uiDirty = true;
   if (!r || r.dead) return;
   const rel = offerRelation(o.kind);
@@ -843,7 +853,7 @@ export function expireRivalOffer(): void {
   const o = G.offer as RivalOffer;
   const r = o && rivalById(o.from);
   G.offer = null;
-  sigs.offer = null;
+  redraw('offer');
   store.uiDirty = true;
   if (!r || r.dead) return;
   store.notePos = [r.x + 1, r.y + 1];
@@ -877,6 +887,7 @@ export function sendHelpers(r: Rival): void {
       y = spot.y + (Math.floor(k / 3) - 0.5) * 0.7;
     const f = spawnRivalUnit(r, kinds[k % kinds.length], x, y);
     f.mode = 'help';
+    f.pl = G.nr; // hij helpt wie nu aan de beurt is
     f.helper = true; // hoort niet bij hun leger thuis en wordt niet bewaard
     f.aggro = true;
     f.since = G.t;
@@ -933,9 +944,17 @@ export function helperThink(f: Foe, dt: number): boolean {
 }
 
 // De dichtstbijzijnde vijand van jou (niet van hun eigen volk), binnen 40 tegels
-function nearestAttacker(f: Foe): Foe | null {
-  let best: Foe | null = null,
+function nearestAttacker(f: Foe): Foe | Unit | null {
+  let best: Foe | Unit | null = null,
     bd = 40;
+  // Soldaten van een tegenstander die in je land staan
+  for (const other of opponents())
+    for (const u of other.us) {
+      const d = dist(f.x, f.y, u.x, u.y);
+      if (d >= bd || !isUnl(u.x | 0, u.y | 0) || (UNITS[u.k].fly && !f.air && !f.proj)) continue;
+      bd = d;
+      best = u;
+    }
   for (const e of G.foes) {
     if (e === f || e.helper || e.rival === f.rival) continue;
     if (!isRaider(e) && !isMarching(e)) continue;

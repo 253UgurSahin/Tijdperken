@@ -384,7 +384,7 @@ export function bonusMul(unit: UnitDef, target: BonusTarget | null | undefined):
   const b = unit.bonus;
   if (!b || !target) return 1;
   // Een kamp is geen vijand maar een gebouw: daar kijken we naar het soort doel.
-  // Geschut is ook sterk tegen de gebouwen van rivalen ('rb').
-  const match = b.vs === 'camp' ? target.kind === 'c' || target.kind === 'rb' : !!target[b.vs];
+  // Geschut is ook sterk tegen de gebouwen van rivalen ('rb') en van andere spelers ('b').
+  const match = b.vs === 'camp' ? ['c', 'rb', 'b'].includes(target.kind) : !!target[b.vs];
   return match ? b.mul : 1;
 }

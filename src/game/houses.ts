@@ -13,13 +13,12 @@ import {
 import type { HomeState, HouseGrade } from '../data/houses';
 import { SERVICE_BIT, SERVICE_BY_KEY, servicesUnlocked } from '../data/services';
 import type { ServiceKey } from '../data/services';
-import { markTip, tipSeen } from '../core/tips';
-import { toast } from '../ui/hud';
 import { charmOf } from './charm';
 import { isHome, serviceMask } from './coverage';
 import { floater } from './fx';
 import { roadLinked } from './roads';
 import { G } from './state';
+import { out } from './signals';
 
 // De voorzieningen van dit tijdperk, maar één keer per tijdperk uitgerekend (dit gebeurt elke halve seconde)
 let unlockedAge = -1,
@@ -116,20 +115,21 @@ function gradeChanged(b: Building, up: boolean, s: HomeState, target: number): v
     name = B[b.type].n.toLowerCase();
   b.pop_t = G.t;
   floater(b.x + half, b.y + half, `${up ? '↑' : '↓'} ${grade.n}`, up ? grade.c : '#8a8f99');
-  if (up && !tipSeen('grow')) {
-    markTip('grow');
+  if (up) {
     const have = unlockedNow()
       .filter(k => !s.missing.includes(k))
       .map(k => SERVICE_BY_KEY[k].n.toLowerCase());
-    toast(
+    out.tip(
+      'grow',
       `Je ${name} groeit: hij ligt aan de weg en heeft ${joinNeeds(have) || 'wat hij nodig heeft'}. Met meer voorzieningen en sfeer wordt hij nog mooier (en voller).`,
       'good',
     );
-  } else if (!up && !tipSeen('decline')) {
-    markTip('decline');
+  } else {
     const why = nextNeeds(s, target);
-    toast(
+    out.tip(
+      'decline',
       `Een ${name} vervalt${why.length ? `: hij mist ${joinNeeds(why)}` : ''}. Een vervallen huis heeft minder plek voor inwoners.`,
+      '',
     );
   }
 }

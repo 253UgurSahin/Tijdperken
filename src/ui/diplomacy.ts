@@ -20,7 +20,6 @@ import { PERSONALITY, RIVAL, strengthWord } from '../data/rivals';
 import {
   attackEveryDays,
   diplomacyActions,
-  doDiplomacy,
   nextStep,
   offerRelation,
   restingOf,
@@ -39,6 +38,7 @@ import { closeModal, openModal } from './modals';
 import { bannerHTML } from './peoples';
 import { showRival } from './rivals';
 import { $ } from '../util/dom';
+import { give } from './send';
 
 // ---- De relatie in het klein (paneel Leger, selectie, tooltips) ----
 
@@ -280,10 +280,15 @@ $('#modal').addEventListener('click', e => {
     return;
   }
   armedWar = 0;
-  const result = doDiplomacy(r, k);
-  if (result) lastResult = { id: r.id, ...result };
+  give({ c: 'diplomacy', rival: r.id, action: k });
   redraw();
 });
+
+/** Hoe je voorstel afliep: dat komt bovenaan de kaart van die rivaal te staan (als het venster nog open is). */
+export function showDealResult(rival: number, ok: boolean, text: string): void {
+  lastResult = { id: rival, ok, text };
+  if (!$('#modal').hidden && document.querySelector('#sheet [data-card]')) redraw();
+}
 
 // ---- Een bericht van een rivaal (in het kaartje bovenaan, zie renderOffer in ui/event.ts) ----
 

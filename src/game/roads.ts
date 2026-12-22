@@ -18,65 +18,88 @@ import { buildCost, layRoadTile } from './placement';
 import { G } from './state';
 import { roadTier } from './upgrades';
 import { TER, amt, blk, bmap, buildLists, isUnl, node, road, ter } from '../world/world';
+import { ownPerPlayer } from './perplayer';
 
 // Bomen, struiken, losse stenen en zand gaan weg voor een weg; ertsaders niet (net als in placement.ts)
 const CLEAR = new Set(['tree', 'bush', 'rock', 'sand']);
 
-let netMark = new Int32Array(0),
-  netStamp = 0,
-  version = 0,
-  dirty = true,
-  lastRoadArray: Uint8Array | null = null,
-  lastHallId = -1;
-/** Beste wegsoort rond elk gebouw (op id), bijgehouden zolang het net niet verandert. */
-const linkTier = new Map<number, number>();
-/** Routes tussen twee gebouwen over de weg (voor karren), bijgehouden zolang het net niet verandert. */
-const routeCache = new Map<string, Tile[] | null>();
+/** Het wegennet rond het stamhuis van één speler, zoals het voor het laatst is uitgerekend. */
+interface RoadNet {
+  /** Welke tegels erbij horen: daar staat het nummer `stamp`. */
+  mark: Int32Array;
+  stamp: number;
+  /** Verandert zodra het net opnieuw is uitgerekend. */
+  version: number;
+  /** De stand van `roadChanges`, de wegenkaart en het stamhuis waarmee dat gebeurde. */
+  changes: number;
+  roads: Uint8Array | null;
+  hallId: number;
+  /** Beste wegsoort rond elk gebouw (op id). */
+  linkTier: Map<number, number>;
+  /** Routes tussen twee gebouwen over de weg (voor karren). */
+  routes: Map<string, Tile[] | null>;
+}
+const emptyNet = (): RoadNet => ({
+  mark: new Int32Array(0),
+  stamp: 0,
+  version: 0,
+  changes: -1,
+  roads: null,
+  hallId: -1,
+  linkTier: new Map(),
+  routes: new Map(),
+});
+let net = emptyNet();
+ownPerPlayer({ fresh: emptyNet, take: () => net, put: own => (net = own) });
+
+// Hoe vaak er ergens een weg veranderde, en hoe vaak een net is uitgerekend (voor iedereen samen)
+let roadChanges = 0,
+  netCount = 0;
 
 const hallOf = (): Building | undefined => G.bs.find(b => b.type === 'townhall');
 
 /** Iets heeft de wegen veranderd (aangelegd, weggehaald, vernieuwd, geladen): het net opnieuw uitrekenen. */
 export function markRoadsChanged(): void {
-  dirty = true;
+  roadChanges++;
 }
-/** Gaat 1 omhoog elke keer dat het wegennet opnieuw is uitgerekend. */
-export const roadVersion = (): number => version;
+/** Verandert elke keer dat het wegennet opnieuw is uitgerekend. */
+export const roadVersion = (): number => net.version;
 
 /** Reken uit welke wegtegels met het stamhuis verbonden zijn. Snel als er niets veranderd is. */
 export function updateRoadNet(): void {
   const hall = hallOf();
   const hallId = hall ? hall.id : -1;
   // genWorld maakt een nieuwe rij voor de wegen: dat is ook een verandering
-  if (!dirty && road === lastRoadArray && hallId === lastHallId) return;
-  dirty = false;
-  lastRoadArray = road;
-  lastHallId = hallId;
-  if (netMark.length !== W * H) {
-    netMark = new Int32Array(W * H);
-    netStamp = 0;
+  if (net.changes === roadChanges && net.roads === road && net.hallId === hallId) return;
+  net.changes = roadChanges;
+  net.roads = road;
+  net.hallId = hallId;
+  if (net.mark.length !== W * H) {
+    net.mark = new Int32Array(W * H);
+    net.stamp = 0;
   }
-  netStamp++;
-  if (hall) floodRoads(road, W, H, ringTiles(hall.x, hall.y, B[hall.type].size, W, H), netMark, netStamp);
-  version++;
-  linkTier.clear();
-  routeCache.clear();
+  net.stamp++;
+  if (hall) floodRoads(road, W, H, ringTiles(hall.x, hall.y, B[hall.type].size, W, H), net.mark, net.stamp);
+  net.version = ++netCount;
+  net.linkTier.clear();
+  net.routes.clear();
 }
 
 /** Ligt tegel i aan het wegennet van het stamhuis? */
 export function onRoadNet(i: number): boolean {
   updateRoadNet();
-  return road[i] > 0 && netMark[i] === netStamp;
+  return road[i] > 0 && net.mark[i] === net.stamp;
 }
 
 /** De beste wegsoort aan het net rond dit gebouw (0 = niet verbonden). Rekent zelf, zonder uitzonderingen. */
 function netTierAround(b: Building): number {
   updateRoadNet();
-  const known = linkTier.get(b.id);
+  const known = net.linkTier.get(b.id);
   if (known !== undefined) return known;
   let best = 0;
   for (const i of ringTiles(b.x, b.y, B[b.type].size, W, H))
-    if (netMark[i] === netStamp && road[i] > best) best = road[i];
-  linkTier.set(b.id, best);
+    if (net.mark[i] === net.stamp && road[i] > best) best = road[i];
+  net.linkTier.set(b.id, best);
   return best;
 }
 
@@ -121,7 +144,7 @@ export function planRoadLink(p: { type: string; x: number; y: number }, maxNew =
     H,
     ringTiles(p.x, p.y, s, W, H),
     i => linkCost(i, footprint),
-    i => road[i] > 0 && netMark[i] === netStamp,
+    i => road[i] > 0 && net.mark[i] === net.stamp,
     maxNew,
   );
   return path && path.map(i => [i % W, (i / W) | 0] as Tile);
@@ -158,7 +181,7 @@ export function buildRoadLink(b: Building, free = false, maxNew = LINK_MAX): num
 export function roadRoute(from: Building, to: Building): Tile[] | null {
   updateRoadNet();
   const key = from.id + '-' + to.id;
-  const cached = routeCache.get(key);
+  const cached = net.routes.get(key);
   if (cached !== undefined) return cached;
   const onNet = (b: Building) => ringTiles(b.x, b.y, B[b.type].size, W, H).filter(i => onRoadNet(i));
   const a = onNet(from),
@@ -169,8 +192,8 @@ export function roadRoute(from: Building, to: Building): Tile[] | null {
     const path = shared ? [] : roadPathBetween(road, W, H, a, z);
     route = path && path.map(i => [i % W, (i / W) | 0] as Tile);
   }
-  if (routeCache.size >= 256) routeCache.clear();
-  routeCache.set(key, route);
+  if (net.routes.size >= 256) net.routes.clear();
+  net.routes.set(key, route);
   return route;
 }
 
@@ -264,9 +287,9 @@ let stretchVersion = -1;
 /** De wegtegels die met tegel i verbonden zijn (hooguit max), de dichtstbijzijnde eerst. */
 export function roadStretch(i: number, max = 400): number[] {
   updateRoadNet();
-  if (stretchVersion !== version) {
+  if (stretchVersion !== net.version) {
     stretchCache.clear();
-    stretchVersion = version;
+    stretchVersion = net.version;
   }
   const key = i + '/' + max;
   const known = stretchCache.get(key);

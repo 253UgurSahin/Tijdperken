@@ -6,6 +6,7 @@ import { sfx } from '../audio/sound';
 import {
   GROUP_KEYS,
   ROLE_ORDER,
+  type GroupKey,
   closeTogether,
   killsToNextRank,
   rankName,
@@ -13,14 +14,16 @@ import {
   unitRole,
 } from '../data/army';
 import { UNITS } from '../data/units';
-import { groupMembers, pruneGroups, setGroup, unitRank } from '../game/army';
-import { G, sel } from '../game/state';
+import { groupMembers, unitRank } from '../game/army';
+import { G } from '../game/state';
+import { sel } from '../core/sel';
 import { clearSel } from '../input/selection';
 import { centerOn } from '../render/camera';
 import { portrait } from '../render/icons';
 import { TOUCH, esc } from './format';
 import { toast } from './hud';
 import { $ } from '../util/dom';
+import { give } from './send';
 
 /* ---------- Groepen kiezen en maken (ook voor de sneltoetsen F1 tot F5, zie input/input.ts) ---------- */
 
@@ -87,7 +90,7 @@ export function assignGroup(g: string): void {
     );
     return;
   }
-  setGroup(g, ids);
+  give({ c: 'group', g: g as GroupKey, ids });
   markTip('groups'); // de speler weet nu hoe het werkt: de tip hoeft niet meer
   closeTip();
   const n = ids.length,
@@ -196,7 +199,6 @@ function fillTile(b: HTMLButtonElement, info: GroupInfo, canAdd: boolean): void 
 
 /** De groepenbalk bijwerken (elke paar tellen, zie main.ts). */
 export function renderGroups(): void {
-  pruneGroups(); // is iedereen van een groep gesneuveld, dan is de groep ook weg
   const picked = sel.us.size + sel.vs.size > 0,
     infos = GROUP_KEYS.map(groupInfo);
   // Zichtbaar als er een groep is, of als je iemand hebt gekozen (dan kun je er een groep van maken)

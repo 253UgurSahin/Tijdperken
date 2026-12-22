@@ -2,7 +2,6 @@
 import type { Building, Cost, GameState, Tile } from '../types';
 import { B } from '../data/buildings';
 import { CART_LOAD, CART_SPEED, cartKindFor, routeLength, shouldSend, type CartKind } from '../data/carts';
-import { qualityCarts } from '../render/quality';
 import { roadBoost } from '../world/pathfinding';
 import { W } from '../config';
 import { road } from '../world/world';
@@ -61,7 +60,12 @@ function checkGame(): void {
 
 /** Hoeveel karren er nu tegelijk mogen rijden (volgt de beeldkwaliteit). */
 export function cartCap(): number {
-  return capOverride ?? qualityCarts();
+  return capOverride ?? cartLimit;
+}
+let cartLimit = 0;
+/** Zoveel karren mogen er tegelijk rijden. Het scherm kiest dit, bij de beeldkwaliteit (zie render/quality.ts). */
+export function setCartLimit(n: number): void {
+  cartLimit = n;
 }
 /** Alleen om te testen: een vast maximum (0 = geen karren), of null voor weer de beeldkwaliteit. */
 export function setCartCap(n: number | null): void {

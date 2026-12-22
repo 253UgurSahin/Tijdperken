@@ -1,7 +1,7 @@
 // Paneel "Leger".
 import type { Foe } from '../../types';
 import { store } from '../../core/store';
-import { CX, CY, DAYLEN } from '../../config';
+import { DAYLEN } from '../../config';
 import { B } from '../../data/buildings';
 import { FOES, UNITS } from '../../data/units';
 import { bossForAge, bossName } from '../../data/bosses';
@@ -11,11 +11,12 @@ import { isCharging } from '../../game/finale';
 import { has } from '../../game/economy';
 import { isMarching, isRaider, raidSize } from '../../game/military';
 import { dayPace } from '../../game/mods';
-import { formationMove, unitRank } from '../../game/army';
+import { unitRank } from '../../game/army';
 import { bestVeteran, rankName } from '../../data/army';
-import { repairBuildings, repairCost } from '../../game/repair';
+import { repairCost } from '../../game/repair';
 import { arrivalHour, clockText } from '../../game/rivals';
-import { G, sel } from '../../game/state';
+import { G } from '../../game/state';
+import { sel } from '../../core/sel';
 import { hoursUntilRaid, nextRaid } from '../../game/time';
 import { bMaxHp } from '../../game/upgrades';
 import { selectArmy } from '../../input/input';
@@ -23,11 +24,14 @@ import { clearSel } from '../../input/selection';
 import { centerOn } from '../../render/camera';
 import { circ, portrait } from '../../render/icons';
 import { costHTML } from '../format';
-import { setHTML, sigs } from '../header';
+import { sigs } from '../../core/redraw';
+import { setHTML } from '../header';
 import { toast } from '../hud';
 import { CB } from '../inspector';
 import { $ } from '../../util/dom';
 import { dist } from '../../util/math';
+import { give } from '../send';
+import { sendHome } from '../../input/orders';
 
 // Wat de aanvalskaart zegt: een aanval in je land, rivalen onderweg, of wanneer de volgende nachtelijke aanval komt
 function raidCardText(raidNow: number, marching: Foe[], hrs: number | null, secs: number | null) {
@@ -132,10 +136,12 @@ $('#defense').addEventListener('click', e => {
   const t = (e.target as HTMLElement).closest('button');
   if (!t || t.disabled) return;
   if (t.dataset.act === 'repair') {
-    if (repairBuildings()) toast('Alle gebouwen hersteld.', 'good');
+    give({ c: 'repair' });
   } else if (t.dataset.act === 'army') selectArmy();
   else if (t.dataset.act === 'camps') {
-    const c = G.camps.filter(c => c.alive).sort((a, b) => dist(a.x, a.y, CX, CY) - dist(b.x, b.y, CX, CY))[0];
+    // Het kamp dat het dichtst bij je dorp ligt
+    const { x, y } = G.home;
+    const c = G.camps.filter(c => c.alive).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y))[0];
     if (c) {
       centerOn(c.x + 1, c.y + 1);
       clearSel();
@@ -143,9 +149,7 @@ $('#defense').addEventListener('click', e => {
       store.uiDirty = true;
     }
   } else if (t.dataset.act === 'rally') {
-    // In formatie naar het plein voor het stamhuis, maar wel op volle snelheid: thuis is het vaak dringend
-    const th = G.bs.find(x => x.type === 'townhall');
-    if (th) formationMove(G.us, th.x + 1, th.y + 4, 'move', { keepPace: false });
+    sendHome(G.us.map(u => u.id));
     toast('Het leger keert terug naar het stamhuis.');
   }
   sigs.def = null;

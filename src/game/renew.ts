@@ -11,7 +11,7 @@ import { fxRing } from './fx';
 import { buildCost } from './placement';
 import { markRoadsChanged } from './roads';
 import { G } from './state';
-import { bMaxHp, roadTier } from './upgrades';
+import { bMaxHp, canUpg, roadTier } from './upgrades';
 import { TER, bmap, isUnl, node, road, setBlk, ter } from '../world/world';
 
 // Vernieuwen kost minder dan nieuw bouwen: het oude gebouw is er al (zelfde korting als bij afbreken)
@@ -28,6 +28,11 @@ export function renewTarget(b: Building): string | null {
   if (!next || !B[next] || !canMake(next, G.age)) return null;
   return renewFits(b, next) ? next : null;
 }
+
+/** Alle verouderde gebouwen die een opvolger kunnen worden. */
+export const renewList = (): Building[] => G.bs.filter(b => renewTarget(b) !== null);
+/** Kan dit gebouw een niveau omhoog? Verouderde gebouwen niet: die vernieuw je juist (hun waarde gaat dan niet verloren). */
+export const upgradable = (b: Building): boolean => canUpg(b) && renewTarget(b) === null;
 
 /** Past de opvolger op deze plek? Groter dan het oude gebouw: dan moeten de extra tegels vrij zijn. */
 export function renewFits(b: Building, next: string): boolean {
@@ -86,13 +91,15 @@ export function renewBuilding(b: Building): boolean {
   return true;
 }
 
-/** Alle wegtegels die ouder zijn dan de wegsoort van nu. */
-export const oldRoadCount = (): number => {
-  const t = roadTier();
-  let n = 0;
-  for (let i = 0; i < road.length; i++) if (road[i] && road[i] < t) n++;
-  return n;
-};
+/** Jouw wegtegels die ouder zijn dan de wegsoort van nu. */
+function oldRoads(): number[] {
+  const t = roadTier(),
+    tiles: number[] = [];
+  for (let i = 0; i < road.length; i++)
+    if (road[i] && road[i] < t && isUnl(i % W, (i / W) | 0)) tiles.push(i);
+  return tiles;
+}
+export const oldRoadCount = (): number => oldRoads().length;
 /** Wat het kost om alle oude wegen te vernieuwen (de prijs van een wegtegel per tegel). */
 export function roadRenewCost(): Cost | null {
   const n = oldRoadCount();
@@ -107,13 +114,8 @@ export function renewRoads(): number {
   const cost = roadRenewCost();
   if (!cost || !has(cost)) return 0;
   pay(cost);
-  const t = roadTier();
-  let n = 0;
-  for (let i = 0; i < road.length; i++)
-    if (road[i] && road[i] < t) {
-      road[i] = t;
-      n++;
-    }
+  const tiles = oldRoads();
+  for (const i of tiles) road[i] = roadTier();
   markRoadsChanged(); // betere wegen: gebouwen eraan werken sneller
-  return n;
+  return tiles.length;
 }

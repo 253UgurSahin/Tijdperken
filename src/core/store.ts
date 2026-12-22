@@ -16,9 +16,6 @@ export interface Store {
   demoMode: boolean;
   /** Waar een aanval begint; tijdens de finale (`more`) ook de plekken van de andere groepen. */
   raidPing: { x: number; y: number; t: number; more?: Tile[] } | null;
-  periodic: number;
-  slowP: number;
-  histT: number;
   shake: number;
   TM: number;
   /** Bovenaanzicht (2D) aan? Anders het 3D-aanzicht. */
@@ -65,9 +62,6 @@ export const store: Store = {
   cmdMode: null,
   demoMode: false,
   raidPing: null,
-  periodic: 0,
-  slowP: 0,
-  histT: 0,
   shake: 0,
   TM: 0,
   V2: false,

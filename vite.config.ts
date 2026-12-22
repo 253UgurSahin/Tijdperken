@@ -1,10 +1,11 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 
 // Bouw voor je eigen website (ook shared hosting): losse bestanden met relatieve paden, zodat het in elke map werkt.
 // De code is in vaste stukken verdeeld. Een browser bewaart elk stuk apart, dus na een update hoeft alleen
 // het veranderde stuk opnieuw te laden.
 export default defineConfig({
   base: './',
+  test: { include: ['tests/**/*.test.ts'] },
   build: {
     target: 'es2020',
     chunkSizeWarningLimit: 900,

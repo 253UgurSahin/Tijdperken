@@ -7,11 +7,11 @@ import type {
   Rival,
   RivalBuilding,
   RivalMode,
+  RivalTie,
   Unit,
   Villager,
 } from '../types';
 import { store } from '../core/store';
-import { sfx } from '../audio/sound';
 import { CN, CS, DAYLEN, H, W, onMapSize } from '../config';
 import { dayLength } from './events';
 import { AGES } from '../data/ages';
@@ -64,15 +64,29 @@ import {
   strikesBack,
   youAttacked,
 } from './diplomacy';
-import { G, sel } from './state';
+import { G } from './state';
 import { checkVictory } from './victory';
 import { refreshWonders, rivalWonderDone, wonderDestroyed } from './wonders';
-import { note, toast } from '../ui/hud';
 import { dist } from '../util/math';
 import { findPath, follow } from '../world/pathfinding';
 import { pickRivalSites } from '../world/rivalsites';
 import type { RivalSite } from '../world/rivalsites';
 import { blk, bmap, isUnl, node, passable, ter } from '../world/world';
+import { pickRivalsBetween } from '../world/homes';
+import { people } from './near';
+import {
+  NOBODY,
+  anyOf,
+  asPlayer,
+  eachTeammate,
+  livingTeams,
+  manyPlayers,
+  playerAt,
+  playerOnLand,
+  teamPlayers,
+} from './players';
+import { note, out, sfx, toast } from './signals';
+import { noteMates, tellAll, tellTeam } from './tell';
 
 /** Een gebouw van een rivaal zoals het in de opslag staat (zie saveRivals). */
 interface SavedRivalBuilding {
@@ -101,11 +115,15 @@ interface SavedRivalUnit {
   pace: number;
   /** Schade van zijn wapens toen hij getraind werd (ontbreekt in oudere opslag: dan die van nu). */
   dmg?: number;
+  /** Op welke speler hij afgaat (alleen onderweg of tijdens een aanval). */
+  pl?: number;
 }
 /** Een rivaal in de opslag: alles van de rivaal, met zijn gebouwen en soldaten als gewone gegevens. */
-export interface SavedRival extends Omit<Rival, 'bs'> {
+export interface SavedRival extends Omit<Rival, 'bs' | 'ties'> {
   bs: SavedRivalBuilding[];
   units?: SavedRivalUnit[];
+  /** Samen spelen: wat ze van de andere teams vinden (dat van het eerste team staat los in dit object). */
+  ties?: RivalTie[];
 }
 
 // Rivaalgebouwen op nummer (voor aanklikken en de minikaart). Ze staan niet in G.bs: dat zijn alleen de jouwe.
@@ -123,6 +141,46 @@ let secondTimer = 0;
 
 // ---- Opzoeken ----
 
+// Wat een rivaal vindt (relatie, oorlog, handel, ...) is per team anders. r.rel is altijd de relatie met het team
+// van wie aan de beurt is: een doorgeefluik naar r.ties, net als bij de velden van de wereld (zie game/players.ts).
+const TIE_FIELDS: Record<keyof RivalTie, true> = {
+  rel: true,
+  trade: true,
+  tradeT: true,
+  tradeShort: true,
+  ally: true,
+  atWar: true,
+  warDay: true,
+  lastAttack: true,
+  raidDay: true,
+  threatDay: true,
+  spareUntil: true,
+  retry: true,
+  gifts: true,
+  helpDay: true,
+  offerDay: true,
+  trader: true,
+  giftDay: true,
+  angry: true,
+};
+type HasTies = { ties: Record<string, unknown>[] };
+const throughToTie = {};
+for (const key of Object.keys(TIE_FIELDS))
+  Object.defineProperty(throughToTie, key, {
+    get(this: HasTies) {
+      return this.ties[G.team][key];
+    },
+    set(this: HasTies, value: unknown) {
+      this.ties[G.team][key] = value;
+    },
+  });
+/** Maak van losse gegevens (met `ties`) een rivaal. */
+export const bindRival = (own: Omit<Rival, keyof RivalTie>): Rival =>
+  Object.setPrototypeOf(own, throughToTie) as Rival;
+
+/** Is het oorlog tussen deze rivaal en het team van speler `nr`? */
+const warWithPlayer = (r: Rival, nr: number): boolean => r.ties[G.players[nr].team].atWar;
+
 /** De rivaal met dit nummer (1, 2 of 3), of null. */
 export const rivalById = (id: number | null | undefined): Rival | null =>
   (G && G.rivals ? G.rivals.find(r => r.id === id) : null) || null;
@@ -134,8 +192,9 @@ export const rivalColour = (id: number | null | undefined): string => {
 /** Het stamhuis van een rivaal, of null als het er niet meer staat. */
 export const rivalHall = (r: Rival): RivalBuilding | null => r.bs.find(b => b.type === 'townhall') || null;
 /** Alle soldaten van een rivaal die nog meedoen (zonder de helpers die hij jou stuurt: die horen niet bij zijn leger). */
-export const rivalArmy = (r: Rival): Foe[] =>
-  G.foes.filter(f => f.rival === r.id && !f.retreat && !f.dead && !f.helper);
+export const rivalArmy = (r: Rival): Foe[] => armyOf(r.id);
+const armyOf = (id: number): Foe[] =>
+  G.foes.filter(f => f.rival === id && !f.retreat && !f.dead && !f.helper);
 /** "de IJzertijd" of "het Dronetijdperk": het tijdperk met het goede lidwoord. */
 export const ageWithArticle = (age: number): string =>
   (AGES[age].n.endsWith('tijdperk') ? 'het ' : 'de ') + AGES[age].n;
@@ -146,13 +205,22 @@ export const landOwner = (ci: number): Rival | null => (owner[ci] ? rivalById(ow
 export const ownerAt = (x: number, y: number): number =>
   x < 0 || y < 0 || x >= W || y >= H ? 0 : owner[(y >> 4) * CN + (x >> 4)];
 
-/** Is dit land bewoond, van jou of van een rivaal? Dan tekent de wereld het in vol licht (wildernis is donkerder). */
-export const settled = (x: number, y: number): boolean => isUnl(x, y) || ownerAt(x, y) !== 0;
+/** Is dit land bewoond, van een speler of een rivaal? Dan tekent de wereld het in vol licht (wildernis is donkerder). */
+export const settled = (x: number, y: number): boolean =>
+  isUnl(x, y) || ownerAt(x, y) !== 0 || (manyPlayers() && playerAt(x, y) !== NOBODY);
 
 /** Een korte tekst per gebied (van jou, van een rivaal of van niemand): verandert die, dan tekent de grond opnieuw. */
 export function landSig(): string {
   let s = '';
-  for (let c = 0; c < CN * CN; c++) s += G.unl[c] ? '1' : owner[c] ? String(owner[c] + 1) : '0';
+  const others = manyPlayers();
+  for (let c = 0; c < CN * CN; c++) {
+    if (G.unl[c]) s += '1';
+    else if (owner[c]) s += String(owner[c] + 1);
+    else {
+      const nr = others ? playerOnLand(c) : NOBODY;
+      s += nr === NOBODY ? '0' : 'abcdefgh'[nr];
+    }
+  }
   return s;
 }
 
@@ -176,7 +244,16 @@ export function setupRivals(count: number, seed: number): void {
     rebuildLand();
     return;
   }
-  const sites = pickRivalSites(ter, W, H, seed).slice(0, count);
+  const places = manyPlayers()
+    ? pickRivalsBetween(
+        ter,
+        W,
+        H,
+        seed,
+        G.players.map(p => p.home),
+      )
+    : pickRivalSites(ter, W, H, seed);
+  const sites = places.slice(0, count);
   const lineup = rivalLineup(seed);
   sites.forEach((site, i) => {
     const r = newRival(i + 1, lineup[i], site);
@@ -191,8 +268,19 @@ export function setupRivals(count: number, seed: number): void {
   rebuildLand();
 }
 
+/** Hoe een rivaal over een team denkt aan het begin van het spel. */
+const newTie = (personality: string): RivalTie => ({
+  // Relatie, verdragen, oorlog en berichten (zie data/diplomacy.ts en game/diplomacy.ts)
+  ...diplomacyStart(personality, G.diff),
+  tradeShort: false,
+  trader: 0,
+  giftDay: 0,
+  angry: -1e9, // speltijd van de laatste keer dat jij hen aanviel
+});
+
 function newRival(id: number, pick: { k: string; p: string }, site: RivalSite): Rival {
-  return {
+  const teams = 1 + Math.max(...G.players.map(p => p.team));
+  return bindRival({
     id, // klein nummer: soldaten en gebouwen verwijzen hiernaar
     k: pick.k, // naam en kleur (data/rivals.ts)
     p: pick.p, // karakter: bouwer, krijger of handelaar
@@ -207,17 +295,14 @@ function newRival(id: number, pick: { k: string; p: string }, site: RivalSite): 
     bs: [], // hun gebouwen (zie addBuilding)
     attacks: 0,
     grewDay: 1, // dag waarop ze voor het laatst gebied erbij namen
-    giftDay: 0,
-    angry: -1e9, // speltijd van de laatste keer dat jij hen aanviel
     alarm: -1e9, // speltijd van de laatste treffer op hun stad (dan komen de wachters kijken)
     buildWait: 0, // seconden niet proberen te bouwen (er was geen plek)
     wonderPot: 0, // spaarpot voor een wereldwonder (alleen de Bouwer, in waarde)
     wonderWait: 0, // seconden niet proberen een wonder neer te zetten (er was geen plek)
     dead: false,
     deadDay: 0,
-    // Relatie, verdragen, oorlog en berichten (zie data/diplomacy.ts en game/diplomacy.ts)
-    ...diplomacyStart(pick.p, G.diff),
-  };
+    ties: Array.from({ length: teams }, () => newTie(pick.p)), // per team: hoe ze over dat team denken
+  });
 }
 
 // Kampen op het land van een rivaal weghalen, met hun bewakers
@@ -295,7 +380,6 @@ function removeBuilding(b: RivalBuilding): void {
       const i = (b.y + dy) * W + b.x + dx;
       if (bmap[i] === b.id) bmap[i] = 0;
     }
-  if (sel.rb === b.id) sel.rb = null;
   store.mapVersion++;
 }
 
@@ -488,26 +572,21 @@ function guardHome(f: Foe, r: Rival, dt: number): boolean {
   return false;
 }
 
-// Wie van jou is dicht bij hun stad? Wordt hun stad beschoten, dan kijken ze verder om zich heen.
+// Welke mensen van spelers zijn dicht bij hun stad? Wordt hun stad beschoten, dan kijken ze verder om zich heen.
 function homeTarget(f: Foe, r: Rival): Unit | Villager | null {
   // Zonder oorlog laten ze je mensen met rust
-  if (!r.atWar) return null;
+  if (!r.ties.some(tie => tie.atWar)) return null;
   const alarm = G.t - r.alarm < 6;
   const cx = r.x + 1,
     cy = r.y + 1,
     nearCity = alarm ? 22 : 12;
-  let best: Unit | Villager | null = null,
-    bd = 1e9;
-  const look = (e: Unit | Villager) => {
-    const d = dist(f.x, f.y, e.x, e.y);
-    if (d < bd && (d < 8 || dist(cx, cy, e.x, e.y) < nearCity)) {
-      bd = d;
-      best = e;
-    }
-  };
-  for (const u of G.us) if (!UNITS[u.k].fly || f.air || f.proj) look(u);
-  for (const v of G.vs) if (!v.hidden) look(v);
-  return best;
+  // Zo ver kijkt hij hoogstens: tot de andere kant van hun stad
+  const sight = Math.max(8, dist(f.x, f.y, cx, cy) + nearCity);
+  return people.nearest(f.x, f.y, sight, e => {
+    if (e.dead || e.hidden || !warWithPlayer(r, e.owner)) return false;
+    if (e.kind === 'u' && UNITS[e.k].fly && !f.air && !f.proj) return false;
+    return dist(f.x, f.y, e.x, e.y) < 8 || dist(cx, cy, e.x, e.y) < nearCity;
+  });
 }
 
 // Een lange route lopen: op weg naar jouw stad (march) of terug naar huis (return)
@@ -515,7 +594,7 @@ function walkRoute(f: Foe, dt: number): void {
   if (f.mode === 'march' && f.rt <= 0) {
     f.rt = 0.7;
     // Iets van jou in de buurt? Dan begint de aanval hier
-    if (playerNear(f.x, f.y, 7)) return startRaid(f);
+    if (enemyNear(f, 7)) return startRaid(f);
   }
   if (!f.path) {
     const goal = f.mode === 'march' ? marchGoal() : { x: f.hx, y: f.hy };
@@ -563,19 +642,19 @@ function startRaid(f: Foe): void {
   f.rt = 0;
 }
 
-function startReturn(f: Foe): void {
+/** Een soldaat van een rivaal keert om en loopt naar huis. */
+export function startReturn(f: Foe): void {
   f.mode = 'return';
+  f.pl = undefined; // hij gaat op niemand meer af
   f.path = null;
   f.tgt = null;
   f.aggro = false;
 }
 
-// Staat er iets van jou (dorpeling, soldaat of gebouw) binnen r tegels?
-function playerNear(x: number, y: number, r: number): boolean {
-  for (const u of G.us) if (dist(x, y, u.x, u.y) < r) return true;
-  for (const v of G.vs) if (!v.hidden && dist(x, y, v.x, v.y) < r) return true;
-  for (const b of G.bs) if (dist(x, y, b.x + 0.5, b.y + 0.5) < r) return true;
-  return false;
+// Komt een soldaat onderweg iets tegen van wie hij aanvalt (een gebouw, of mensen van dat team)?
+function enemyNear(f: Foe, r: number): boolean {
+  const mine = people.nearest(f.x, f.y, r, e => !e.dead && !e.hidden && G.players[e.owner].team === G.team);
+  return !!mine || G.bs.some(b => dist(f.x, f.y, b.x + 0.5, b.y + 0.5) < r);
 }
 
 // ---- Elke seconde: economie, bouwen, trainen, groeien, aanvallen ----
@@ -606,9 +685,13 @@ function rivalSecond(r: Rival): void {
   build(r);
   wonderWork(r, income);
   grow(r);
-  if (!G.peaceful && !G.over) maybeAttack(r, army);
-  if (P.gifts) maybeGift(r);
-  diplomacySecond(r); // relatie, handel en berichten (zie game/diplomacy.ts)
+  // Met elk team hebben ze een eigen relatie, en dus eigen plannen
+  for (const team of livingTeams())
+    asPlayer(anyOf(teamPlayers(team))!, () => {
+      if (!G.peaceful) maybeAttack(r, army);
+      if (P.gifts) maybeGift(r);
+      diplomacySecond(r); // relatie, handel en berichten (zie game/diplomacy.ts)
+    });
 }
 
 function train(r: Rival): void {
@@ -668,8 +751,10 @@ export function rivalAgeUp(r: Rival): void {
     hall.mhp = hallHp(r.age);
     hall.hp = hall.mhp * frac;
   }
-  store.notePos = [r.x + 1, r.y + 1];
-  toast(`${RIVAL[r.k].n} ${verb(RIVAL[r.k], 'bereikt', 'bereiken')} ${ageWithArticle(r.age)}.`);
+  tellAll(`${RIVAL[r.k].n} ${verb(RIVAL[r.k], 'bereikt', 'bereiken')} ${ageWithArticle(r.age)}.`, '', [
+    r.x + 1,
+    r.y + 1,
+  ]);
   store.uiDirty = true;
 }
 
@@ -682,7 +767,7 @@ function grow(r: Rival): void {
     bestLand = 0.25;
   for (const c of r.chunks)
     for (const n of neighbours(c)) {
-      if (G.unl[n] || owner[n] || hasCamp(n)) continue;
+      if (playerOnLand(n) !== NOBODY || owner[n] || hasCamp(n)) continue;
       const land = landShare(n);
       if (land > bestLand) {
         bestLand = land;
@@ -735,9 +820,10 @@ function wonderWork(r: Rival, income: number): void {
   r.wonderPot = Math.min(price, before + income * PERSONALITY[r.p].wonders);
   // Over de helft: een seintje, zodat je weet dat er een race aankomt
   if (before < price * SAVING_SHOWN && r.wonderPot >= price * SAVING_SHOWN) {
-    store.notePos = [r.x + 1, r.y + 1];
-    toast(
+    tellAll(
       `${RIVAL[r.k].n} ${verb(RIVAL[r.k], 'spaart', 'sparen')} voor ${theWonder(k)} en ${verb(RIVAL[r.k], 'heeft', 'hebben')} al de helft. Bouw ${wonderIt(k)} zelf eerst!`,
+      '',
+      [r.x + 1, r.y + 1],
     );
   }
   if (r.wonderPot < price) return;
@@ -754,10 +840,10 @@ function wonderWork(r: Rival, income: number): void {
   const b = addBuilding(r, k, spot.x, spot.y, false);
   b.bt = rivalWonderTime(k);
   const days = Math.max(1, Math.round(b.bt / dayLength()));
-  store.notePos = [spot.x + 1.5, spot.y + 1.5];
-  toast(
+  tellAll(
     `${RIVAL[r.k].n} ${verb(RIVAL[r.k], 'begint', 'beginnen')} aan ${theWonder(k)}. Over ongeveer ${days} ${days === 1 ? 'dag' : 'dagen'} ${wonderVerb(k, 'is het', 'zijn ze')} af. ${STOP_HINT}`,
     'bad',
+    [spot.x + 1.5, spot.y + 1.5],
   );
   store.uiDirty = true;
 }
@@ -798,10 +884,10 @@ function growWonder(r: Rival, b: RivalBuilding): void {
   b.prog += 1;
   b.hp = Math.min(b.mhp, b.hp + (b.mhp * 0.8) / b.bt);
   if (before < 0.75 && b.prog / b.bt >= 0.75) {
-    store.notePos = [b.x + 1.5, b.y + 1.5];
-    toast(
+    tellAll(
       `${TheWonder(k)} van ${RIVAL[r.k].n} ${wonderVerb(k, 'is', 'zijn')} voor 75% klaar. ${STOP_HINT}`,
       'bad',
+      [b.x + 1.5, b.y + 1.5],
     );
   }
   if (b.prog < b.bt) return;
@@ -831,7 +917,7 @@ function maybeAttack(r: Rival, army: Foe[]): void {
   launchAttack(r, home.slice(0, Math.min(free, size)));
 }
 
-/** Stuur een groep soldaten van een rivaal op weg naar jouw stad, met een waarschuwing. */
+/** Stuur een groep soldaten van een rivaal op weg naar de stad van wie aan de beurt is, met een waarschuwing. */
 export function launchAttack(r: Rival, group: Foe[]): void {
   const goal = marchGoal();
   if (!goal || !group.length) return;
@@ -841,6 +927,7 @@ export function launchAttack(r: Rival, group: Foe[]): void {
   const pace = Math.min(...group.map(f => f.spd));
   group.forEach((f, k) => {
     f.mode = route ? 'march' : 'raid';
+    f.pl = G.nr;
     f.path = route ? route.slice() : null;
     f.pace = pace;
     f.tgt = null;
@@ -854,19 +941,22 @@ export function launchAttack(r: Rival, group: Foe[]): void {
   r.raidDay = G.day; // terugslaan is de komende dagen geen verraad (zie youAttacked)
   r.threatDay = 0;
   const n = group.length;
-  const who = `${RIVAL[r.k].n} ${verb(RIVAL[r.k], 'valt', 'vallen')} aan!`;
+  const they = `${RIVAL[r.k].n} ${verb(RIVAL[r.k], 'valt', 'vallen')}`,
+    who = `${they} aan!`;
   const when = `Ze zijn er rond ${clockText(arrivalHour(group))}.`;
+  noteMates(`${they} ${G.name} aan met ${n} soldaten. ${when}`, 'bad', [lead.x, lead.y]);
   store.notePos = [lead.x, lead.y];
   toast(`${who} ${n} soldaten uit het ${compass(r.x, r.y)}. ${when}`, 'bad');
   sfx('alarm');
-  store.raidPing = { x: r.x + 1, y: r.y + 1, t: 8 };
+  out.raidPing(r.x + 1, r.y + 1, []);
   store.uiDirty = true;
   allyHelp(r.id); // bondgenoten sturen misschien hulp (zie game/diplomacy.ts)
 }
 
-/** Iedereen van deze rivaal die onderweg is of aanvalt, gaat naar huis (na vrede of een verbond). */
+/** Iedereen van deze rivaal die op jouw team afgaat, keert om (na vrede of een verbond). */
 export function recallArmy(r: Rival): void {
-  for (const f of rivalArmy(r)) if (f.mode === 'march' || f.mode === 'raid') startReturn(f);
+  for (const f of rivalArmy(r))
+    if ((f.mode === 'march' || f.mode === 'raid') && G.players[f.pl ?? 0].team === G.team) startReturn(f);
 }
 
 // Hoeveel speltijd (seconden) een soldaat nog nodig heeft tot je stad: de rest van zijn route, op zijn marstempo
@@ -892,9 +982,12 @@ function maybeGift(r: Rival): void {
   if (G.t - r.angry < dayLength() * 2 || r.atWar || r.rel < 0) return;
   r.giftDay = G.day;
   const gift = giftFor(r.age);
-  gain(gift);
-  store.notePos = [r.x + 1, r.y + 1];
-  toast(`${RIVAL[r.k].n} ${verb(RIVAL[r.k], 'stuurt', 'sturen')} je een geschenk: ${resText(gift)}.`, 'good');
+  eachTeammate(() => gain(gift));
+  tellTeam(
+    `${RIVAL[r.k].n} ${verb(RIVAL[r.k], 'stuurt', 'sturen')} je een geschenk: ${resText(gift)}.`,
+    'good',
+    [r.x + 1, r.y + 1],
+  );
 }
 
 /** "120 voedsel, 80 hout": grondstoffen als korte tekst. */
@@ -927,26 +1020,27 @@ export function rivalDefeated(r: Rival): void {
   const loot = rivalLoot(r.age);
   for (const k in loot) loot[k] = Math.round(loot[k] * mul('loot'));
   gain(loot);
-  G.stats.rivals = (G.stats.rivals || 0) + 1;
+  eachTeammate(() => (G.stats.rivals = (G.stats.rivals || 0) + 1));
   rivalConquered(r); // wat de andere rivalen daarvan vinden (zie game/diplomacy.ts)
   for (let k = 0; k < 10; k++) burst(r.x + Math.random() * 2, r.y + Math.random() * 2, '#b9822f');
   fxRing(r.x + 1, r.y + 1, '#e2b92c');
   floater(r.x + 1, r.y + 1, 'VERSLAGEN', '#e2b92c');
-  store.notePos = [r.x + 1, r.y + 1];
   const names = wonders.map(w => theWonder(w.type));
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} en ${names[names.length - 1]}` : names[0];
   const taken = names.length
     ? ` Je krijgt ook hun wereldwonder${names.length > 1 ? 'en' : ''}: ${list}.`
     : '';
-  toast(
-    `${RIVAL[r.k].n} ${verb(RIVAL[r.k], 'is', 'zijn')} verslagen! Hun land is nu van jou. Buit: ${resText(loot)}.${taken}`,
+  const winner = G,
+    beaten = `${RIVAL[r.k].n} ${verb(RIVAL[r.k], 'is', 'zijn')} verslagen`;
+  tellAll(
+    () =>
+      G === winner
+        ? `${beaten}! Hun land is nu van jou. Buit: ${resText(loot)}.${taken}`
+        : `${beaten} door ${winner.name}.`,
     'good',
+    [r.x + 1, r.y + 1],
   );
   sfx('age');
-  if (sel.rival === r.id) {
-    sel.rival = null;
-    sel.rivalUnit = null;
-  }
   computeAvail();
   checkVictory(); // misschien was dit de laatste rivaal (overwinning Verovering)
   store.uiDirty = true;
@@ -958,7 +1052,7 @@ function rivalTowers(dt: number): void {
   for (const r of G.rivals) {
     if (r.dead) continue;
     for (const b of r.bs) if (b.flash) b.flash -= dt; // de treffer-flits loopt af (zie hit in military.ts)
-    if (!r.atWar) continue; // zonder oorlog schieten hun torens niet
+    if (!r.ties.some(tie => tie.atWar)) continue; // zonder oorlog schieten hun torens niet
     for (const b of r.bs) {
       const d = B[b.type];
       if (!d.def || !b.done) continue;
@@ -967,7 +1061,18 @@ function rivalTowers(dt: number): void {
       const s = d.size / 2,
         x = b.x + s,
         y = b.y + s;
-      const t = nearestOfYours(x, y, d.def.r, d.def.air);
+      // De dichtstbijzijnde soldaat of dorpeling van wie met hen in oorlog is
+      // (vliegende alleen als de toren in de lucht kan schieten)
+      const t = people.nearest(
+        x,
+        y,
+        d.def.r,
+        e =>
+          !e.dead &&
+          !e.hidden &&
+          warWithPlayer(r, e.owner) &&
+          (e.kind === 'v' || !UNITS[e.k].fly || !!d.def!.air),
+      );
       if (!t) {
         b.cd = 0.3;
         continue;
@@ -988,29 +1093,6 @@ function rivalTowers(dt: number): void {
     }
   }
 }
-// Jouw dichtstbijzijnde soldaat of dorpeling binnen bereik (vliegende alleen als de toren in de lucht kan schieten)
-function nearestOfYours(x: number, y: number, range: number, air?: boolean | 1): Unit | Villager | null {
-  let best: Unit | Villager | null = null,
-    bd = range;
-  for (const u of G.us) {
-    if (UNITS[u.k].fly && !air) continue;
-    const d = dist(x, y, u.x, u.y);
-    if (d < bd) {
-      bd = d;
-      best = u;
-    }
-  }
-  for (const v of G.vs) {
-    if (v.hidden) continue;
-    const d = dist(x, y, v.x, v.y);
-    if (d < bd) {
-      bd = d;
-      best = v;
-    }
-  }
-  return best;
-}
-
 /**
  * Het dichtstbijzijnde gebouw van een rivaal binnen r tegels (voor je soldaten in een aanvalsmars).
  * Met `rivalId` alleen gebouwen van die ene rivaal; met `warOnly` alleen van rivalen waarmee het oorlog is.
@@ -1063,8 +1145,10 @@ export function orderRivalAttack(units: Unit[], b: RivalBuilding): void {
 
 /** De rivalen als gewone gegevens, voor de opslag (zie game/save.ts). */
 export function saveRivals() {
-  return (G.rivals || []).map(r => ({
+  return (G.rivals || []).map(({ ties, ...r }) => ({
     ...r,
+    ...ties[0],
+    ...(ties.length > 1 ? { ties: ties.slice(1) } : {}),
     bank: Math.round(r.bank),
     war: Math.round(r.war),
     wonderPot: Math.round(r.wonderPot || 0),
@@ -1079,7 +1163,7 @@ export function saveRivals() {
       prog: b.prog,
       bt: b.bt,
     })),
-    units: rivalArmy(r).map(f => ({
+    units: armyOf(r.id).map(f => ({
       k: f.uk,
       x: f.x,
       y: f.y,
@@ -1091,9 +1175,13 @@ export function saveRivals() {
       until: f.until,
       pace: f.pace || 0,
       dmg: f.dmg,
+      pl: f.pl,
     })),
   }));
 }
+
+// Dit nemen we bij het laden niet zomaar over: het komt op een andere manier terug (zie loadRivals)
+const NOT_COPIED = new Set<string>(['units', 'bs', 'ties', 'nextAttack']);
 
 /** Rivalen terugzetten uit de opslag. Opslag van vóór de rivalen (of kapotte gegevens): geen rivalen. */
 export function loadRivals(list: SavedRival[] | undefined): void {
@@ -1102,11 +1190,18 @@ export function loadRivals(list: SavedRival[] | undefined): void {
   secondTimer = 0;
   const valid = Array.isArray(list) ? list.filter(o => o && RIVAL[o.k] && PERSONALITY[o.p]) : [];
   valid.forEach((o, i) => {
-    const r = { ...newRival(i + 1, o, o), ...o, id: i + 1, bs: [] };
-    delete r.units; // de soldaten komen hieronder terug in G.foes
-    delete r.nextAttack; // oude opslag: wordt hieronder de dag van de laatste aanval
+    const r = newRival(i + 1, o, o);
+    // De soldaten komen hieronder terug in G.foes, en de relaties in r.ties
+    const { ties } = o;
+    for (const key of Object.keys(o) as (keyof SavedRival)[])
+      if (!(key in TIE_FIELDS) && !NOT_COPIED.has(key)) Object.assign(r, { [key]: o[key] });
+    r.id = i + 1;
     // Diplomatie: opslag van daarvóór begint met de relatie die bij het karakter hoort
-    Object.assign(r, cleanDiplomacy(o, o.p, PERSONALITY[o.p].every, G.diff));
+    [o, ...(ties || [])].slice(0, r.ties.length).forEach((tie, team) => {
+      const { trader = 0, giftDay = 0, angry = -1e9, tradeShort = false } = tie;
+      Object.assign(r.ties[team], cleanDiplomacy(tie, o.p, PERSONALITY[o.p].every, G.diff));
+      Object.assign(r.ties[team], { trader, giftDay, angry, tradeShort });
+    });
     r.chunks = Array.isArray(o.chunks) ? o.chunks.filter(c => Number.isInteger(c)) : [];
     G.rivals.push(r);
     if (r.dead) return;
@@ -1129,6 +1224,7 @@ export function loadRivals(list: SavedRival[] | undefined): void {
         dmg: typeof s.dmg === 'number' && Number.isFinite(s.dmg) ? s.dmg : f.dmg,
       });
       f.mode = ['home', 'march', 'raid', 'return'].includes(s.mode) ? s.mode : 'home';
+      if (f.mode === 'march' || f.mode === 'raid') f.pl = s.pl ?? 0;
     }
   });
   rebuildLand();

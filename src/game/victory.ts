@@ -3,12 +3,13 @@ import { store } from '../core/store';
 import { AGES } from '../data/ages';
 import { VICTORY, reachedVictory } from '../data/victories';
 import type { VictoryDef, VictoryStoryFacts } from '../data/victories';
-import { endGame, upgradeWin } from './achievements';
 import { chargeFrac } from '../data/finale';
 import { isCharging } from './finale';
 import { checkChallenge } from './scenario';
+import { asEach, eachTeammate, opponents } from './players';
+import { out } from './signals';
 import { G, placeName } from './state';
-import { myWonderCount } from './wonders';
+import { teamWonderCount } from './wonders';
 
 /** Een gekozen overwinning, met hoe ver je bent (zie victoryGoals). */
 export interface VictoryGoal {
@@ -27,7 +28,7 @@ export function victoryFacts(): VictoryStoryFacts {
     charging: isCharging(),
     stargateBusy: G.bs.some(b => b.type === 'stargate'),
     campsLeft: G.camps.filter(c => c.alive).length,
-    wonders: myWonderCount(), // wereldwonderen die nu van jou zijn
+    wonders: teamWonderCount(), // wereldwonderen die nu van jou (en je team) zijn
     rivals: G.rivals.length,
     rivalsBeaten: G.rivals.filter(r => r.dead).length,
     place: placeName(),
@@ -53,13 +54,23 @@ export function checkVictory() {
     checkFullVictoryAfterShort();
     return;
   }
+  // Won een ander team al, dan is de strijd beslist (doorspelen mag, maar winnen niet meer)
+  if (G.players.some(p => p.won && p.team !== G.team)) return;
   const k = reachedVictory(G.opts.victories, victoryFacts());
-  if (!k) return;
-  G.won = true;
-  G.wonBy = k;
-  store.uiDirty = true;
+  if (k) winWith(k);
+}
+
+/** Gewonnen met doel `k`: jij en je teamgenoten zien het eindscherm. De andere teams hebben dan verloren. */
+export function winWith(k: string): void {
   // Bij een nieuw tijdperk eerst even de banner laten zien (en bij de sterrenpoort het licht), dan pas het eindscherm
-  endGame(true, k === 'age' || k === 'stargate' ? 2600 : 800);
+  const delay = k === 'age' || k === 'stargate' ? 2600 : 800;
+  eachTeammate(() => {
+    G.won = true;
+    G.wonBy = k;
+    store.uiDirty = true;
+    out.gameOver(true, delay);
+  });
+  asEach(opponents(), () => out.gameOver(false, delay));
 }
 
 /**
@@ -73,6 +84,5 @@ function checkFullVictoryAfterShort() {
   if (!fullGoals.length) return;
   const k = reachedVictory(fullGoals, victoryFacts());
   if (!k) return;
-  store.uiDirty = true;
-  upgradeWin(k, 2600);
+  winWith(k);
 }

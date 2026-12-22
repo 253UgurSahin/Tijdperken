@@ -7,44 +7,28 @@ import { B } from '../data/buildings';
 import { NODES } from '../data/nodes';
 import { RES } from '../data/resources';
 import { UNITS } from '../data/units';
-import { burst, fxRing } from '../game/fx';
-import { formationMove } from '../game/army';
-import { buyChunk, canBuyChunk, tryPlace } from '../game/placement';
-import { G, bById, sel } from '../game/state';
-import { walkTo } from '../game/villagers';
+import { fxRing } from '../game/fx';
+import { canBuyChunk } from '../game/placement';
+import { G, bById } from '../game/state';
+import { sel } from '../core/sel';
 import { mouse } from './input';
+import { placeHere } from './placing';
 import { proj, s2iso, s2t } from '../render/camera';
 import { nearScreen, pickGroup } from '../render/picking';
 import { BG3, CG3 } from '../render/sync';
 import { RG3 } from '../render/rivals3d';
-import { landOwner, orderRivalAttack, rbById, rivalById } from '../game/rivals';
-import { confirmSurprise, surpriseTarget } from '../game/diplomacy';
+import { landOwner, rbById, rivalById } from '../game/rivals';
+import { surpriseTarget } from '../game/diplomacy';
 import { RIVAL } from '../data/rivals';
 import { setExpand, toast } from '../ui/hud';
-import { demolish } from '../ui/inspector';
+import { give } from '../ui/send';
+import { confirmSurprise } from '../ui/surprise';
 import { canDemolish, noDemolishText } from '../game/wonders';
-import { markRoadsChanged } from '../game/roads';
 import { bmap, inb, isUnl, node, nodeVis, road, walkable } from '../world/world';
 import { VH, VW } from '../render/scene';
 
 export const selVills = () => G.vs.filter(v => sel.vs.has(v.id));
 export const selUnits = () => G.us.filter(u => sel.us.has(u.id));
-export function resetV(v: Villager) {
-  if (v.hidden) {
-    v.hidden = false;
-    const b = bById.get(v.shelter!);
-    if (b) {
-      v.x = b.x + 0.5;
-      v.y = b.y + B[b.type].size + 0.2;
-    }
-  }
-  v.tgt = null;
-  v.path = null;
-  v.state = 'idle';
-  v.wait = 0;
-  v.prefSite = null;
-  v.keep = null;
-}
 const LIFT = (e: Mobile): number =>
   e.kind === 'u' ? (UNITS[e.k].fly ? 1 : 0.35) : e.kind === 'f' ? (e.air ? 1 : 0.35) : 0.35;
 export const villAt = (X: number, Y: number) => nearScreen(G.vs, X, Y, 16, LIFT);
@@ -92,90 +76,85 @@ export function clearSel() {
   sel.rivalUnit = null;
   store.demolishArm = 0;
 }
+/** Wie of wat er niet meer is (gesneuveld, afgebroken, veroverd), gaat ook uit de selectie. */
+export function pruneSelection(): void {
+  if (sel.vs.size) keepLiving(sel.vs, G.vs);
+  if (sel.us.size) keepLiving(sel.us, G.us);
+  if (sel.b !== null && !bById.has(sel.b)) sel.b = null;
+  if (sel.camp !== null && !G.camps.some(c => c.id === sel.camp && c.alive)) sel.camp = null;
+  if (sel.rb !== null && !rbById.has(sel.rb)) sel.rb = null;
+  if (sel.rival !== null && !G.rivals.some(r => r.id === sel.rival && !r.dead)) {
+    sel.rival = null;
+    sel.rivalUnit = null;
+  }
+}
+function keepLiving(ids: Set<number>, living: { id: number }[]): void {
+  const alive = new Set(living.map(e => e.id));
+  for (const id of ids) if (!alive.has(id)) ids.delete(id);
+}
+/** Rechtsklik (of tik) met een selectie: soldaten en dorpelingen doen wat bij die plek past. */
 function command(X: number, Y: number, tx: number, ty: number) {
-  const us = selUnits(),
-    vs = selVills();
+  const us = [...sel.us],
+    vs = [...sel.vs];
   let did = false;
   if (us.length) {
-    const f = foeAt(X, Y),
-      c = !f && campAt(X, Y),
-      rb = !f && !c && rbAt(X, Y);
-    if (f || c || rb) {
-      // Een van de drie is er zeker (zie de regel hierboven)
-      const target = (f || c || rb) as Foe | Camp | RivalBuilding;
-      // Soldaten van een bondgenoot die jou helpen, val je niet aan
-      if (f && f.helper) {
-        toast(
-          `Deze soldaten van ${RIVAL[rivalById(f.rival)?.k as string]?.n || 'je bondgenoot'} helpen jou.`,
-        );
-        return true;
-      }
-      // Zonder oorlog is dit een verrassingsaanval: eerst een waarschuwing, pas de tweede klik valt aan
-      const rival = surpriseTarget(target);
-      if (rival && !confirmSurprise(rival)) return true;
-      // Een gebouw van een rivaal: ze blijven daarna in hun stad (zie game/rivals.ts)
-      if (rb) orderRivalAttack(us, rb);
-      else
-        for (const u of us) {
-          u.tgt = target;
-          u.order = 'attack';
-          u.path = null;
-        }
-      const s = rb ? B[rb.type].size / 2 : 1;
-      fxRing(f ? f.x : target.x + s, f ? f.y : target.y + s, '#c0473b');
-      toast(`${us.length} ${us.length === 1 ? 'eenheid valt' : 'eenheden vallen'} aan.`);
-      did = true;
-    } else {
-      // Lopen; met meer soldaten in formatie (zie game/army.ts)
-      formationMove(us, tx, ty, 'move');
-      fxRing(tx, ty, '#ffffff');
-      did = true;
-    }
+    const answer = commandSoldiers(us, X, Y, tx, ty);
+    if (answer === 'wait') return true; // eerst een waarschuwing: nog niets doen
+    did = true;
   }
-  if (vs.length) {
-    const ix = Math.floor(tx),
-      iy = Math.floor(ty),
-      b = bAtScreen(X, Y);
-    if (b && !b.done) {
-      vs.forEach(v => {
-        resetV(v);
-        v.job = 'build';
-        v.prefSite = b;
-      });
-      toast(`${vs.length} × naar de bouwplaats.`);
-      did = true;
-    } else if (b && b.type === 'farm') {
-      vs.forEach(v => {
-        resetV(v);
-        v.job = 'food';
-        v.keep = { k: 'farm', b };
-      });
-      toast(`${vs.length} × naar de akker.`);
-      did = true;
-    } else {
-      const i = iy * W + ix;
-      if (inb(ix, iy) && nodeVis(i) && !NODES[node[i]].pump && isUnl(ix, iy)) {
-        const r = NODES[node[i]].res;
-        vs.forEach(v => {
-          resetV(v);
-          v.job = r;
-          v.keep = { k: 'node', i };
-        });
-        toast(`${vs.length} × naar ${RES[r].n.toLowerCase()}.`);
-        did = true;
-      } else if (walkable(ix, iy)) {
-        vs.forEach(v => {
-          resetV(v);
-          walkTo(v, ix, iy, 'hold');
-        });
-        did = true;
-      }
-    }
-    if (did) fxRing(ix + 0.5, iy + 0.5, '#ffffff');
+  if (vs.length && commandWorkers(vs, X, Y, tx, ty)) {
+    did = true;
+    fxRing(Math.floor(tx) + 0.5, Math.floor(ty) + 0.5, '#ffffff');
   }
   if (did) sfx('tick');
   store.uiDirty = true;
   return did;
+}
+/** Soldaten: aanvallen wat er staat, of anders erheen lopen. 'wait' als er eerst een tweede klik nodig is. */
+function commandSoldiers(us: number[], X: number, Y: number, tx: number, ty: number): 'done' | 'wait' {
+  const f = foeAt(X, Y),
+    c = !f && campAt(X, Y),
+    rb = !f && !c && rbAt(X, Y),
+    target: Foe | Camp | RivalBuilding | null | undefined | false = f || c || rb;
+  if (!target) {
+    // Lopen; met meer soldaten in formatie (zie game/army.ts)
+    give({ c: 'move', us, x: tx, y: ty, mode: 'move' });
+    fxRing(tx, ty, '#ffffff');
+    return 'done';
+  }
+  // Soldaten van een bondgenoot die jou helpen, val je niet aan
+  if (f && f.helper) {
+    toast(`Deze soldaten van ${RIVAL[rivalById(f.rival)?.k as string]?.n || 'je bondgenoot'} helpen jou.`);
+    return 'wait';
+  }
+  // Zonder oorlog is dit een verrassingsaanval: eerst een waarschuwing, pas de tweede klik valt aan
+  const rival = surpriseTarget(target);
+  if (rival && !confirmSurprise(rival)) return 'wait';
+  give({ c: 'attack', us, kind: f ? 'foe' : c ? 'camp' : 'rival', id: target.id });
+  const s = f ? 0 : rb ? B[rb.type].size / 2 : 1;
+  fxRing(target.x + s, target.y + s, '#c0473b');
+  toast(`${us.length} ${us.length === 1 ? 'eenheid valt' : 'eenheden vallen'} aan.`);
+  return 'done';
+}
+/** Dorpelingen: bouwen, op de akker werken, verzamelen of erheen lopen. Geeft false als er niets te doen valt. */
+function commandWorkers(vs: number[], X: number, Y: number, tx: number, ty: number): boolean {
+  const ix = Math.floor(tx),
+    iy = Math.floor(ty),
+    i = iy * W + ix,
+    b = bAtScreen(X, Y);
+  if (b && !b.done) {
+    give({ c: 'buildAt', vs, b: b.id });
+    toast(`${vs.length} × naar de bouwplaats.`);
+  } else if (b && b.type === 'farm') {
+    give({ c: 'farmAt', vs, b: b.id });
+    toast(`${vs.length} × naar de akker.`);
+  } else if (inb(ix, iy) && nodeVis(i) && !NODES[node[i]].pump && isUnl(ix, iy)) {
+    give({ c: 'gatherAt', vs, i });
+    toast(`${vs.length} × naar ${RES[NODES[node[i]].res].n.toLowerCase()}.`);
+  } else if (walkable(ix, iy)) {
+    give({ c: 'walkTo', vs, x: ix, y: iy });
+  } else return false;
+  return true;
 }
 export function leftClick(sx: number, sy: number, shift: boolean, ctrl?: boolean) {
   const [X, Y] = s2iso(sx, sy),
@@ -186,27 +165,21 @@ export function leftClick(sx: number, sy: number, shift: boolean, ctrl?: boolean
     const cx = ix >> 4,
       cy = iy >> 4;
     const rival = inb(ix, iy) && landOwner(cy * CN + cx);
-    if (inb(ix, iy) && canBuyChunk(cx, cy)) buyChunk(cx, cy);
+    if (inb(ix, iy) && canBuyChunk(cx, cy)) give({ c: 'buyLand', cx, cy });
     else if (rival) toast(`Dit land is van ${RIVAL[rival.k].n}. Verwoest hun stamhuis om het te veroveren.`);
     else toast('Kies een gemarkeerd gebied dat aan je land grenst.');
     return;
   }
   if (store.placing) {
-    tryPlace(shift);
+    placeHere(shift);
     return;
   }
   if (store.demoMode) {
     const b = bAtScreen(X, Y);
     // Het stamhuis, een af wereldwonder en een sterrenpoort die oplaadt breek je niet af (zie canDemolish)
-    if (b && canDemolish(b)) {
-      demolish(b);
-      sfx('boom');
-    } else if (inb(ix, iy) && road[iy * W + ix]) {
-      road[iy * W + ix] = 0;
-      markRoadsChanged();
-      burst(ix + 0.5, iy + 0.5, '#8a7a62');
-      sfx('tick');
-    } else if (b) toast(noDemolishText(b), 'bad');
+    if (b && canDemolish(b)) give({ c: 'demolish', b: b.id });
+    else if (inb(ix, iy) && road[iy * W + ix]) give({ c: 'roadRemove', i: iy * W + ix });
+    else if (b) toast(noDemolishText(b), 'bad');
     return;
   }
   if (store.cmdMode && sel.us.size) {
@@ -331,7 +304,7 @@ export function rightClick(sx: number, sy: number) {
   }
   const b = sel.b && bById.get(sel.b);
   if (b && B[b.type].train) {
-    b.rally = { x: tx, y: ty };
+    give({ c: 'rally', b: b.id, x: tx, y: ty });
     fxRing(tx, ty, '#ffffff');
     toast('Verzamelpunt gezet.');
     return;
@@ -340,9 +313,9 @@ export function rightClick(sx: number, sy: number) {
   store.uiDirty = true;
 }
 function issueOrder(mode: 'amove' | 'patrol', tx: number, ty: number) {
-  const us = selUnits(),
+  const us = [...sel.us],
     n = us.length;
-  formationMove(us, tx, ty, mode);
+  give({ c: 'move', us, x: tx, y: ty, mode });
   fxRing(tx, ty, mode === 'amove' ? '#e3584a' : '#e2b92c');
   toast(
     mode === 'amove'

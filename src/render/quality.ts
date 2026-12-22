@@ -14,6 +14,7 @@ import { precompileNightShaders } from './lighting';
 import { G } from '../game/state';
 import { darkness } from '../game/time';
 import { CART_CAP } from '../data/carts';
+import { setCartLimit } from '../game/carts';
 
 /** Eén kwaliteitsstand: naam, resolutie-factor, maximum aantal pixels, schaduwen en nabewerking. */
 interface QualityLevel extends PostSettings {
@@ -183,7 +184,7 @@ function apply(name: string, later?: boolean) {
     }
   }
   configurePost(L);
-  setMaterialsOn(L.materials);
+  setMaterialsOn(L.materials, R3);
   setScatterDensity(L.scatter);
   setFineDetail(L.fine);
   setNodeDetail(L.fine, L.lushTrees);
@@ -197,13 +198,9 @@ function apply(name: string, later?: boolean) {
     else precompileNightShaders();
   }
   lampCount = L.lamps;
+  setCartLimit(L.carts);
   if (later) requestResize();
   else resize();
-}
-
-/** Hoeveel karren er tegelijk mogen rijden bij de beeldkwaliteit van nu. */
-export function qualityCarts(): number {
-  return (level === 'custom' ? customLevel() : LEVELS[level] || LEVELS.mid).carts;
 }
 
 /** Kies de kwaliteit uit de instelling (bij opstarten en als de speler hem verandert). */

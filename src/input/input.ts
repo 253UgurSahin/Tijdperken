@@ -4,20 +4,12 @@ import { store } from '../core/store';
 import { setSound, sfx, sndOn } from '../audio/sound';
 import { CS, TAU } from '../config';
 import { B } from '../data/buildings';
-import { demolishLine, placeLine } from '../game/placement';
-import { G, bById, sel } from '../game/state';
+import { demolishRow, placeRow } from './placing';
+import { G, bById } from '../game/state';
+import { sel } from '../core/sel';
 import { canDemolish, noDemolishText } from '../game/wonders';
 import { CUR } from './cursors';
-import {
-  boxSelect,
-  clearSel,
-  leftClick,
-  rightClick,
-  selectSameType,
-  selUnits,
-  unitAt,
-  villAt,
-} from './selection';
+import { boxSelect, clearSel, leftClick, rightClick, selectSameType, unitAt, villAt } from './selection';
 import {
   TURN_STEP,
   centerOn,
@@ -40,6 +32,7 @@ import { assignGroup, selectGroup } from '../ui/army';
 import { $, isCompact } from '../util/dom';
 import { clamp, dist } from '../util/math';
 import { SET } from '../core/settings';
+import { give } from '../ui/send';
 
 export const mouse = { sx: 0, sy: 0, X: 0, Y: 0, tx: 0, ty: 0, in: false, moved: true, touch: false };
 /** Wat je met de muis of vinger aan het doen bent op de kaart. */
@@ -281,8 +274,8 @@ cv.addEventListener('pointerup', e => {
   else if (drag.mode === 'line' && store.demoMode) {
     // Eén tegel: gewoon een klik (gebouw, muur of weg); een strook: alle paden en muren erlangs weg
     if (drag.t0[0] === drag.t1[0] && drag.t0[1] === drag.t1[1]) leftClick(sx, sy, drag.shift, drag.ctrl);
-    else demolishLine(drag.t0, drag.t1);
-  } else if (drag.mode === 'line' && store.placing) placeLine(drag.t0, drag.t1);
+    else demolishRow(drag.t0, drag.t1);
+  } else if (drag.mode === 'line' && store.placing) placeRow(drag.t0, drag.t1);
   drag = null;
   cv.style.cursor = CUR.def;
 });
@@ -427,13 +420,7 @@ addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey) assignGroup(g);
     else selectGroup(g, e.shiftKey);
   } else if (k === 's' && !e.ctrlKey && sel.us.size) {
-    selUnits().forEach(u => {
-      u.tgt = null;
-      u.order = 'guard';
-      u.path = null;
-      u.gx = u.x;
-      u.gy = u.y;
-    });
+    give({ c: 'stop', us: [...sel.us] });
     sfx('tick');
   } else if (k === 'h' || k === '?') showHelp();
   else if (k === 'e') setExpand(!store.expandMode);

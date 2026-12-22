@@ -1,20 +1,19 @@
 // De finale in het spel: de sterrenpoort laadt twee nachten op terwijl iedereen aanvalt. Daarna win je.
 import type { Building } from '../types';
 import { store } from '../core/store';
-import { sfx } from '../audio/sound';
 import { DAYLEN } from '../config';
 import { FINALE_RAID_MUL, FINALE_SIDES, chargeHours, nightsLeft, resetCharge } from '../data/finale';
 import { attackSize, homeGuard } from '../data/rivals';
 import { VICTORY } from '../data/victories';
 import { burst, floater, fxRing } from './fx';
-import { raidSize } from './military';
+import { forMe, raidSize } from './military';
 import { dayPace } from './mods';
 import { launchAttack, rivalArmy, rivalUnitsFor, spawnRivalUnit } from './rivals';
 import { G } from './state';
 import { bMaxHp } from './upgrades';
 import { checkVictory } from './victory';
-import { showFinaleBanner } from '../ui/finale';
-import { note, toast } from '../ui/hud';
+import { note, out, sfx, toast } from './signals';
+import { noteMates, tellOpponents } from './tell';
 
 /** Laadt de poort nu op? Dan komen er elke nacht grotere aanvallen (zie game/time.ts en game/military.ts). */
 export const isCharging = (): boolean => !!(G && G.finale && !G.finale.done && G.finale.need > 0);
@@ -53,7 +52,7 @@ export function startFinale(gate: Building): void {
   fxRing(gate.x + 1, gate.y + 1, '#c9b6ff');
   // De regels van de finale staan groot in beeld (een melding is te snel weg), en daarna in het logboek
   if (G.peaceful) {
-    showFinaleBanner([
+    out.finaleBanner([
       `Na ${nights} nachten gaat hij open, bij zonsopgang`,
       'Er komen geen aanvallen: bouw gerust verder',
     ]);
@@ -67,14 +66,21 @@ export function startFinale(gate: Building): void {
     ];
     if (rivals) lines.push(rivalLine);
     lines.push('Verwoest? Dan opnieuw beginnen · herstel hem op tijd');
-    showFinaleBanner(lines);
+    out.finaleBanner(lines);
     toast(
       `De sterrenpoort laadt op! Houd ${nights} nachten stand: elke nacht een aanval, ${FINALE_RAID_MUL}× zo groot, uit ${FINALE_SIDES} richtingen.${rivals ? ` ${rivalLine}.` : ''}`,
       'age',
     );
   }
   sfx('finale');
-  store.finaleFlash = performance.now(); // een lichtflits in de wereld (zie render/finalefx.ts)
+  out.finaleFlash(); // een lichtflits in de wereld (zie render/finalefx.ts)
+  const at: [number, number] = [gate.x + 1, gate.y + 1];
+  noteMates(`De sterrenpoort van ${G.name} laadt op. Help hem ${nights} nachten heel te houden!`, 'age', at);
+  tellOpponents(
+    `De sterrenpoort van ${G.name} laadt op! Verwoest hem binnen ${nights} nachten, anders winnen ze.`,
+    'bad',
+    at,
+  );
   store.uiDirty = true;
 }
 
@@ -130,7 +136,7 @@ function gateOpens(): void {
   G.finale!.hours = G.finale!.need;
   let fled = 0;
   for (const f of G.foes) {
-    if (f.camp || f.retreat) continue;
+    if (f.camp || f.retreat || !forMe(f)) continue;
     if (f.rival && f.mode !== 'march' && f.mode !== 'raid') continue; // thuis of al op weg naar huis
     // Soldaten van rivalen gaan naar huis zodra hun aanvalstijd om is (zie game/rivals.ts)
     if (f.rival) f.until = G.t;
@@ -148,7 +154,7 @@ function gateOpens(): void {
   }
   toast(`De zon komt op en de sterrenpoort gaat open!${fled ? ' De aanvallers vluchten.' : ''}`, 'good');
   sfx('charged');
-  store.finaleFlash = performance.now();
+  out.finaleFlash();
   store.uiDirty = true;
   checkVictory();
 }

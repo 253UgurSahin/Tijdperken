@@ -3,10 +3,10 @@ import type { Cost } from '../types';
 import { AGES } from '../data/ages';
 import { RES } from '../data/resources';
 import { G } from '../game/state';
-import { fmt, fmtShort, gem } from './textformat';
+import { fmt, fmtShort, gem } from '../util/textformat';
 
 // De pure tekst-hulpjes staan in textformat.ts; hier opnieuw uitgevoerd zodat bestaande imports blijven werken.
-export { fmt, fmtDec, fmtShort, gem, hy, SHAPE } from './textformat';
+export { fmt, fmtDec, fmtShort, gem, hy, SHAPE } from '../util/textformat';
 
 export const TOUCH = matchMedia('(pointer:coarse)').matches;
 /** Een tijdperk met het goede lidwoord, voor midden in een zin: "de bronstijd", maar "het dronetijdperk". */

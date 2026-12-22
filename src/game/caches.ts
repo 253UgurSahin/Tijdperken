@@ -18,6 +18,7 @@ import { dist } from '../util/math';
 import { updateCharm } from './charm';
 import { updateCoverage } from './coverage';
 import { amt, claims, isUnl, node, nodeLists } from '../world/world';
+import { ownPerPlayer } from './perplayer';
 
 /** Een centrale gaat aan of uit: de voorraad stroom meteen bijwerken, zodat de volgende centrale dat ook ziet. */
 export const adjustPowerSup = (delta: number): void => {
@@ -40,10 +41,55 @@ export let lights: { x: number; y: number; r: number; warm: boolean }[] = [],
   /** Zoveel verbruiken je werkende gebouwen per minuut; bij voedsel ook wat je volk en leger eten. */
   usePerMin: Record<string, number> = {},
   /** Hoeveel je van elke grondstof op voorraad wilt hebben (zie wantedStock in data/economy.ts). */
-  wanted: Record<string, number> = {};
-/** Hoeveel dorpelingen op weg zijn naar elke bouwplaats en akker (op id). */
-export const siteCnt = new Map<number, number>(),
+  wanted: Record<string, number> = {},
+  /** Hoeveel dorpelingen op weg zijn naar elke bouwplaats en akker (op id). */
+  siteCnt = new Map<number, number>(),
   farmCnt = new Map<number, number>();
+/** De tegels waar deze speler dorpelingen naartoe stuurde (zie claimNode). */
+let claimed: number[] = [];
+
+ownPerPlayer({
+  fresh: () => ({
+    lights: [] as typeof lights,
+    powerRatio: 1,
+    powerSup: 0,
+    powerDem: 0,
+    avail: {},
+    wr: {},
+    demand: {},
+    goal: {},
+    usePerMin: {},
+    wanted: {},
+    siteCnt: new Map<number, number>(),
+    farmCnt: new Map<number, number>(),
+    claimed: [] as number[],
+  }),
+  take: () => ({
+    lights,
+    powerRatio,
+    powerSup,
+    powerDem,
+    avail,
+    wr,
+    demand,
+    goal,
+    usePerMin,
+    wanted,
+    siteCnt,
+    farmCnt,
+    claimed,
+  }),
+  put(own) {
+    ({ lights, powerRatio, powerSup, powerDem, avail, wr, demand, goal, usePerMin, wanted } = own);
+    ({ siteCnt, farmCnt, claimed } = own);
+  },
+});
+
+/** Er gaat een dorpeling naar bron i: zo verdelen ze zich over de bronnen. */
+export function claimNode(i: number): void {
+  claims[i] = Math.min(255, claims[i] + 1);
+  claimed.push(i);
+}
 /** Hoeveel stroom centrale b levert als hij draait. Alleen voor gebouwen met `gen` (een centrale). */
 export const genPower = (b: Building): number => B[b.type].gen!.power * bRate(b) * mul('power') * roadRate(b);
 /**
@@ -95,7 +141,8 @@ export function computeCaches(): void {
       warm: b.type === 'campfire' || b.type === 'lantern' || (b.type === 'townhall' && G.age < 5),
     });
   }
-  claims.fill(0);
+  for (const i of claimed) claims[i] = 0;
+  claimed = [];
   wr = {};
   siteCnt.clear();
   farmCnt.clear();
@@ -103,7 +150,7 @@ export function computeCaches(): void {
     if (v.hidden) continue;
     const t = v.tgt;
     if (t) {
-      if (t.k === 'node') claims[t.i] = Math.min(255, claims[t.i] + 1);
+      if (t.k === 'node') claimNode(t.i);
       else if (t.k === 'farm') farmCnt.set(t.b.id, (farmCnt.get(t.b.id) || 0) + 1);
       else if (t.k === 'site') siteCnt.set(t.b.id, (siteCnt.get(t.b.id) || 0) + 1);
     }
