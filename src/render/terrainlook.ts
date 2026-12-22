@@ -5,10 +5,12 @@ import * as T3 from 'three';
 import { H, W, onMapSize } from '../config';
 import { NODES } from '../data/nodes';
 import { B } from '../data/buildings';
+import { allBuildings } from '../game/players';
 import { G } from '../game/state';
 import { GROUND_COLOUR, GROUND_NORMAL, GROUND_PARS, GROUND_ROUGHNESS } from './groundshader';
 import { LAND_MAPS } from './landmap';
 import { MATERIAL_UNIFORMS, useMaterials } from './matload';
+import { PAVED, rebuildPaving } from './paving';
 import { DETAIL } from './textures';
 import { R3 } from './scene';
 import { WMAT } from './water';
@@ -113,6 +115,7 @@ export function updateGroundShade(now: number, heightOf: (b: Building) => number
   if (x1 < x0 || y1 < y0) return;
   // De erven ook: die reiken tot 2 tegels buiten een gebouw, dus een wat groter stuk
   rebuildYards(x0 - 2, y0 - 2, x1 + 2, y1 + 2);
+  rebuildPaving(x0 - 1, y0 - 1, x1 + 1, y1 + 1);
   // 1. De schaduw op die tegels zelf: eerst leeg, dan bomen, rotsen en gebouwen erin
   for (let sy = y0 * SH; sy < (y1 + 1) * SH; sy++)
     raw.fill(0, (sy + 1) * RW + x0 * SH + 1, (sy + 1) * RW + (x1 + 1) * SH + 1);
@@ -124,7 +127,7 @@ export function updateGroundShade(now: number, heightOf: (b: Building) => number
       const v = NODE_SHADE[NODES[t].k] ?? 0.3;
       if (v) putTile(x, y, v);
     }
-  for (const b of G.bs) {
+  for (const b of allBuildings()) {
     const d = B[b.type],
       bx1 = b.x + d.size - 1,
       by1 = b.y + d.size - 1;
@@ -152,22 +155,28 @@ export function updateGroundShade(now: number, heightOf: (b: Building) => number
 }
 
 // Materialen met een eenvoudige en een fijne versie: het water, en de grond (via dressTerrain)
-const FINE = [WMAT];
-/** Fijne details aan (middel/hoog) of uit (laag). */
-export function setFineDetail(on: boolean) {
-  for (const m of FINE) {
-    // Let op: de define is een lege tekst (''), dus kijken óf hij er is, niet naar zijn waarde
-    if ('FINE_DETAIL' in m.defines === on) continue;
-    if (on) m.defines.FINE_DETAIL = '';
-    else delete m.defines.FINE_DETAIL;
-    m.needsUpdate = true;
-  }
+const FINE: T3.MeshStandardMaterial[] = [WMAT];
+// De grond zelf: die heeft daarbovenop nog een rijke versie voor een goede videokaart
+const GROUNDS: T3.MeshStandardMaterial[] = [];
+/** Zet een schakelaar (een 'define') in de shader van een materiaal aan of uit. */
+function setSwitch(m: T3.MeshStandardMaterial, name: string, on: boolean): void {
+  // Let op: de define is een lege tekst (''), dus kijken óf hij er is, niet naar zijn waarde
+  if (name in m.defines === on) return;
+  if (on) m.defines[name] = '';
+  else delete m.defines[name];
+  m.needsUpdate = true;
+}
+/** Fijne details aan (middel/hoog) of uit (laag), en de rijkste grond (alleen hoog). */
+export function setFineDetail(on: boolean, rich: boolean): void {
+  for (const m of FINE) setSwitch(m, 'FINE_DETAIL', on);
+  for (const m of GROUNDS) setSwitch(m, 'TP_RICH', rich);
 }
 
 /** Laat de grond tekenen door groundshader.ts (op een MeshStandardMaterial). */
 export function dressTerrain(mat: T3.MeshStandardMaterial) {
   mat.defines = mat.defines || {};
   FINE.push(mat);
+  GROUNDS.push(mat);
   mat.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, LAND_MAPS, MATERIAL_UNIFORMS, {
       uDetail: { value: DETAIL },
@@ -175,6 +184,7 @@ export function dressTerrain(mat: T3.MeshStandardMaterial) {
       uSnowCover: SNOW_COVER,
       uAutumn: LEAF_LITTER,
       uWear: WEAR,
+      uPaved: PAVED,
       uRainWet: RAIN_WET,
     });
     shader.vertexShader =

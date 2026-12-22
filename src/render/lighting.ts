@@ -3,6 +3,7 @@ import * as T3 from 'three';
 import { store } from '../core/store';
 import { SET } from '../core/settings';
 import { lights } from '../game/caches';
+import { allBuildings } from '../game/players';
 import { G } from '../game/state';
 import { chargeFrac } from '../data/finale';
 import { isCharging } from '../game/finale';
@@ -290,7 +291,7 @@ const isLitHome = (b: Building) => b.done && !!B[b.type].pop;
 function doorSpills(dk: number) {
   const [evening, night] = litShares(G.clock);
   if (evening * night <= 0) return;
-  const homes = nearestK(G.bs, cam.x, cam.y, camDist() * 1.1, MAX_DOORS, nearHomes, isLitHome);
+  const homes = nearestK(allBuildings(), cam.x, cam.y, camDist() * 1.1, MAX_DOORS, nearHomes, isLitHome);
   for (const b of homes) {
     const s = B[b.type].size;
     // (het midden van het huis: daar staat het model, en daarmee rekent ook de raam-shader)

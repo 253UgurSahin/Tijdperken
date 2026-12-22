@@ -24,6 +24,7 @@ import {
   mk,
   paint,
   type StackStyle,
+  withTeamColour,
 } from './kit';
 import { BOSS_SCALE } from '../data/bosses';
 import { aimTurrets, findTurrets, type TurretState } from './turrets';
@@ -48,6 +49,7 @@ import { buildTerrain } from './terrain';
 import { dirtyGround, node, road } from '../world/world';
 import { groundChanged, shadeAll, shadeChanged } from './terrainlook';
 import { miniChanged } from './minimap';
+import { allBuildings, manyPlayers } from '../game/players';
 import { landSig, rivalColour } from '../game/rivals';
 import { darkness } from '../game/time';
 import { CONV_ACT } from '../game/buildings';
@@ -660,25 +662,31 @@ export function syncBuildings() {
   startFireFrame();
   lodBuildings();
   startViewFrame();
-  for (const b of G.bs) {
+  // Speel je samen, dan heeft elk dorp zijn eigen kleur (vlaggen en vaandels) en zijn eigen tijdperk
+  const together = manyPlayers();
+  for (const b of allBuildings()) {
     const d = B[b.type],
-      s = d.size;
+      s = d.size,
+      village = G.players[b.owner] ?? G,
+      age = village.age;
     seen.add(b.id);
     const key =
       b.type +
       '|' +
-      (b.type === 'townhall' ? G.age : '') +
+      (b.type === 'townhall' ? age : '') +
       '|' +
       (b.done ? 1 : 0) +
       '|' +
       (d.wall ? wallMask(b) : '') +
       '|' +
-      (d.pop && b.type !== 'townhall' ? homeGradeOf(b) : '');
+      (d.pop && b.type !== 'townhall' ? homeGradeOf(b) : '') +
+      '|' +
+      (together ? village.colour : '');
     let r = bRec.get(b.id);
     if (!r || r.key !== key) {
       // Net opgeleverd, of het stamhuis krijgt het uiterlijk van een nieuw tijdperk: dan veert het even op
       const justFinished = r && !r.done && b.done;
-      const newLook = r && r.done && b.done && b.type === 'townhall' && r.key.split('|')[1] !== String(G.age);
+      const newLook = r && r.done && b.done && b.type === 'townhall' && r.key.split('|')[1] !== String(age);
       // Een huis dat groeit of vervalt (zie game/houses.ts) veert ook op, zodat je de verandering ziet. Alleen
       // als het spel dat meldde (een nieuwe pop_t): een geladen opslag blijft zo stil.
       const newGrade =
@@ -689,8 +697,10 @@ export function syncBuildings() {
         disposeMerged(r.g);
       }
       const g = new T3.Group(),
-        m = makeBuilding(b.type, G.age, b),
-        coarse = makeBuilding(b.type, G.age, b, false);
+        [m, coarse] = withTeamColour(together ? village.colour : null, () => [
+          makeBuilding(b.type, age, b),
+          makeBuilding(b.type, age, b, false),
+        ]);
       g.add(m, coarse);
       // Van ver zie je de grove versie; dichtbij de fijne (zie lodBuildings)
       m.visible = !farLod;
@@ -699,7 +709,7 @@ export function syncBuildings() {
       const box = new T3.Box3().setFromObject(m);
       const h = Math.max(0.3, box.max.y);
       // In aanbouw: steigers, vloer en bouwmateriaal (buiten de wissel tussen fijn en grof om)
-      if (!b.done) scaffold(g, s, Math.max(0.6, h * 0.85), G.age, b.id);
+      if (!b.done) scaffold(g, s, Math.max(0.6, h * 0.85), age, b.id);
       g.traverse(o => {
         o.userData.bid = b.id;
       });

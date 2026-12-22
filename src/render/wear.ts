@@ -3,6 +3,7 @@
 import * as T3 from 'three';
 import { H, W, onMapSize } from '../config';
 import { B } from '../data/buildings';
+import { allBuildings } from '../game/players';
 import { G } from '../game/state';
 import {
   addStep,
@@ -106,7 +107,7 @@ export function rebuildYards(x0: number, y0: number, x1: number, y1: number): vo
   y1 = Math.min(H - 1, y1);
   if (x1 < x0 || y1 < y0) return;
   clearYards(grid, x0, y0, x1, y1);
-  for (const b of G.bs) {
+  for (const b of allBuildings()) {
     const d = B[b.type];
     // Akkers, muren, wegen, sfeer en lantaarns krijgen geen erf (een akker is zelf al aarde)
     if (b.type === 'farm' || d.wall || d.road || d.cat === 'deco' || d.cat === 'light') continue;

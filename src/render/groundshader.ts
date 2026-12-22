@@ -48,6 +48,7 @@ uniform sampler2D uRoads;    // hoe dicht bij een weg
 uniform sampler2D uOwner;    // van wie het gebied is
 uniform sampler2D uShade;    // schaduw rond gebouwen en onder bomen
 uniform sampler2D uWear;     // platgelopen plekken
+uniform sampler2D uPaved;    // bestrating rond gebouwen: kinderkopjes en stoeptegels
 uniform vec2 uMapSize;
 uniform float uChunks;
 uniform float uSnowCover;
@@ -92,10 +93,14 @@ const WHAT_IS_HERE = `
     float patchy = dA.a;
     vec2 wobble = dA.ga - 0.5;
   #endif
-  vec2 near = wp + wobble * 2.2 + (dA.ag - 0.5) * 0.35;
+  // Drie maten ruis over elkaar: grote bochten, kleine bochten en rafels
+  vec2 bend = vec2(macro, texture2D(uDetail, wp.yx * 0.037 + 0.17).a) - 0.5;
+  vec2 near = wp + bend * 5.5 + wobble * 2.6 + (dA.ag - 0.5) * 0.4;
   vec4 land = texture2D(uLand, near / uMapSize);
   vec4 soil = texture2D(uSoil, near / uMapSize);
   float sandW = soil.r, leafW = soil.g, stoneW = soil.b, saltW = soil.a;
+  // Tussen de bomen groeit ook gras: de bosgrond ligt er in plekken
+  leafW *= smoothstep(0.3, 0.52, patchy * 0.6 + macro * 0.4 + leafW * 0.06);
   float grassW = max(0.0, 1.0 - sandW - leafW - stoneW - saltW);
   // Steil en boven het maaiveld: een kale rotswand
   float steep = (1.0 - smoothstep(0.55, 0.82, vWNrm.y)) * smoothstep(0.12, 0.5, vWPos.y);
@@ -110,7 +115,11 @@ const WHAT_IS_HERE = `
   float pathW = 1.0 - smoothstep(0.24, 0.44, roadGap.x + ragged);
   float cobbleW = 1.0 - smoothstep(0.42, 0.455, roadGap.y + (dB.g - 0.5) * 0.05);
   float streetW = 1.0 - smoothstep(0.455, 0.475, roadGap.z);
-  float hardW = max(cobbleW, streetW);
+  // Bestrating rond gebouwen, met een gebroken rand waar het gras tussen de stenen groeit
+  vec2 paved = texture2D(uPaved, (wp + wobble * 0.35) / uMapSize).rg + (patchy - 0.5) * 0.45 + (dA.g - 0.5) * 0.3;
+  cobbleW = max(cobbleW, smoothstep(0.42, 0.52, paved.x));
+  float tilesW = smoothstep(0.42, 0.52, paved.y);
+  float hardW = max(max(cobbleW, tilesW), streetW);
   // Naast een harde weg is het gras stukgereden
   float verge = 1.0 - smoothstep(0.42, 0.62, min(roadGap.y, roadGap.z) + ragged);
   // Platgelopen aarde rond gebouwen en op paadjes waar vaak gelopen wordt (zie wear.ts), met een rafelrand
@@ -142,6 +151,7 @@ const SIMPLE_COLOUR = `
   float speckle = 0.84 + dA.g * 0.32;
   col = mix(col, vec3(0.5, 0.42, 0.31) * speckle, dirtW * 0.85);
   col = mix(col, vec3(0.56, 0.54, 0.5) * speckle, cobbleW);
+  col = mix(col, vec3(0.58, 0.565, 0.53) * speckle, tilesW);
   col = mix(col, (roadGap.z < 0.32 ? vec3(0.31, 0.31, 0.32) : vec3(0.58, 0.565, 0.53)) * speckle, streetW);
 `;
 
@@ -157,7 +167,7 @@ const REAL_COLOUR = `
     vec2 at = TP_TURN * (wp + wobble * 0.5);
     vec2 stepX = TP_TURN * dFdx(wp), stepY = TP_TURN * dFdy(wp);
     // Hoeveel van elke soort: gras is hier fris en daar droog, heuvels hebben kale plekken met steentjes
-    float dry = smoothstep(0.42, 0.62, macro * 0.65 + patchy * 0.35 + stoneW * 0.35);
+    float dry = smoothstep(0.47, 0.66, macro * 0.65 + patchy * 0.35 + stoneW * 0.25);
     float mixed = (dB.a - 0.5) * 0.9 + (dA.a - 0.5) * 0.5;
     float share[7];
     share[0] = grassW * (1.0 - dry);
@@ -213,7 +223,9 @@ const REAL_COLOUR = `
     if (topK > 0.01) {
       bool hard = hardW > 0.01;
       bool pavement = streetW > 0.5 && roadGap.z > 0.315;
-      float layerR = !hard ? ${layer('aarde')} : streetW > 0.5 ? (pavement ? ${layer('tegel')} : ${layer('asfalt')}) : ${layer('kei')};
+      float layerR = !hard ? ${layer('aarde')}
+        : streetW > 0.5 ? (pavement ? ${layer('tegel')} : ${layer('asfalt')})
+        : tilesW > 0.5 ? ${layer('tegel')} : ${layer('kei')};
       vec2 roadAt = hard ? wp : at, roadX = hard ? dFdx(wp) : stepX, roadY = hard ? dFdy(wp) : stepY;
       vec4 road = tpPhoto(layerR, roadAt, roadX, roadY);
       vec3 roadBumps = tpBumps(layerR, roadAt, roadX, roadY).rgb;

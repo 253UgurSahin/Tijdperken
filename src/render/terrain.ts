@@ -74,7 +74,7 @@ export function buildTerrain() {
     heights[z * (W + 1) + x] = p.getY(k);
   }
   g.computeVertexNormals();
-  updateWaterDepth();
+  updateWaterDepth(heights);
   // Eerst de hele grond (dan lopen de stukken naadloos in elkaar over), daarna in stukken knippen
   for (let z0 = 0; z0 < H; z0 += TERRAIN_PIECE)
     for (let x0 = 0; x0 < W; x0 += TERRAIN_PIECE) TGROUP.add(terrainPiece(g, x0, z0));

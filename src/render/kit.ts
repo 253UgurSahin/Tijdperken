@@ -646,7 +646,23 @@ export const TEAM = '#2f6fd6',
  * rood: rood en groen (bos, gras) zijn voor veel mensen lastig uit elkaar te houden, oranje en blauw niet.
  * `version` telt mee in de sleutel van elk figuur, zodat ze bij het omzetten opnieuw gemaakt worden.
  */
-export const paint = { team: TEAM, foe: FOE, foeBright: '#ff4a3a', version: 0 };
+export const paint = { team: TEAM, foe: FOE, foeBright: '#ff4a3a', version: 0, mark: false };
+/**
+ * Maak iets in de kleur van een speler (`colour`), met op elk gebouw een vaandel erbij (paint.mark). Zonder kleur, als je
+ * alleen speelt, blijft alles zoals het is.
+ */
+export function withTeamColour<T>(colour: string | null, make: () => T): T {
+  if (!colour) return make();
+  const before = paint.team;
+  paint.team = colour;
+  paint.mark = true;
+  try {
+    return make();
+  } finally {
+    paint.team = before;
+    paint.mark = false;
+  }
+}
 export function setColorBlind(on: boolean): void {
   paint.foe = on ? '#d8821e' : FOE;
   paint.foeBright = on ? '#ffb13a' : '#ff4a3a';
@@ -929,22 +945,6 @@ export function props(g: T3.Object3D, size: number, cat: string, seed: number) {
     placed++;
   }
 }
-/** Stoepstenen (twee kleuren om en om) langs de rand van een ondergrond van `size` bij `size`. */
-export function curb(g: T3.Object3D, size: number, c: string) {
-  if (!detail) return;
-  const a = mat(darker(c)),
-    b = mat(lighter(c)),
-    half = size * 0.485,
-    n = Math.max(4, Math.round(size / 0.13));
-  for (let i = 0; i < n; i++) {
-    const t = -half + ((i + 0.5) / n) * size * 0.97,
-      m = i % 2 ? a : b;
-    mk(GB, m, g, t, 0, half, 0.09, 0.045, 0.06);
-    mk(GB, m, g, t, 0, -half, 0.09, 0.045, 0.06);
-    mk(GB, m, g, half, 0, t, 0.06, 0.045, 0.09);
-    mk(GB, m, g, -half, 0, t, 0.06, 0.045, 0.09);
-  }
-}
 export const cy = (
   g: T3.Object3D,
   r: number,
@@ -987,6 +987,14 @@ export function flagpole(g: T3.Object3D, x: number, y: number, z: number, h = 0.
     sp(g, 0.025, C.bronze, x, y + h + 0.01, z);
   }
   return f;
+}
+/** Een vaandel in de kleur van het dorp op de hoek van een gebouw van `size` tegels: zo zie je van wie het is. */
+export function teamBanner(g: T3.Object3D, size: number): void {
+  const at = size * 0.44,
+    h = 0.62 + size * 0.12;
+  cy(g, 0.014, h, C.woodd, -at, 0, at, 5);
+  bx(g, 0.18, 0.02, 0.02, C.woodd, -at, h - 0.05, at + 0.012);
+  bx(g, 0.15, 0.3, 0.012, paint.team, -at, h - 0.36, at + 0.02);
 }
 export function crenel(g: T3.Object3D, w: number, d: number, y: number, c: Paint, n = 4) {
   for (let i = 0; i < n; i++) {

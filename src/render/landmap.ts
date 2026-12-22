@@ -1,7 +1,8 @@
 // De kaarten waaruit de grond getekend wordt: kleur en grondsoort per tegel, waar de wegen lopen en van wie het land is.
 import * as T3 from 'three';
 import { CN, CS, H, W, onMapSize } from '../config';
-import { ownerAt, rivalColour } from '../game/rivals';
+import { NOBODY, manyPlayers, playerOnLand } from '../game/players';
+import { ownerAt, rivalColour, settled } from '../game/rivals';
 import { G } from '../game/state';
 import { distanceToRoad, roadDirection, roadPieces, type RoadPiece } from '../util/roadfield';
 import { BIOME, biome, ground, road } from '../world/world';
@@ -70,18 +71,26 @@ const GRASSY = [0, 0, 0, 0] as const;
 const roadAt = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : road[y * W + x]);
 /** De kleur '#rrggbb' als [r, g, b]. */
 const rgb = (hex: string) => [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16));
-/** De rand om je eigen land. */
-const MY_LAND = [236, 214, 150];
+/** De rand om je eigen land als je alleen speelt. Speel je samen, dan heeft elk dorp zijn eigen kleur. */
+const MY_LAND = '#ecd696';
+/** De kleur van de eigenaar van gebied `c`, of null als het van niemand is. */
+function ownerColour(c: number): string | null {
+  const rival = ownerAt((c % CN) * CS, Math.floor(c / CN) * CS);
+  if (rival) return rivalColour(rival);
+  if (!manyPlayers()) return G.unl[c] === 1 ? MY_LAND : null;
+  const nr = playerOnLand(c);
+  return nr === NOBODY ? null : G.players[nr].colour;
+}
 
 /** Hoe wild tegel (x, y) is: 0 op bewoond land, en vanaf WILD_RAMP tegels daarbuiten 1. */
 function wildnessAt(x: number, y: number): number {
   const cx = x >> 4,
     cy = y >> 4;
-  if (G.unl[cy * CN + cx] === 1 || ownerAt(x, y)) return 0;
+  if (settled(x, y)) return 0;
   let nearest = WILD_RAMP;
   for (let ny = Math.max(0, cy - 1); ny <= Math.min(CN - 1, cy + 1); ny++)
     for (let nx = Math.max(0, cx - 1); nx <= Math.min(CN - 1, cx + 1); nx++) {
-      if (G.unl[ny * CN + nx] !== 1) continue;
+      if (!settled(nx * CS, ny * CS)) continue;
       const dx = Math.max(0, nx * CS - x - 0.5, x + 0.5 - (nx + 1) * CS),
         dy = Math.max(0, ny * CS - y - 0.5, y + 0.5 - (ny + 1) * CS);
       nearest = Math.min(nearest, Math.hypot(dx, dy));
@@ -128,11 +137,10 @@ function paintRoads(x: number, y: number): void {
 function paintOwners(): void {
   const out = bytesOf(LAND_MAPS.uOwner.value);
   for (let c = 0; c < CN * CN; c++) {
-    const mine = G.unl[c] === 1,
-      rival = mine ? 0 : ownerAt((c % CN) * CS, Math.floor(c / CN) * CS),
-      colour = mine ? MY_LAND : rival ? rgb(rivalColour(rival)) : [0, 0, 0];
-    for (let k = 0; k < 3; k++) out[c * 4 + k] = colour[k];
-    out[c * 4 + 3] = mine || rival ? 255 : 0;
+    const colour = ownerColour(c),
+      parts = colour ? rgb(colour) : [0, 0, 0];
+    for (let k = 0; k < 3; k++) out[c * 4 + k] = parts[k];
+    out[c * 4 + 3] = colour ? 255 : 0;
   }
   LAND_MAPS.uOwner.value.needsUpdate = true;
 }
