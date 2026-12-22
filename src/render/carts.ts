@@ -133,15 +133,26 @@ function droneModel(): T3.Group {
   bx(g, 0.01, 0.1, 0.01, '#3a3d42', 0, -0.1, 0);
   return g;
 }
-// Een krat: wit met donkere randen; de kleur van de grondstof komt er per stuk overheen (instanceColor)
+// Een houten krat, van boven open
 function crateModel(): T3.Group {
   const g = new T3.Group();
-  bx(g, 1, 1, 1, '#f2f0ea', 0, 0, 0);
-  for (const y of [0, 0.88]) {
-    bx(g, 1.04, 0.12, 0.12, '#8a8a84', 0, y, -0.46);
-    bx(g, 1.04, 0.12, 0.12, '#8a8a84', 0, y, 0.46);
-    bx(g, 0.12, 0.12, 1.04, '#8a8a84', -0.46, y, 0);
-    bx(g, 0.12, 0.12, 1.04, '#8a8a84', 0.46, y, 0);
+  bx(g, 0.94, 0.86, 0.94, '#8a6f50', 0, 0, 0);
+  for (const y of [0, 0.44, 0.88])
+    for (const e of [-0.46, 0.46]) {
+      bx(g, 1.02, 0.11, 0.08, '#7a6044', 0, y, e);
+      bx(g, 0.08, 0.11, 1.02, '#7a6044', e, y, 0);
+    }
+  for (const x of [-0.47, 0.47]) for (const z of [-0.47, 0.47]) bx(g, 0.12, 1, 0.12, '#654f3a', x, 0, z);
+  return g;
+}
+// Wat er in de krat ligt: een bergje dat boven de rand uitkomt. De kleur van de grondstof komt er per stuk overheen
+// (instanceColor), dus zelf is het bijna wit
+function goodsModel(): T3.Group {
+  const g = new T3.Group();
+  for (let k = 0; k < 9; k++) {
+    const x = ((k % 3) - 1) * 0.27,
+      z = (Math.floor(k / 3) - 1) * 0.27;
+    sp(g, 0.2, k % 2 ? '#f2f0ea' : '#d8d5cc', x, k === 4 ? 0.98 : 0.88, z, 0, 0.8);
   }
   return g;
 }
@@ -166,6 +177,9 @@ interface BodyMesh {
 let bodies: BodyMesh[] = [],
   cargo: T3.InstancedMesh | null = null,
   stock: T3.InstancedMesh | null = null,
+  // De inhoud van de kratten: staat op precies dezelfde plekken als de kratten zelf
+  cargoGoods: T3.InstancedMesh | null = null,
+  stockGoods: T3.InstancedMesh | null = null,
   stockAt = -1,
   shadowsOn = false;
 
@@ -205,16 +219,21 @@ function build() {
     { kind: 'truck', step: 0, mesh: instanced(truckModel(), cap, false) },
     { kind: 'drone', step: 0, mesh: instanced(droneModel(), cap, false) },
   ];
-  cargo = instanced(crateModel(), cap, true);
-  stock = instanced(crateModel(), STOCK_CAP, true);
+  cargo = instanced(crateModel(), cap, false);
+  cargoGoods = instanced(goodsModel(), cap, true);
+  cargoGoods.instanceMatrix = cargo.instanceMatrix;
+  stock = instanced(crateModel(), STOCK_CAP, false);
+  stockGoods = instanced(goodsModel(), STOCK_CAP, true);
+  stockGoods.instanceMatrix = stock.instanceMatrix;
 }
 
 const mtx = new T3.Matrix4(),
   local = new T3.Matrix4(),
   tmpCol = new T3.Color();
 
-// De kleur van een grondstof (onbekend: hout)
-const resColour = (res: string) => tmpCol.set(RES[res] ? RES[res].c : RES.wood.c);
+const WOODY = new T3.Color('#8f7a5c');
+// De kleur van een grondstof (onbekend: hout), wat naar bruin: in het menu mag hij fel zijn, in de wereld niet
+const resColour = (res: string) => tmpCol.set(RES[res] ? RES[res].c : RES.wood.c).lerp(WOODY, 0.4);
 
 // Welk lichaam deze kar krijgt: een drager wisselt van pas, de rest heeft er maar één
 function bodyFor(c: Cart, d: number): BodyMesh {
@@ -255,19 +274,19 @@ export function syncCarts(): void {
       local.setPosition(0, o.y, o.z);
       local.premultiply(mtx);
       cargo!.setMatrixAt(nCargo, local);
-      cargo!.setColorAt(nCargo++, resColour(c.res));
+      cargoGoods!.setColorAt(nCargo++, resColour(c.res));
     }
   for (const b of bodies) {
     b.mesh.visible = b.mesh.count > 0;
     if (b.mesh.visible) b.mesh.instanceMatrix.needsUpdate = true;
   }
-  cargo!.count = nCargo;
-  cargo!.visible = nCargo > 0;
+  cargo!.count = cargoGoods!.count = nCargo;
+  cargo!.visible = cargoGoods!.visible = nCargo > 0;
   if (nCargo) {
     cargo!.instanceMatrix.needsUpdate = true;
-    cargo!.instanceColor!.needsUpdate = true;
+    cargoGoods!.instanceColor!.needsUpdate = true;
   }
-  stock!.visible = !far && stock!.count > 0;
+  stock!.visible = stockGoods!.visible = !far && stock!.count > 0;
   if (!far && (store.TM - stockAt > STOCK_EVERY || store.TM < stockAt)) {
     stockAt = store.TM;
     placeStock();
@@ -286,7 +305,7 @@ function crateStack(n: number, x: number, y: number, res: string, size: number, 
     mtx.multiply(local);
     mtx.setPosition(x, k * size, y);
     s.setMatrixAt(s.count, mtx);
-    s.setColorAt(s.count++, tmpCol);
+    stockGoods!.setColorAt(s.count++, tmpCol);
   }
 }
 // Hoeveel kratten bij deze voorraad: 1 vanaf een paar stuks, 2 vanaf 100, 3 vanaf 1000, 4 vanaf 10.000
@@ -348,9 +367,10 @@ function placeStock(): void {
       if (out && n > 0 && spot) crateStack(n, spot[0], spot[1], out, 0.18, fill - (n - 1));
     }
   }
-  s.visible = s.count > 0;
+  stockGoods!.count = s.count;
+  s.visible = stockGoods!.visible = s.count > 0;
   if (s.count) {
     s.instanceMatrix.needsUpdate = true;
-    s.instanceColor!.needsUpdate = true;
+    stockGoods!.instanceColor!.needsUpdate = true;
   }
 }

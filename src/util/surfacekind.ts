@@ -30,6 +30,8 @@ export const SURFACE = {
   beamUp: 8,
   /** Doek: een vlag, vaandel of zeil dat golft in de wind (zie render/cloth.ts). */
   cloth: 9,
+  /** Water in een put, bak of vijver: donker, glad en met kleine rimpels. */
+  water: 10,
 } as const;
 export type SurfaceKind = (typeof SURFACE)[keyof typeof SURFACE];
 
@@ -70,6 +72,27 @@ export const PAINT = {
   paving: '#9d968a',
   cobble: '#8b857b',
   gravel: '#98907f',
+  asphalt: '#66666a',
+  grass: '#74843f',
+  sand: '#c0a97a',
+  rock: '#8f887c',
+  rubble: '#786f63',
+  coal: '#35322f',
+  water: '#2f453f',
+  solar: '#33455f',
+  /** Blad van struiken en bomen. */
+  leaf: '#5f7434',
+  leafdark: '#46582a',
+  /** Zaagvlakken en vers gezaagde planken. */
+  cutwood: '#a88a62',
+  /** Oude, bijna zwarte balken in een vakwerkmuur. */
+  timber: '#5a4636',
+  sack: '#a99571',
+  wicker: '#94754a',
+  hay: '#b0965a',
+  earthenware: '#a2674a',
+  /** Zwart gat: een deur die openstaat, een schietgat. */
+  dark: '#2b2723',
 } as const;
 
 // Wat elke vaste kleur voorstelt (de sleutel is de kleur zonder #)
@@ -100,6 +123,23 @@ const KNOWN: Record<string, Surface> = Object.fromEntries(
       [PAINT.paving, SURFACE.masonry, 'tegel'],
       [PAINT.cobble, SURFACE.masonry, 'kei'],
       [PAINT.gravel, SURFACE.plain, 'grind'],
+      [PAINT.asphalt, SURFACE.plain, 'asfalt'],
+      [PAINT.grass, SURFACE.plain, 'gras'],
+      [PAINT.sand, SURFACE.plain, 'zand'],
+      [PAINT.rock, SURFACE.plain, 'rots'],
+      [PAINT.rubble, SURFACE.plain, 'puin'],
+      [PAINT.coal, SURFACE.plain, 'puin'],
+      [PAINT.water, SURFACE.water, null],
+      [PAINT.solar, SURFACE.metal, 'zonnepaneel'],
+      [PAINT.leaf, SURFACE.plain, null],
+      [PAINT.leafdark, SURFACE.plain, null],
+      [PAINT.cutwood, SURFACE.wood, 'planken'],
+      [PAINT.timber, SURFACE.wood, 'planken'],
+      [PAINT.sack, SURFACE.plain, null],
+      [PAINT.wicker, SURFACE.thatch, 'riet'],
+      [PAINT.hay, SURFACE.thatch, 'riet'],
+      [PAINT.earthenware, SURFACE.plain, null],
+      [PAINT.dark, SURFACE.plain, null],
     ] as const
   ).map(([hex, kind, material]) => [hex.slice(1), of(kind, material)]),
 );

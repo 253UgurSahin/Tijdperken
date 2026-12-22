@@ -108,6 +108,21 @@ function roundPart(
     }
     return count;
   }
+  if (shape.type === 'LatheGeometry' && uv) {
+    // Een gedraaide vorm (put, kruik, zuil): eromheen, en omhoog gemeten langs de bolling van de buitenkant
+    const points = ((shape as T3.LatheGeometry).parameters as { points: T3.Vector2[] }).points,
+      upTo = [0];
+    let widest = 0;
+    points.forEach((p, i) => {
+      widest = Math.max(widest, p.x);
+      if (i) upTo.push(upTo[i - 1] + p.distanceTo(points[i - 1]));
+    });
+    for (let i = 0; i < spots.count; i++) {
+      out[i * 2] = uv.getX(i) * widest * wide * TAU;
+      out[i * 2 + 1] = upTo[Math.round(uv.getY(i) * (points.length - 1))] * wide;
+    }
+    return spots.count;
+  }
   if (shape.type === 'TorusGeometry' && uv) {
     const s = (shape as T3.TorusGeometry).parameters as RingSizes;
     for (let i = 0; i < spots.count; i++) {
