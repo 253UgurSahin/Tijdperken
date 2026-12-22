@@ -124,12 +124,6 @@ export function serviceMask(p: { type: string; x: number; y: number }): number {
   return maskAt(grids, W, p.x, p.y, B[p.type].size);
 }
 
-/** De voorzieningen die dit stukje grond raken. */
-export function servicesAt(p: { type: string; x: number; y: number }): ServiceKey[] {
-  const mask = serviceMask(p);
-  return SERVICES.filter((_, i) => mask & (1 << i)).map(s => s.k);
-}
-
 /** Ligt een stukje grond (x, y, size) met minstens één tegel in de cirkel? */
 export function footprintInDisc(
   cx: number,
@@ -156,21 +150,6 @@ export function homesInDisc(src: Building, k: ServiceKey): number {
     cy = src.y + d.size / 2;
   let n = 0;
   for (const h of G.bs) if (isHome(h) && footprintInDisc(cx, cy, disc.r, h.x, h.y, B[h.type].size)) n++;
-  return n;
-}
-
-/** Hoeveel huizen er in een van de cirkels van dit gebouw liggen. */
-export function homesCoveredBy(src: Building): number {
-  const d = B[src.type],
-    cx = src.x + d.size / 2,
-    cy = src.y + d.size / 2,
-    discs = servesOfType(src.type);
-  let n = 0;
-  for (const h of G.bs) {
-    if (!isHome(h)) continue;
-    const size = B[h.type].size;
-    if (discs.some(s => footprintInDisc(cx, cy, s.r, h.x, h.y, size))) n++;
-  }
   return n;
 }
 

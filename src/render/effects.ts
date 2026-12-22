@@ -210,13 +210,17 @@ const tmpTarget = new T3.Vector3();
  * uitgezoomd zijn ze kleiner dan een pixel: dan slaan we ze over.
  */
 let chips: T3.InstancedMesh<T3.BufferGeometry, T3.MeshStandardMaterial> | null = null;
+const SPLINTER = new T3.TetrahedronGeometry(1);
 const chipM = new T3.Matrix4(),
   chipC = new T3.Color(),
   chipP = new T3.Vector3(),
   chipQ = new T3.Quaternion(),
-  chipS = new T3.Vector3(0.06, 0.06, 0.06);
+  chipE = new T3.Euler(),
+  chipS = new T3.Vector3();
+// Grondstoffen hebben een felle kleur, voor in de menu's. Echt hout en steen zijn grauwer: daar mengen we ze mee
+const DUSTY = new T3.Color('#85786a');
 let chipShow = true;
-function addChip(x: number, y: number, z: number, col: string) {
+function addChip(e: Extract<DrawnFx, { type: 'chip' }>) {
   if (!chipShow) return;
   if (!chips || chips.count >= chips.instanceMatrix.count) {
     // Eerste keer, of te weinig plek: een grotere laag (de oude geven we vrij)
@@ -226,7 +230,7 @@ function addChip(x: number, y: number, z: number, col: string) {
       chips.dispose();
     }
     chips = new T3.InstancedMesh(
-      GB,
+      SPLINTER,
       new T3.MeshStandardMaterial({ flatShading: true, roughness: 0.88 }),
       size,
     );
@@ -236,9 +240,14 @@ function addChip(x: number, y: number, z: number, col: string) {
     S3.add(chips);
   }
   const i = chips.count++;
-  chipM.compose(chipP.set(x, y, z), chipQ, chipS);
+  // Geen twee zijn gelijk: de een is lang en dun, de ander kort en dik. Zijn vaart opzij is zijn toevalsgetal.
+  const odd = Math.abs(e.vx * 7.3 + e.vy * 3.1) % 1,
+    turn = (e.vx + e.vy) * 9 + (e.z > 0 ? e.life * 15 : 0); // in de lucht tolt hij rond
+  chipS.set(0.008 + (1 - odd) * 0.01, 0.006, 0.014 + odd * 0.026);
+  chipQ.setFromEuler(chipE.set(turn, turn * 0.7, e.vx * 5));
+  chipM.compose(chipP.set(e.x, 0.01 + e.z / 32, e.y), chipQ, chipS);
   chips.setMatrixAt(i, chipM);
-  chips.setColorAt(i, chipC.set(col));
+  chips.setColorAt(i, chipC.set(e.col || '#bbb').lerp(DUSTY, 0.5));
 }
 
 // Pijlen: een houten schacht (een lichte streep las als een bleek blokje). Een pijl met een eigen kleur (zoals
@@ -362,7 +371,7 @@ export function drawFx() {
       m.material.opacity = k * 0.5;
       m.position.set(e.x, 0.2 + (e.z || 0) / 32, e.y);
       m.scale.setScalar(0.12 + (1 - k) * 0.35);
-    } else if (e.type === 'chip') addChip(e.x, (e.z || 0) / 32, e.y, e.col || '#bbb');
+    } else if (e.type === 'chip') addChip(e);
     else if (e.type === 'ring') ringAt(e.x, e.y, 0.3 + (1 - k) * 1.2, e.col || '#fff', k * 0.9, 0.06);
     else if (e.type === 'boom') {
       // Vuurbal: groeit snel, kleurt van wit-geel naar oranje en dooft uit

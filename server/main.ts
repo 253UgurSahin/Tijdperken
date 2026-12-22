@@ -6,6 +6,7 @@ import { randomInt } from 'node:crypto';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { MAX_PLAYERS } from '../src/data/players';
 import { LINE_VERSION, type ToServer } from '../src/net/messages';
 import { sendFile } from './files';
 import { Room, send } from './room';
@@ -60,6 +61,10 @@ interface Client {
 const clients = new Map<WebSocket, Client>();
 const PER_SECOND = 60,
   AT_ONCE = 200;
+/** Zoveel browsers tegelijk: alle spellen vol, en nog wat ruimte voor wie net komt kijken. */
+const MOST_CLIENTS = MAX_GAMES * MAX_PLAYERS + 50;
+/** Een spel maken of openen kost de server meer werk dan een gewoon bericht: dat telt voor zoveel berichten. */
+const ENTER_COST = 25;
 
 /** Mag deze browser nog een bericht sturen? Zo kan niemand de server overladen. */
 function withinBudget(client: Client): boolean {
@@ -120,6 +125,7 @@ function hear(socket: WebSocket, client: Client, raw: string): void {
   else if (message.m === 'create' || message.m === 'join') {
     if (client.entering) return;
     client.entering = true;
+    client.budget -= ENTER_COST;
     client.room?.leave(socket, true);
     client.room = null;
     void enter(socket, client, message)
@@ -156,6 +162,10 @@ const sockets = new WebSocketServer({
   perMessageDeflate: { threshold: 600, zlibDeflateOptions: { level: 4 }, concurrencyLimit: 4 },
 });
 sockets.on('connection', socket => {
+  if (clients.size >= MOST_CLIENTS) {
+    socket.close(1013); // (de browser probeert het vanzelf nog eens)
+    return;
+  }
   const client: Client = {
     room: null,
     alive: true,

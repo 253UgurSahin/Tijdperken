@@ -67,8 +67,9 @@ mensen en dieren. Alleen spelen blijft zoals het was, zonder server en zonder in
 - Alle mensen, soldaten en vijanden samen kosten nog maar een paar tekenopdrachten.
 - Laag, Middel en Hoog bestaan nog. Op Automatisch kiest het spel zelf wat je computer aankan.
 
-Gecontroleerd met ongeveer 700 automatische testen, in de browser (alleen, en met drie spelers tegelijk op een eigen
-server) en met een opgeslagen spel uit versie 1.2.0. Niet gemeten: de snelheid op een echte videokaart.
+Gecontroleerd met ongeveer 700 automatische testen, in de browser, met een opgeslagen spel uit versie 1.2.0, en op een
+echte Docker-server: met drie browsers tegelijk spelen, https, opnieuw starten en daarna verder spelen. Niet gemeten: de
+snelheid op een echte videokaart.
 
 ## Versie 1.2.0 (december 2026)
 
