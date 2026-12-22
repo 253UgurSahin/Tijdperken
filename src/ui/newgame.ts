@@ -328,7 +328,7 @@ function paintPreview(el: HTMLElement, draft: NewGameDraft) {
   }
   clearTimeout(previewTimer);
   // Pas na een korte pauze: wie een code typt, wil niet bij elke letter wachten
-  previewTimer = setTimeout(() => {
+  previewTimer = window.setTimeout(() => {
     // Niet meer nodig als je het scherm al verliet of de code intussen niet meer klopt
     const now = seedFromCode(draft.code);
     if (now === null || el.hidden || !el.querySelector('.ngmap canvas')) return;

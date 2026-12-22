@@ -409,8 +409,7 @@ function doGather(v: Villager, dt: number) {
     else goHome(v);
     return;
   }
-  v.timer +=
-    dt *
+  v.tempo =
     0.95 *
     G.tools *
     (1 + G.age * 0.05) *
@@ -423,6 +422,7 @@ function doGather(v: Villager, dt: number) {
     (t.k === 'farm' ? mul('farm') : 1) *
     (t.k === 'farm' ? mul('farm.plow') * farmBoostFor(t.b) * roadRate(t.b) : 1) * // waterput, molen en weg helpen
     mul('gather.all'); // ook tijdelijke bonussen uit gebeurtenissen, zoals een oogstfeest
+  v.timer += dt * v.tempo;
   while (v.timer >= 1) {
     v.timer -= 1;
     chips(v.x + v.dir * 0.3, v.y, RES[v.res!].c);

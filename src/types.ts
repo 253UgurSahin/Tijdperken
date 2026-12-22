@@ -224,6 +224,8 @@ export interface Villager extends Hittable {
   carry: { res: string | null; amt: number };
   mhp: number;
   timer: number;
+  /** Hoe snel hij nu verzamelt: zoveel slagen per seconde. */
+  tempo?: number;
   wait: number;
   tgt: VTarget | null;
   keep: VTarget | null;
