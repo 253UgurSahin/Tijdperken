@@ -1,3 +1,4 @@
+// Test voor welk gebouw een ouder gebouw opvolgt.
 import { describe, expect, it } from 'vitest';
 import { SUCCESSOR, canMake, retiredAt, retiredIn } from '../src/data/succession';
 import { B } from '../src/data/buildings';

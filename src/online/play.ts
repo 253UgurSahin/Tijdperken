@@ -103,5 +103,3 @@ export function stopOnline(): void {
   sendCommandsTo(null);
   playback.restart();
 }
-/** Voor de controle (zie debug.ts). */
-export const playbackState = (): Playback['state'] => playback.state;

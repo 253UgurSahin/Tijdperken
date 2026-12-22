@@ -31,12 +31,6 @@ function unlockedNow(): ServiceKey[] {
   return unlockedKeys;
 }
 
-/** Belasting aan of uit (alleen voor tests: zo meet je hoeveel goud de huizen opleveren). */
-let taxOn = true;
-export function setTaxOn(on: boolean): void {
-  taxOn = on;
-}
-
 /** Wat een huis nu heeft: weg, voorzieningen van dit tijdperk en sfeer. */
 export function homeState(b: Building): HomeState {
   const mask = serviceMask(b),
@@ -89,10 +83,8 @@ export function updateGrades(dt: number): void {
       gradeChanged(b, up, s, target);
     }
   }
-  if (taxOn) {
-    const perMinute = taxNow();
-    if (perMinute > 0) G.res.gold += (perMinute / 60) * dt;
-  }
+  const perMinute = taxNow();
+  if (perMinute > 0) G.res.gold += (perMinute / 60) * dt;
 }
 
 /**

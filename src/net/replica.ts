@@ -43,8 +43,6 @@ import { KINDS, OWN, SHAPES, TIE, WORLD, type Kind, type Shape, type Way } from 
 
 /** Alles met een nummer: gebouwen, dorpelingen, soldaten, vijanden en kampen. */
 const things = new Map<number, Target>();
-/** Zoek iets op zijn nummer op. */
-export const thingById = (id: number): Target | undefined => things.get(id);
 
 // Meldingen van je eigen scherm krijgen nummers vanaf hier: zo botsen ze nooit met die van de server
 const OWN_NUMBERS = 1e9;

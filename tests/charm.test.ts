@@ -1,3 +1,4 @@
+// Test voor de sfeer die versiering geeft.
 import { describe, expect, it } from 'vitest';
 import { B, CATS } from '../src/data/buildings';
 import { CHARM_MAX, CHARM_MIN, charmFrom, charmOfHome, charmTier, farmBoostOf } from '../src/data/charm';

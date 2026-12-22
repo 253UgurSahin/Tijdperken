@@ -35,8 +35,7 @@ export const carts: Cart[] = [];
 const owed = new Map<number, { in: Cost; out: Cost; last: number }>();
 let nextId = 1,
   sendTimer = 0,
-  lastG: GameState | null = null,
-  capOverride: number | null = null;
+  lastG: GameState | null = null;
 
 /** Per gebouw (op id): vanaf welke speltijd de deur weer vrij is voor de volgende kar. */
 const doorFreeAt = new Map<number, number>();
@@ -60,16 +59,12 @@ function checkGame(): void {
 
 /** Hoeveel karren er nu tegelijk mogen rijden (volgt de beeldkwaliteit). */
 export function cartCap(): number {
-  return capOverride ?? cartLimit;
+  return cartLimit;
 }
 let cartLimit = 0;
 /** Zoveel karren mogen er tegelijk rijden. Het scherm kiest dit, bij de beeldkwaliteit (zie render/quality.ts). */
 export function setCartLimit(n: number): void {
   cartLimit = n;
-}
-/** Alleen om te testen: een vast maximum (0 = geen karren), of null voor weer de beeldkwaliteit. */
-export function setCartCap(n: number | null): void {
-  capOverride = n;
 }
 
 /** Een gebouw heeft iets verbruikt (input) of gemaakt (output): daar komt straks een rit voor. */

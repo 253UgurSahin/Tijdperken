@@ -1,3 +1,4 @@
+// Test voor de rekenhulpjes en het toeval.
 import { describe, expect, it } from 'vitest';
 import { mulberry32, fbm, hash2 } from '../src/util/random';
 import { clamp, dist } from '../src/util/math';
