@@ -1,5 +1,5 @@
 // Legerregels zonder spelstand: rangen van veteranen, de rol van elke soldaat en plekken in een formatie.
-import type { UnitDef } from '../types';
+import type { Formation, UnitDef } from '../types';
 
 // Na zoveel verslagen vijanden stijgt een soldaat een rang (rang 1, 2 en 3)
 export const RANK_AT: number[] = [3, 8, 15];
@@ -66,15 +66,37 @@ export function unitRole(unit: UnitDef): Role {
 
 // Afstand tussen twee plekken in een formatie, in tegels
 export const FORMATION_GAP = 0.9;
+// In de losse opstelling staan ze zoveel keer verder uit elkaar
+const LOOSE = 2;
+
+/** De opstellingen waar je uit kiest: hoe ze heten en waar ze goed voor zijn. */
+export const FORMATIONS: Record<Formation, { n: string; t: string }> = {
+  block: { n: 'Blok', t: 'Dicht bij elkaar: voorhoede voor, schutters erachter. Goed voor alles' },
+  line: { n: 'Rij', t: 'Breed en ondiep: bijna iedereen vecht meteen mee. Goed om je dorp te verdedigen' },
+  wedge: { n: 'Wig', t: 'Een punt naar voren: breekt door een rij vijanden heen. Goed voor ruiters' },
+  loose: { n: 'Los', t: 'Ver uit elkaar: een ontploffing raakt er minder. Goed tegen geschut' },
+};
+export const FORMATION_KEYS = Object.keys(FORMATIONS) as Formation[];
 
 /** Hoeveel soldaten naast elkaar in een rij staan: niet te breed en niet te diep. */
 export const rowWidth = (n: number): number => Math.max(1, Math.min(n, Math.ceil(Math.sqrt(n * 2))));
+/** In een brede rij: twee rijen diep, tot 16 naast elkaar. */
+const lineWidth = (n: number): number => Math.max(1, Math.min(n, 16, Math.max(5, Math.ceil(n / 2))));
+
+/** Hoeveel er in elke rij staan. Een wig begint met één man vooraan en wordt naar achteren steeds breder. */
+function rowsOf(count: number, width: number, wedge: boolean): number[] {
+  const rows: number[] = [];
+  for (let left = count; left > 0; left -= rows[rows.length - 1])
+    rows.push(Math.min(left, wedge ? rows.length + 1 : width));
+  return rows;
+}
 
 /** Een plek in een formatie: `side` = opzij (0 is het midden), `back` = hoe ver naar achteren. */
 export interface FormationSlot {
   side: number;
   back: number;
 }
+type Slots = Record<Role, FormationSlot[]>;
 
 /**
  * De plekken in een formatie, per rol. `roles` is de rol van elke soldaat.
@@ -82,23 +104,28 @@ export interface FormationSlot {
  * De voorhoede staat vooraan, dan de schutters, het geschut achteraan. Elke rol begint een eigen rij.
  * Het midden van de hele formatie ligt op back = 0.
  */
-export function formationSlots(roles: Role[], gap = FORMATION_GAP): Record<Role, FormationSlot[]> {
-  const width = rowWidth(roles.length),
-    slots: Record<Role, FormationSlot[]> = { front: [], ranged: [], siege: [] };
-  let row = 0;
-  for (const role of ROLE_ORDER) {
-    const count = roles.filter(r => r === role).length;
-    for (let first = 0; first < count; first += width) {
-      const inRow = Math.min(width, count - first);
-      for (let c = 0; c < inRow; c++)
-        slots[role].push({ side: (c - (inRow - 1) / 2) * gap, back: row * gap });
-      row++;
-    }
-  }
+export function formationSlots(roles: Role[], gap = FORMATION_GAP, form: Formation = 'block'): Slots {
+  const space = form === 'loose' ? gap * LOOSE : gap,
+    width = form === 'line' ? lineWidth(roles.length) : rowWidth(roles.length),
+    slots = slotsInRows(roles, width, space, space, form === 'wedge');
   // Schuif alles op, zodat het midden van de formatie op het doel komt te liggen
   const all = ROLE_ORDER.flatMap(role => slots[role]),
     middle = all.reduce((sum, s) => sum + s.back, 0) / (all.length || 1);
   for (const s of all) s.back -= middle;
+  return slots;
+}
+/** Zet iedereen in rijen: `gap` tegels naast elkaar, `depth` tegels achter elkaar. De eerste rij ligt op back = 0. */
+function slotsInRows(roles: Role[], width: number, gap: number, depth: number, wedge = false): Slots {
+  const slots: Slots = { front: [], ranged: [], siege: [] };
+  let row = 0;
+  for (const role of ROLE_ORDER) {
+    const count = roles.filter(r => r === role).length;
+    for (const inRow of rowsOf(count, width, wedge && role === 'front')) {
+      for (let c = 0; c < inRow; c++)
+        slots[role].push({ side: (c - (inRow - 1) / 2) * gap, back: row * depth });
+      row++;
+    }
+  }
   return slots;
 }
 
@@ -107,6 +134,24 @@ export interface FormationUnit {
   x: number;
   y: number;
   role: Role;
+}
+interface Point {
+  x: number;
+  y: number;
+}
+const centre = (units: Point[]): Point => ({
+  x: units.reduce((sum, u) => sum + u.x, 0) / units.length,
+  y: units.reduce((sum, u) => sum + u.y, 0) / units.length,
+});
+
+/** De kant die een groep op kijkt als hij naar (tx, ty) loopt. Staat hij er al, dan `otherwise` (anders naar boven). */
+export function facingTo(units: Point[], tx: number, ty: number, otherwise: Point = { x: 0, y: -1 }): Point {
+  if (!units.length) return otherwise;
+  const from = centre(units),
+    x = tx - from.x,
+    y = ty - from.y,
+    length = Math.hypot(x, y);
+  return length < 0.5 ? otherwise : { x: x / length, y: y / length };
 }
 
 /**
@@ -119,30 +164,46 @@ export function formationGoals(
   tx: number,
   ty: number,
   gap = FORMATION_GAP,
-): { x: number; y: number }[] {
-  if (!units.length) return [];
-  const cx = units.reduce((sum, u) => sum + u.x, 0) / units.length,
-    cy = units.reduce((sum, u) => sum + u.y, 0) / units.length;
-  // Looprichting (vooruit) en de richting opzij. Staat de groep al op het doel, dan kijkt hij naar boven.
-  let fx = tx - cx,
-    fy = ty - cy;
-  const len = Math.hypot(fx, fy);
-  if (len < 0.5) {
-    fx = 0;
-    fy = -1;
-  } else {
-    fx /= len;
-    fy /= len;
-  }
-  const sx = -fy,
-    sy = fx;
+  form: Formation = 'block',
+  facing = facingTo(units, tx, ty),
+): Point[] {
+  const slots = formationSlots(
+    units.map(u => u.role),
+    gap,
+    form,
+  );
+  return shareSlots(units, slots, { x: tx, y: ty }, facing);
+}
+
+// Een rij die je zelf trekt: minstens en hoogstens zoveel tegels tussen twee soldaten naast elkaar
+const TIGHTEST = 0.8,
+  WIDEST = 2.4;
+/**
+ * Een getrokken rij: de voorste rij staat precies op de lijn van `from` naar `to`, de rest erachter. Ze kijken van de
+ * groep af (dus de kant op waar ze heen lopen).
+ */
+export function rowGoals(units: FormationUnit[], from: Point, to: Point): { goals: Point[]; facing: Point } {
+  const length = Math.hypot(to.x - from.x, to.y - from.y) || 0.01,
+    middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 },
+    width = Math.max(1, Math.min(units.length, Math.floor(length / TIGHTEST) + 1)),
+    gap = width > 1 ? Math.min(WIDEST, length / (width - 1)) : TIGHTEST,
+    walk = facingTo(units, middle.x, middle.y);
+  // Haaks op de lijn, aan de kant waar de groep níet vandaan komt
+  let facing = { x: -(to.y - from.y) / length, y: (to.x - from.x) / length };
+  if (facing.x * walk.x + facing.y * walk.y < 0) facing = { x: -facing.x, y: -facing.y };
+  const roles = units.map(u => u.role),
+    slots = slotsInRows(roles, width, gap, Math.min(gap, 1.1));
+  return { goals: shareSlots(units, slots, middle, facing), facing };
+}
+
+/** Verdeel de plekken over de soldaten. `at` is het punt waar side en back 0 zijn, `facing` de kant die ze op kijken. */
+function shareSlots(units: FormationUnit[], slots: Slots, at: Point, facing: Point): Point[] {
+  const { x: fx, y: fy } = facing,
+    sx = -fy,
+    sy = fx,
+    goals = new Array<Point>(units.length);
   const forward = (u: FormationUnit) => u.x * fx + u.y * fy,
     sideways = (u: FormationUnit) => u.x * sx + u.y * sy;
-  const slots = formationSlots(
-      units.map(u => u.role),
-      gap,
-    ),
-    goals = new Array<{ x: number; y: number }>(units.length);
   for (const role of ROLE_ORDER) {
     // Wie het verst vooruit staat, krijgt een plek in de voorste rij van zijn rol.
     // Binnen een rij krijgt wie links loopt ook een plek links: zo lopen ze elkaar niet voor de voeten.
@@ -159,7 +220,7 @@ export function formationGoals(
       next += rowSlots.length;
       group.forEach((o, k) => {
         const s = rowSlots[k];
-        goals[o.i] = { x: tx + sx * s.side - fx * s.back, y: ty + sy * s.side - fy * s.back };
+        goals[o.i] = { x: at.x + sx * s.side - fx * s.back, y: at.y + sy * s.side - fy * s.back };
       });
     }
   }
@@ -169,12 +230,15 @@ export function formationGoals(
 // Staat iemand verder dan dit (in tegels) van het midden van de groep, dan lopen ze niet samen op
 export const TOGETHER_RANGE = 6;
 
-/** Staan deze soldaten bij elkaar: allemaal binnen 6 tegels van het midden? `units` is een lijst { x, y }. */
-export function closeTogether(units: { x: number; y: number }[], range = TOGETHER_RANGE): boolean {
+/**
+ * Staan deze soldaten bij elkaar? Een kleine groep: allemaal binnen 6 tegels van het midden. Een groot leger mag
+ * meer ruimte innemen, want een lange rij is al gauw breder. `units` is een lijst { x, y }.
+ */
+export function closeTogether(units: { x: number; y: number }[]): boolean {
   if (units.length < 2) return false;
-  const cx = units.reduce((sum, u) => sum + u.x, 0) / units.length,
-    cy = units.reduce((sum, u) => sum + u.y, 0) / units.length;
-  return units.every(u => Math.hypot(u.x - cx, u.y - cy) <= range);
+  const middle = centre(units),
+    range = Math.max(TOGETHER_RANGE, 2 + 1.5 * Math.sqrt(units.length));
+  return units.every(u => Math.hypot(u.x - middle.x, u.y - middle.y) <= range);
 }
 
 /**
@@ -190,6 +254,11 @@ export function arrivalPaces(units: { dist: number; spd: number }[]): number[] {
   const slowest = Math.min(...units.map(u => u.spd));
   return units.map(u => Math.min(u.spd, Math.max(u.dist / time, slowest / 2)));
 }
+
+// Waar je staat telt mee: een schutter op een heuvel raakt 20% harder wie lager staat, en een klap in de rug
+// (het doel vecht met iemand anders) komt 25% harder aan. Dat geldt ook voor vijanden.
+export const HILL_BONUS = 1.2;
+export const BACK_BONUS = 1.25;
 
 // Groepen 1 tot en met 5 (sneltoetsen F1 tot F5)
 export type GroupKey = '1' | '2' | '3' | '4' | '5';

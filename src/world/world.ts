@@ -111,7 +111,7 @@ export const passable = (i: number): boolean => isPassable(ter[i]);
 export const inb = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < W && y < H;
 export const isUnl = (x: number, y: number): boolean => inb(x, y) && G.unl[(y >> 4) * CN + (x >> 4)] === 1;
 // blk: 0 = vrij, 1 = muur, 2 = poort. Een poort gaat open voor je eigen mensen en je team, niet voor tegenstanders.
-const gateOpen = (i: number): boolean => {
+export const gateOpen = (i: number): boolean => {
   const gate = bById.get(bmap[i]);
   return !gate || !isOpponent(gate.owner);
 };
@@ -123,9 +123,12 @@ export const freeWalk = (x: number, y: number): boolean => {
 };
 /** Zoals een vijand loopt: alle poorten zijn dicht. */
 export const foeWalk = (x: number, y: number): boolean => inb(x, y) && passable(y * W + x) && !blk[y * W + x];
+/** Gaat omhoog als er een muur of poort bij komt of verdwijnt: dan kloppen oude routes niet meer (zie reach.ts). */
+export let wallVersion = 0;
 export function setBlk(b: Building, on: boolean) {
   const d = B[b.type];
   if (!d.wall) return;
+  wallVersion++;
   for (let dy = 0; dy < d.size; dy++)
     for (let dx = 0; dx < d.size; dx++) blk[(b.y + dy) * W + b.x + dx] = on ? (d.gate ? 2 : 1) : 0;
 }

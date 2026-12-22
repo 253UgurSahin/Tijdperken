@@ -1071,7 +1071,7 @@ function syncEnt(e: Figure, make: () => T3.Group): EntityRec {
     const tx = e.tgt.x + (e.tgt.kind === 'b' ? B[e.tgt.type].size / 2 : 0),
       ty = e.tgt.y + (e.tgt.kind === 'b' ? B[e.tgt.type].size / 2 : 0);
     if (Math.hypot(tx - ex, ty - ey) > 0.05) r.ang = Math.atan2(tx - ex, ty - ey);
-  }
+  } else if (e.kind === 'u' && e.face !== undefined && r.mv < 0.2) r.ang = e.face; // op zijn plek in de formatie
   r.px = ex;
   r.py = ey;
   g.position.set(ex, 0, ey);

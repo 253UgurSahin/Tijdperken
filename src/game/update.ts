@@ -10,7 +10,10 @@ import { spawnFoe, spawnVillager, trainCost } from './entities';
 import { makeOffer, th, updateEvents } from './events';
 import { expireRivalOffer } from './diplomacy';
 import { pruneGroups } from './army';
-import { armyUpkeep, fUpdate, isRaider, uUpdate, updateProj } from './military';
+import { fUpdate } from './foes';
+import { armyUpkeep, isRaider, updateProj } from './military';
+import { uUpdate } from './soldiers';
+import { keepApart } from './spacing';
 import { updateRivals } from './rivals';
 import { G } from './state';
 import { advanceClock, isNight } from './time';
@@ -65,6 +68,7 @@ export function update(dt: number) {
     if (!G.over) updateTown(dt);
   });
   updateFoes(dt);
+  keepApart(); // soldaten en vijanden staan niet op elkaar (zie game/spacing.ts)
   updateRivals(dt); // rivaliserende beschavingen: bouwen, trainen, aanvallen (zie game/rivals.ts)
   eachPlayer(() => updateFinale(dt)); // de sterrenpoort laadt op (zie game/finale.ts)
   updateMeteors(dt);

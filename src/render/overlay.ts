@@ -25,6 +25,7 @@ import { LINK_AUTO, needsRoad } from '../data/roads';
 import { roadLinked } from '../game/roads';
 import { canPlace } from '../game/placement';
 import { ghostPos } from '../input/placing';
+import { drawPlans } from '../input/plans';
 import { mouse } from '../input/input';
 import { drawPings } from './pings';
 import { allBuildings, allUnits, allVillagers } from '../game/players';
@@ -300,6 +301,7 @@ export function drawOverlay() {
     }
     c.globalAlpha = 1;
   }
+  drawPlans(c); // de rij die je trekt en de opdrachten die nog komen (zie input/plans.ts)
   if (drag && drag.mode === 'box') {
     const x = Math.min(drag.sx, drag.lx),
       y = Math.min(drag.sy, drag.ly),

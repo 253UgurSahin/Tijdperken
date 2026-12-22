@@ -245,6 +245,24 @@ export interface Villager extends Hittable {
 
 export type Order = 'guard' | 'move' | 'attack' | 'amove' | 'patrol';
 export type Stance = 'guard' | 'hold' | 'aggr';
+/** Hoe een groep soldaten staat en loopt: in een blok, een brede rij, een wig of ver uit elkaar (zie data/army.ts). */
+export type Formation = 'block' | 'line' | 'wedge' | 'loose';
+/** Wat een soldaat kan aanvallen, met de naam die in een bevel staat (zie findTarget in game/targets.ts). */
+export type TargetKind = 'foe' | 'camp' | 'rival' | 'unit' | 'villager' | 'building';
+/** Een opdracht voor een soldaat (zie game/orders.ts). */
+export interface UnitOrder {
+  order: Exclude<Order, 'guard'>;
+  /** Waarheen. Bij een aanval: waar het doel stond toen je klikte (voor de lijn op de kaart). */
+  x: number;
+  y: number;
+  /** Het tempo waarin ze samen oplopen; 0 of niets = op volle snelheid. */
+  pace?: number;
+  /** Welke kant hij op kijkt als hij er is (zie `face` bij Unit). */
+  face?: number;
+  /** Alleen bij een aanval: wat voor doel het is, en zijn nummer. */
+  kind?: TargetKind;
+  id?: number;
+}
 
 export interface Unit extends Hittable {
   kind: 'u';
@@ -271,6 +289,14 @@ export interface Unit extends Hittable {
   pace?: number;
   /** Hij breekt eerst door deze muur van een tegenstander, op weg naar `goal`. */
   breach?: { wall: Building; goal: Target } | null;
+  /** De opstelling waarin hij met een groep loopt; zonder keuze een blok. */
+  form?: Formation;
+  /** Wat hij hierna gaat doen, op volgorde (opdrachten met Shift). */
+  todo?: UnitOrder[];
+  /** Welke kant hij op kijkt als hij op zijn plek staat: een hoek, zoals Math.atan2(dx, dy). */
+  face?: number;
+  /** Een schutter stapt achteruit voor deze vijand: die komt te dichtbij. */
+  wary?: Foe | Unit | Villager | null;
 }
 
 export interface Foe extends Hittable {
@@ -325,6 +351,8 @@ export interface Foe extends Hittable {
   since?: number;
   /** Een kampioen die een aanval leidt: het tijdperk waar hij bij hoort (zie data/bosses.ts). */
   boss?: number;
+  /** Een dief met jouw spullen: versla hem voordat hij weg is, dan krijg je ze terug. */
+  loot?: { res: string; amt: number } | null;
 }
 /** Wat een soldaat van een rivaal doet: thuis op wacht, op mars, aanvallen, naar huis, of jou helpen. */
 export type RivalMode = 'home' | 'march' | 'raid' | 'return' | 'help';

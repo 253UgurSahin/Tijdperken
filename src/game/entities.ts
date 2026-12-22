@@ -124,7 +124,7 @@ export function spawnUnit(k: string, x: number, y: number): Unit {
     gx: x,
     gy: y,
     tgt: null,
-    scan: 0,
+    scan: (G.nid % 12) / 30, // niet allemaal in dezelfde speltik om zich heen kijken
     anim: Math.random() * 9,
     dir: 1,
     pt: 0,

@@ -15,4 +15,6 @@ export const sel = {
   rb: null as number | null,
   rival: null as number | null,
   rivalUnit: null as number | null,
+  /** Iets van een andere speler: dat kun je alleen bekijken (zie ui/others.ts). */
+  other: null as { kind: 'unit' | 'villager' | 'building'; id: number } | null,
 };
