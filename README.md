@@ -59,9 +59,14 @@ Een real-time strategiespel in de browser: leid je stam van de **steentijd** naa
 - Eindscore: bij winst of verlies rekent het spel je score uit (tijdperken verder, kampen, vijanden, min de dagen,
   keer de moeilijkheid) en krijg je een medaille van brons, zilver of goud. Zet je de vredige modus aan, dan telt
   de score van dat spel half
-- 3D-wereld in WebGL ([three.js](https://threejs.org) r149), met dag/nacht, seizoenen, regen en schaduwen
-- Voorwerpen met een eigen oppervlak: bakstenen met voegen, planken met nerf, dakpannen, riet en pleister;
-  ronde vormen zijn echt rond, metaal en glas spiegelen de lucht, en bomen worden rijker als je inzoomt
+- Realistische 3D-wereld in WebGL ([three.js](https://threejs.org) r149), met dag en nacht, seizoenen, regen en
+  schaduwen. Steen, hout, riet, dakpannen, gras en zand komen van foto's met echte diepte
+- Mensen, soldaten, ruiters en dieren met een echt lichaam, kleren die bij het tijdperk passen en vloeiende
+  bewegingen. Je ziet wie er hakt, bouwt, sjouwt of bij het vuur zit; karren rijden met hun lading over de weg
+- Een leger met opstellingen (blok, rij, wig, los), opdrachten achter elkaar en ieder zijn eigen plek. Hoger staan en
+  een klap in de rug doen meer schade; elke soort is goed tegen de ene en slecht tegen de andere
+- Vijanden met een rol: dieven, brandstichters, stormrammen, schutters, sluipers en een aanvoerder. Kampen groeien als
+  je ze laat liggen. Jij hebt torens die je kunt bemannen, muren, poorten en een alarmbel
 - RTS-interface: grondstoffen met dorpelingen per taak, selectiepaneel, knoppenraster en minikaart
 - Bouwen, verzamelen, gebied uitbreiden, onderzoek, een leger trainen en kampen veroveren
 - Paneel Verbeteren: werktuigen en wapens, gebouwen een niveau omhoog (ook alles tegelijk, met de totale kosten),
@@ -170,6 +175,7 @@ src/
   ui/                 HUD-panelen, menu's, coach en tooltips
   styles/             CSS per HUD-onderdeel
 server/               de server voor samen spelen: geeft de pagina, houdt de wachtkamers bij en rekent de werelden uit
+public/textures/      foto's van materialen (vrij te gebruiken, zie BRONNEN.md in die map)
 tests/                Vitest-tests voor data, spelregels, wereldgeneratie, de lijn en de server
 ```
 
@@ -207,17 +213,24 @@ uitleg.
 
 ## Besturing
 
+In het spel staat alles bij elkaar onder Menu → Uitleg.
+
 | Actie                                   | Muis / toets                                |
 | --------------------------------------- | ------------------------------------------- |
-| Selecteren                              | Klik · Shift + slepen voor een groep        |
-| Opdracht (lopen, aanvallen, verzamelen) | Rechtsklik                                  |
-| Kaart verschuiven                       | Slepen, WASD of pijltjes, muis naar de rand |
+| Selecteren                              | Klik · slepen voor een groep · dubbelklik voor alles van die soort |
+| Opdracht (lopen, aanvallen, verzamelen) | Rechtsklik · met Shift: daarna nog dit      |
+| Soldaten in een rij zetten              | Slepen met de rechtermuisknop               |
+| Kaart verschuiven                       | WASD of pijltjes, muis naar de rand, slepen met rechts |
 | Zoomen                                  | Scrollwiel                                  |
 | Pauze / sneller / langzamer             | Spatie · `]` · `[`                          |
 | Bouwcategorie                           | Z · X · C · B, daarna 1–9                   |
 | Gebied uitbreiden                       | E                                           |
 | Afbreken (gebouw, pad, muur)            | Knop ✕ in de bouwbalk of Delete; sleep over paden en muren voor een hele strook |
 | Hele leger · dorpelingen zonder werk    | Q · I                                       |
+| Groep kiezen · groep maken              | F1 tot F5 · Ctrl + Shift + F1 tot F5        |
+| Aanvalsmars · patrouille · stop         | F · R · S                                   |
+| Naar huis · volgende soort · alarmbel   | T · Tab · K                                 |
+| Samen: praten · plek aanwijzen          | Enter · Alt + klik                          |
 | Bovenaanzicht (2D) of 3D                | V, of de knop op de minikaart               |
 | 3D-beeld draaien                        | Middelste muisknop slepen · `,` en `.`      |
 
@@ -234,6 +247,7 @@ dist/
   js/          de code, in stukken: three (3D-motor), speldata (gebouwen, tijdperken, ...) en index (het spel)
   css/         de opmaak
   fonts/       de lettertypes (in het spel zelf, dus geen verzoeken naar Google of andere servers)
+  textures/    foto's van steen, hout, gras en blad (samen ongeveer 7 MB, worden één keer geladen)
 ```
 
 - Alle paden zijn relatief, dus het werkt in elke map.
@@ -247,5 +261,5 @@ dist/
 ## Claude-artifact
 
 `npm run build:artifact` bundelt het hele spel (inclusief three.js en de lettertypes) in één bestand, omdat een
-artifact maar één bestand kan zijn:
-`dist-artifact/tijdperken.html`. Dat bestand wordt na elke mijlpaal gepubliceerd op de artifact-link.
+artifact het liefst één bestand is: `dist-artifact/tijdperken.html`. Alleen de foto's uit `public/textures/` staan er los
+naast. Dat wordt na elke mijlpaal gepubliceerd op de artifact-link. Samen spelen kan daar niet: dat vraagt een server.
