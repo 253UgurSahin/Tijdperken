@@ -55,7 +55,7 @@ export function beamMaterial(colour: string, strength: number): T3.MeshBasicMate
         // (de waas in het kwadraat: in het donker valt ook een klein beetje licht op, en dan zag je toch een rand)
         float seen = haze * haze * rays * fade * (0.6 + 0.8 * dust);
         // Licht dat je bij de wereld optelt wordt snel bleek: daarom een vollere kleur, met alleen in het hart bijna wit
-        vec3 full = pow(diffuse, vec3(1.7)), glow = mix(full, vec3(1.0, 0.95, 0.85), 0.4 * heart);
+        vec3 full = pow(diffuse, vec3(1.7)), glow = mix(full, vec3(1.0, 0.97, 0.88), 0.55 * heart);
         #ifdef TONE_MAPPING
           // Op Laag en Midden tekent het spel meteen op het scherm: daar telt licht anders op, en wordt wit al gauw grijs
           seen *= 0.85;
@@ -68,7 +68,7 @@ export function beamMaterial(colour: string, strength: number): T3.MeshBasicMate
   return m;
 }
 /** Goud licht uit de hemel, en sterrenlicht dat uit een kristal schijnt. */
-export const SUNBEAM = beamMaterial('#ffd98a', 0.9),
+export const SUNBEAM = beamMaterial('#ffe8a3', 0.9),
   STARBEAM = beamMaterial('#a98bff', 0.95);
 
 /**
