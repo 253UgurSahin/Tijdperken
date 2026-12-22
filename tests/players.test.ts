@@ -6,15 +6,17 @@ import { B } from '../src/data/buildings';
 import { PLAYER_COLOURS } from '../src/data/players';
 import { runCommand } from '../src/game/commands';
 import { placeBuilding, spawnUnit } from '../src/game/entities';
+import { openedGate, startFinale } from '../src/game/finale';
 import { canBuyChunk } from '../src/game/placement';
 import { asPlayer, isOpponent, playerOnLand } from '../src/game/players';
 import { loadGame, serialize } from '../src/game/save';
+import { connectSignals } from '../src/game/signals';
 import { G, bById, newGame } from '../src/game/state';
 import { update } from '../src/game/update';
 import { winWith } from '../src/game/victory';
 import { bmap } from '../src/world/world';
 import { dist } from '../src/util/math';
-import { play, playLong } from './help/village';
+import { build, play, playLong } from './help/village';
 
 /** Begin een spel met spelers in deze teams, zoals [0, 0, 1]. */
 function start(teams: number[], extra = {}): GameState[] {
@@ -211,6 +213,24 @@ describe('tegen elkaar', () => {
     asPlayer(p, () => winWith('age'));
     expect(p.won && q.won).toBe(true);
     expect(r.won || r.over).toBe(false);
+  });
+
+  it('gaat de sterrenpoort open, dan wint het team en kijkt iedereen eerst naar de poort', () => {
+    const [p, q, r] = start([0, 0, 1], { victories: ['stargate'] }),
+      ends: { nr: number; won: boolean; delay: number }[] = [];
+    connectSignals({ gameOver: (won, delay) => ends.push({ nr: G.nr, won, delay }) });
+    const gate = asPlayer(p, () => build('stargate'));
+    asPlayer(p, () => startFinale(gate));
+    expect(asPlayer(q, openedGate)).toBeNull(); // nog aan het opladen
+    p.finale!.hours = p.finale!.need - 0.001;
+    play(2);
+    connectSignals({});
+    // Ook je teamgenoot vliegt naar jouw poort, je tegenstander niet
+    expect(asPlayer(q, openedGate)?.id).toBe(gate.id);
+    expect(asPlayer(r, openedGate)).toBeNull();
+    expect(ends.filter(e => e.won).map(e => e.nr)).toEqual([p.nr, q.nr]);
+    // Het eindscherm wacht tot je de poort hebt zien opengaan
+    for (const end of ends) expect(end.delay).toBeGreaterThan(5000);
   });
 });
 

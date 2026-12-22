@@ -1,4 +1,5 @@
-// Filmisch moment bij een nieuw tijdperk: de camera zweeft rustig uit boven je stad en daarna terug.
+// Filmisch moment bij een nieuw tijdperk: de camera zweeft rustig uit boven je stad en daarna terug. En als de
+// sterrenpoort opengaat, vliegt hij naar de poort toe.
 // Beweeg je zelf de camera (slepen, zoomen, minikaart), dan stopt het meteen; na schuiven glijdt je eigen
 // zoom vanzelf terug. Een klik of toets laat hem snel terugkeren naar waar je was. Met "Animaties" uit
 // (instellingen) gebeurt er niets. Hoe het 3D-beeld gedraaid staat (store.yaw) verandert het nooit.
@@ -19,6 +20,11 @@ const OUT = 1.4, // seconden: uitzoomen naar het stamhuis
   QUICK = 0.5; // sneller terug na een klik of toets
 const FAR_ZOOM = 0.42; // zo ver uitgezoomd dat de stad in beeld past (zelf kun je nog veel verder uitzoomen)
 const DRIFT = 0.08; // tijdens het hangen nog 8% verder weg
+// Bij de sterrenpoort: van dichtbij, langer kijken (tot het eindscherm er is) en langzaam ernaartoe
+const GATE_ZOOM = 1.3,
+  GATE_HOLD = 4.4,
+  GATE_DRIFT = -0.14,
+  GATE_LIFT = 1.1; // zoveel tegels verder kijken, zodat de ring midden in beeld staat en niet zijn voet
 
 /** Een stand van de camera: waar hij naar kijkt (x, y) en hoe ver weg hij is (d = 1 / zoom). */
 interface Pose {
@@ -27,14 +33,17 @@ interface Pose {
   d: number;
 }
 /**
- * Het lopende moment: bij welk spel, wanneer het begon, waar je was (from), waar we heen gaan (over),
- * de snelle terugweg na een klik of toets (quick), en wat we het vorige beeldje zelf zetten (set).
+ * Het lopende moment: bij welk spel, wanneer het begon, waar je was (from), waar we heen gaan (over), hoelang we daar
+ * hangen (hold) en hoeveel verder weg we intussen drijven (drift), de snelle terugweg na een klik of toets (quick),
+ * en wat we het vorige beeldje zelf zetten (set).
  */
 interface Shot {
   game: GameState;
   start: number;
   from: Pose;
   over: Pose;
+  hold: number;
+  drift: number;
   quick: { start: number; from: Pose } | null;
   set: { x: number; y: number; z: number } | null;
 }
@@ -52,19 +61,42 @@ const mixPose = (a: Pose, b: Pose, k: number): Pose => ({
 /** Het moment begint (bij een nieuw tijdperk). */
 export function startAgeCinematic(): void {
   if (!SET.motion || !G) return;
-  const hall = G.bs.find(b => b.type === 'townhall');
-  const zoom = cam.tz ?? cam.z;
-  // Glijdt de camera nog ergens heen, dan is dat doel de plek om naar terug te keren. Let op: cam.ty blijft
-  // na zo'n glijden staan (alleen cam.tx wordt leeg), dus die alleen gebruiken zolang cam.tx er is.
+  const hall = G.bs.find(b => b.type === 'townhall'),
+    from = whereYouAre(),
+    over = {
+      x: hall ? hall.x + 1 : from.x,
+      y: hall ? hall.y + 1 : from.y,
+      d: Math.max(from.d, 1 / FAR_ZOOM),
+    };
+  fly(from, over, HOLD, DRIFT);
+}
+
+/** De sterrenpoort is open en je hebt gewonnen: vlieg naar de poort en blijf kijken. */
+export function startGateCinematic(gate: { x: number; y: number }): void {
+  if (!SET.motion || !G) return;
+  // (verder van je af is de kant op waar de camera heen kijkt)
+  const away = [-Math.sin(viewYaw()), -Math.cos(viewYaw())],
+    over = {
+      x: gate.x + 1 + away[0] * GATE_LIFT,
+      y: gate.y + 1 + away[1] * GATE_LIFT,
+      d: 1 / GATE_ZOOM,
+    };
+  fly(whereYouAre(), over, GATE_HOLD, GATE_DRIFT);
+}
+
+/** Waar de camera nu is, of naartoe glijdt: daar keert hij straks naar terug. */
+function whereYouAre(): Pose {
+  // Let op: cam.ty blijft na het glijden staan (alleen cam.tx wordt leeg), dus die alleen gebruiken zolang cam.tx er is
   const gliding = cam.tx != null;
-  const from = { x: gliding ? cam.tx! : cam.x, y: gliding ? cam.ty! : cam.y, d: 1 / zoom };
-  const over = {
-    x: hall ? hall.x + 1 : from.x,
-    y: hall ? hall.y + 1 : from.y,
-    d: 1 / Math.min(zoom, FAR_ZOOM),
+  return {
+    x: gliding ? cam.tx! : cam.x,
+    y: gliding ? cam.ty! : cam.y,
+    d: 1 / (cam.tz ?? cam.z),
   };
+}
+function fly(from: Pose, over: Pose, hold: number, drift: number): void {
   cam.tx = cam.ty = cam.tz = null;
-  shot = { game: G, start: performance.now() / 1000, from, over, quick: null, set: null };
+  shot = { game: G, start: performance.now() / 1000, from, over, hold, drift, quick: null, set: null };
 }
 
 /** Een klik of toets tijdens het moment: snel terug naar waar je was. */
@@ -106,9 +138,9 @@ export function stepCinematic(now: number): void {
     shot = null;
     return;
   }
-  const { from, over } = shot;
-  // Tijdens het hangen nog iets verder weg, maar nooit verder dan je zelf kunt uitzoomen
-  const high = { ...over, d: Math.min(over.d * (1 + DRIFT), 1 / ZOOM_MIN) };
+  const { from, over, hold } = shot;
+  // Tijdens het hangen nog iets verder weg (of dichterbij), maar nooit verder dan je zelf kunt uitzoomen
+  const high = { ...over, d: Math.min(over.d * (1 + shot.drift), 1 / ZOOM_MIN) };
   const t = now - shot.start;
   let pose: Pose,
     done = false;
@@ -117,9 +149,9 @@ export function stepCinematic(now: number): void {
     pose = mixPose(shot.quick.from, from, smooth(k));
     done = k >= 1;
   } else if (t < OUT) pose = mixPose(from, over, smooth(t / OUT));
-  else if (t < OUT + HOLD) pose = mixPose(over, high, smooth((t - OUT) / HOLD));
+  else if (t < OUT + hold) pose = mixPose(over, high, smooth((t - OUT) / hold));
   else {
-    const k = Math.min(1, (t - OUT - HOLD) / BACK);
+    const k = Math.min(1, (t - OUT - hold) / BACK);
     pose = mixPose(high, from, smooth(k));
     done = k >= 1;
   }

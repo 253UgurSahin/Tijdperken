@@ -66,8 +66,9 @@ export function checkVictory() {
 
 /** Gewonnen met doel `k`: jij en je teamgenoten zien het eindscherm. De andere teams hebben dan verloren. */
 export function winWith(k: string): void {
-  // Bij een nieuw tijdperk eerst even de banner laten zien (en bij de sterrenpoort het licht), dan pas het eindscherm
-  const delay = k === 'age' || k === 'stargate' ? 2600 : 800;
+  // Bij een nieuw tijdperk eerst even de banner laten zien, en bij de sterrenpoort het hele slotmoment (de camera
+  // vliegt ernaartoe, zie render/cinematic.ts). Dan pas het eindscherm.
+  const delay = k === 'stargate' ? 5400 : k === 'age' ? 2600 : 800;
   eachTeammate(() => {
     G.won = true;
     G.wonBy = k;

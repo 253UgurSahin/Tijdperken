@@ -30,7 +30,10 @@ mensen en dieren. Alleen spelen blijft zoals het was, zonder server en zonder in
 - **Echte mensen:** dorpelingen, soldaten en vijanden hebben een echt lichaam, kleren die bij het tijdperk passen, en
   bewegen vloeiend. Ruiters, paarden, vee, wolven, kanonnen, tanks en drones zijn ook nieuw.
 - **Wonderen en legendes** zijn echte bouwwerken: een Eiffeltoren van vakwerk, een Colosseum, een kathedraal, een draak
-  op een berg goud, een spookschip in de mist en een wereldboom met lantaarns.
+  op een berg goud, een spookschip in de mist en een wereldboom met lantaarns. Het Groot Uurwerk loopt op echte
+  tandwielen en wijst de tijd in het spel aan.
+- **De sterrenpoort** heeft negen sluitingen, één voor elk tijdperk. Ze gaan tijdens het opladen één voor één aan. Gaat de
+  poort open, dan vliegt de camera ernaartoe: licht, vonken en vuurwerk, en pas daarna je score.
 - **Natuur:** bomen met echt blad, rotsen, riet langs het water, golven op zee, en gras dat langs een pad ophoudt. De
   bomen zijn op elke beeldkwaliteit gelijk, ook op Laag.
 - **Licht:** zon, schaduw en lucht werken samen zoals buiten. 's Nachts zie je lampen, vuur en verlichte ramen.

@@ -99,8 +99,9 @@ const WHAT_IS_HERE = `
   vec4 land = texture2D(uLand, near / uMapSize);
   vec4 soil = texture2D(uSoil, near / uMapSize);
   float sandW = soil.r, leafW = soil.g, stoneW = soil.b, saltW = soil.a;
-  // Tussen de bomen groeit ook gras: de bosgrond ligt er in plekken
-  leafW *= smoothstep(0.3, 0.52, patchy * 0.6 + macro * 0.4 + leafW * 0.06);
+  // Tussen de bomen groeit ook gras: de bosgrond ligt er in plekken. Er blijft altijd wat blad tussen liggen, anders
+  // zie je een groene vlek met een harde rand.
+  leafW *= mix(0.44, 1.0, smoothstep(0.3, 0.52, patchy * 0.6 + macro * 0.4 + leafW * 0.06));
   float grassW = max(0.0, 1.0 - sandW - leafW - stoneW - saltW);
   // Steil en boven het maaiveld: een kale rotswand
   float steep = (1.0 - smoothstep(0.55, 0.82, vWNrm.y)) * smoothstep(0.12, 0.5, vWPos.y);
@@ -166,8 +167,9 @@ const REAL_COLOUR = `
     tpReal = uTexMix;
     vec2 at = TP_TURN * (wp + wobble * 0.5);
     vec2 stepX = TP_TURN * dFdx(wp), stepY = TP_TURN * dFdy(wp);
-    // Hoeveel van elke soort: gras is hier fris en daar droog, heuvels hebben kale plekken met steentjes
-    float dry = smoothstep(0.47, 0.66, macro * 0.65 + patchy * 0.35 + stoneW * 0.25);
+    // Hoeveel van elke soort: gras is hier fris en daar droog, heuvels hebben kale plekken met steentjes. Een plukje
+    // gras in het bos is altijd droog: fris groen springt daar te veel uit het dorre blad.
+    float dry = smoothstep(0.47, 0.66, macro * 0.65 + patchy * 0.35 + stoneW * 0.25 + soil.g * 0.3);
     float mixed = (dB.a - 0.5) * 0.9 + (dA.a - 0.5) * 0.5;
     float share[7];
     share[0] = grassW * (1.0 - dry);

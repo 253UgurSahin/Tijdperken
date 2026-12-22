@@ -16,9 +16,11 @@ import { PEOPLE } from '../data/peoples';
 import { DAILY } from '../data/scenarios';
 import type { Score } from '../data/score';
 import { gameFacts, scoreNow } from '../game/score';
+import { openedGate } from '../game/finale';
 import { firstTimeInGame } from '../online/session';
 import { note } from '../game/signals';
 import { G } from '../game/state';
+import { startGateCinematic } from '../render/cinematic';
 import { startFireworks } from '../render/fireworks';
 import { showAchievement } from './achievements';
 import { showEndScreen } from './endscreen';
@@ -85,8 +87,10 @@ export function finishGame(): GameResult {
 
 // Na een overwinning komt het eindscherm pas na zoveel milliseconden: eerst even het vuurwerk zien
 const WIN_SCREEN_DELAY = 2200;
-/** Gewonnen: vuurwerk boven je stad, een fanfare en een gouden gloed. */
+/** Gewonnen: vuurwerk boven je stad, een fanfare en een gouden gloed. Met de sterrenpoort vlieg je daar eerst heen. */
 function celebrateWin(): void {
+  const gate = G.wonBy === 'stargate' ? openedGate() : null;
+  if (gate) startGateCinematic(gate);
   startFireworks();
   sfx('win');
   screenEffect('win');

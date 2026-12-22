@@ -2,6 +2,7 @@
 import * as T3 from 'three';
 import { SET } from '../core/settings';
 import { store } from '../core/store';
+import { TAU } from '../config';
 import { viewYaw } from '../core/view';
 import { chargeFrac } from '../data/finale';
 import { isCharging } from '../game/finale';
@@ -103,6 +104,25 @@ const glowing = (
 
 let sparkT = 0,
   lastTM = 0;
+/**
+ * Zo lang (in ms) nadat de poort openging, spat er een krans van vonken uit de ring. Niet meteen: de camera is dan nog
+ * onderweg naar de poort (zie startGateCinematic).
+ */
+const BURSTS_AT = [1100, 2300, 3500];
+let burstsFor = 0, // bij welke lichtflits we nu tellen
+  burstsDone = 0;
+/** Is het nu tijd voor de volgende krans? */
+function timeForBurst(): boolean {
+  if (!store.finaleFlash) return false;
+  if (burstsFor !== store.finaleFlash) {
+    burstsFor = store.finaleFlash;
+    burstsDone = 0;
+  }
+  const late = performance.now() - store.finaleFlash - BURSTS_AT[burstsDone];
+  if (!(late >= 0)) return false; // nog niet, of ze zijn allemaal geweest
+  burstsDone++;
+  return late < 1000; // (stond het tabblad stil, dan slaan we hem over)
+}
 
 /**
  * Elk beeldje: het licht in de poorten stroomt, en zolang er een oplaadt (of open is) staat er een lichtzuil boven.
@@ -117,13 +137,17 @@ export function drawFinaleFx(dark: number) {
   const flash = store.finaleFlash
     ? Math.max(0, 1 - (performance.now() - store.finaleFlash) / 1600) * (SET.flash ? 1 : 0.25)
     : 0;
+  const burst = timeForBurst();
   let strongest = 0.7;
-  asEach(G.players, () => (strongest = Math.max(strongest, drawGateLight(dt, flash, dark))));
+  asEach(G.players, () => (strongest = Math.max(strongest, drawGateLight(dt, flash, dark, burst))));
   flowGate(store.TM, strongest + flash);
 }
 
-/** Alles rond de sterrenpoort van wie aan de beurt is. Geeft hoe sterk die poort nu is (0..1). */
-function drawGateLight(dt: number, flash: number, dark: number): number {
+/**
+ * Alles rond de sterrenpoort van wie aan de beurt is. Geeft hoe sterk die poort nu is (0..1).
+ * `burst`: spat er nu een krans vonken uit, als hij open is?
+ */
+function drawGateLight(dt: number, flash: number, dark: number, burst: boolean): number {
   const gate = G.bs.find(b => b.type === 'stargate' && b.done);
   if (!gate) return 0;
   const open = !!(G.finale && G.finale.done),
@@ -146,6 +170,7 @@ function drawGateLight(dt: number, flash: number, dark: number): number {
   }
   if (!charging && !open) return 0.7;
 
+  if (open && burst) openingBurst(x, z);
   const turn = viewYaw(),
     pulse = 0.5 + Math.sin(store.TM * (2 + charge * 4)) * 0.5,
     boost = (open ? 1.35 : 1) + flash;
@@ -183,6 +208,35 @@ function drawGateLight(dt: number, flash: number, dark: number): number {
   // (is hij eenmaal open, dan knettert het alleen nog af en toe)
   if (SET.flash) hornBolts(x, z, store.TM, open ? 0.1 : charge);
   return charging ? 0.15 + charge * 0.85 : 1.1;
+}
+
+/** De poort gaat open: een golf van licht, en een krans van vonken die uit de ring naar alle kanten spat. */
+function openingBurst(x: number, z: number): void {
+  const COLOURS = [0xfff4dc, 0xd9c9ff, 0x9d7bff, 0xffd98a],
+    // (de krans staat rechtop en kijkt naar jou toe, net als de ring)
+    [rightX, rightZ] = [Math.cos(viewYaw()), -Math.sin(viewYaw())];
+  for (let k = 0; k < 170; k++) {
+    const a = Math.random() * TAU,
+      aside = Math.cos(a),
+      up = Math.sin(a) * RING.tall,
+      speed = 0.8 + Math.random() * 3.4;
+    emit(
+      LAYER.glow,
+      x + rightX * aside * RING.outer,
+      RING.y + up * RING.outer,
+      z + rightZ * aside * RING.outer,
+      rightX * aside * speed + (Math.random() - 0.5) * 0.8,
+      up * speed + 0.7,
+      rightZ * aside * speed + (Math.random() - 0.5) * 0.8,
+      1.1 + Math.random() * 1.3,
+      0.09,
+      0.012,
+      COLOURS[k % COLOURS.length],
+      1,
+      -1.3,
+    );
+  }
+  if (SET.flash) emit(LAYER.glow, x, RING.y, z, 0, 0, 0, 0.9, 0.8, 5.5, 0xcbb8ff, 0.75);
 }
 
 /** Vonken die opstijgen: rond het bordes en uit de kristallen op de zuilen. Meer naarmate de poort voller is. */

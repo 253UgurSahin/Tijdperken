@@ -5,7 +5,8 @@ import { DAYLEN } from '../config';
 import { FINALE_RAID_MUL, FINALE_SIDES, chargeHours, nightsLeft, resetCharge } from '../data/finale';
 import { attackSize, homeGuard } from '../data/rivals';
 import { VICTORY } from '../data/victories';
-import { burst, floater, fxRing } from './fx';
+import { floater, fxRing } from './fx';
+import { eachTeammate } from './players';
 import { forMe } from './military';
 import { raidSize } from './raids';
 import { dayPace } from './mods';
@@ -22,6 +23,15 @@ export const isCharging = (): boolean => !!(G && G.finale && !G.finale.done && G
 /** De sterrenpoort die af is, of null. */
 export const finishedGate = (): Building | null =>
   G ? G.bs.find(b => b.type === 'stargate' && b.done) || null : null;
+
+/** De sterrenpoort die open is: die van jou, of die van een teamgenoot. Anders null. */
+export function openedGate(): Building | null {
+  let gate: Building | null = null;
+  eachTeammate(() => {
+    if (G.finale?.done) gate ??= finishedGate();
+  });
+  return gate;
+}
 
 /** Hoe heel de sterrenpoort is: { hp, max }, of null als er geen (af) staat. */
 export function gateHealth(): { hp: number; max: number } | null {
@@ -150,7 +160,6 @@ function gateOpens(): void {
       y = gate.y + 1;
     store.notePos = [x, y];
     fxRing(x, y, '#ffffff');
-    for (let k = 0; k < 6; k++) burst(x + Math.random() * 2 - 1, y + Math.random() * 2 - 1, '#c9b6ff');
     floater(x, y, 'OPEN', '#e6dcff');
   }
   toast(`De zon komt op en de sterrenpoort gaat open!${fled ? ' De aanvallers vluchten.' : ''}`, 'good');
