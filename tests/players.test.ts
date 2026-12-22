@@ -131,7 +131,7 @@ function fell(p: GameState, by: GameState | null = null): void {
   } else {
     G.spawnQ.push({ type: 0, x: target.x + 2.6, y: target.y + 1, scale: 1, at: G.t, pl: p.nr });
   }
-  for (let k = 0; k < 30 * 25 && !target.dead; k++) update(STEP);
+  for (let k = 0; k < 30 * 25 && !target.dead; k++) update(1 / 30);
   expect(target.dead).toBe(true);
 }
 
