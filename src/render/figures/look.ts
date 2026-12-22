@@ -300,7 +300,7 @@ const NORMALS = `
 const EMISSIVE = `
   #include <emissivemap_fragment>
   // (figuren geven zelf een klein beetje licht: zo blijven ze ook in de schaduw van bomen goed te volgen)
-  totalEmissiveRadiance += diffuseColor.rgb * 0.3 + figGlow + (diffuseColor.rgb + vec3(0.1, 0.08, 0.05)) * vFlash;
+  totalEmissiveRadiance += diffuseColor.rgb * 0.3 + figGlow + (diffuseColor.rgb * 0.7 + vec3(0.05, 0.04, 0.02)) * vFlash;
 `;
 
 /** Het materiaal van alle figuren (één voor allemaal: soort stof en kleur zitten in de hoekpunten). */

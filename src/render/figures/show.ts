@@ -114,7 +114,9 @@ function showFighter(e: Fighter): void {
   const chosen = e.kind === 'u' && sel.us.has(e.id);
   if (e.kind === 'u') {
     // Nieuw looporder voor een geselecteerde eenheid: een markering op de bestemming
-    if (chosen && (e.gx !== r.orderX || e.gy !== r.orderZ) && (e.order === 'move' || e.order === 'amove'))
+    // (orderX is NaN zolang we hem nog niet eerder zagen)
+    const changed = !Number.isNaN(r.orderX) && (e.gx !== r.orderX || e.gy !== r.orderZ);
+    if (chosen && changed && (e.order === 'move' || e.order === 'amove'))
       markOrder(e.gx, e.gy, e.order === 'amove');
     r.orderX = e.gx;
     r.orderZ = e.gy;

@@ -35,7 +35,7 @@ import { homeGradeOf } from './homes';
 import { hideNode, nodesNeedUpdate, rebuildNodes } from './nodes';
 import { FOEK, makeUnit } from './people';
 import { clearFigures, onStage, showFigures } from './figures/show';
-import { allUnits } from '../game/players';
+import { markColour } from './figures/team';
 import { crowdBegin, crowdEnd, crowdFigure } from './crowd';
 import { drag } from '../input/input';
 import { entitiesInBox } from '../input/selection';
@@ -50,7 +50,7 @@ import { buildTerrain } from './terrain';
 import { dirtyGround, node, road } from '../world/world';
 import { groundChanged, shadeAll, shadeChanged } from './terrainlook';
 import { miniChanged } from './minimap';
-import { allBuildings, manyPlayers } from '../game/players';
+import { allBuildings, allUnits, manyPlayers } from '../game/players';
 import { landSig, rivalColour } from '../game/rivals';
 import { darkness } from '../game/time';
 import { CONV_ACT } from '../game/buildings';
@@ -835,7 +835,7 @@ function entKey(e: Figure): string {
   // (paint.version: na het omzetten van de kleuren worden alle figuren opnieuw gemaakt)
   if (e.rival) return 'r' + e.rival + e.uk + paint.version; // soldaat van een rivaal
   if (e.boss) return 'boss' + e.type; // een kampioen ziet er anders uit (zie bossLook)
-  return (e.kind === 'v' ? 'v' + e.job : e.kind === 'u' ? 'u' + e.k : 'f' + e.type) + paint.version;
+  return (e.kind === 'v' ? 'v' + e.job : e.kind === 'u' ? 'u' + e.owner + e.k : 'f' + e.type) + paint.version;
 }
 // Een kampioen: veel groter, met een gouden kroon boven zijn hoofd en een gouden schijf eronder
 const GOLD = mat('#e2b92c', { m: 0.6, r: 0.35 });
@@ -1039,15 +1039,7 @@ function syncEnt(e: Figure, make: () => T3.Group): EntityRec {
     ring.scale.setScalar(r.ringSize);
     // Gekleurde schijf onder elk figuur, zodat je in één oogopslag ziet wie wie is (getekend in drawDiscs):
     // licht = dorpeling, blauw = jouw leger, rood = vijand, eigen kleur = soldaat van een rivaal
-    r.disc = new T3.Color(
-      e.rival
-        ? rivalColour(e.rival)
-        : e.kind === 'v'
-          ? '#f1e6c4'
-          : e.kind === 'u'
-            ? '#3d8bff'
-            : paint.foeBright,
-    );
+    r.disc = new T3.Color(e.kind === 'v' ? '#f1e6c4' : markColour(e));
     r.discV = e.kind === 'v';
     r.dotR = e.kind === 'v' ? 0.18 : e.kind === 'u' && (e.k === 'tank' || e.k === 'knight') ? 0.4 : 0.25;
     ring.position.y = 0.03;
@@ -1204,7 +1196,7 @@ export function syncEntities() {
   // (soldaten en vijanden te voet staan bij de nieuwe figuren: zie figures/show.ts)
   for (const u of allUnits()) {
     if (onStage(u)) continue;
-    const r = syncEnt(u, () => makeUnit(u.k, false));
+    const r = syncEnt(u, () => makeUnit(u.k, false, manyPlayers() ? G.players[u.owner].colour : undefined));
     const f = r.body.userData.fly as T3.Group | undefined;
     if (f) {
       f.position.y = 0.9 + Math.sin(store.TM * 3 + u.id) * 0.06;
