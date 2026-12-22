@@ -72,5 +72,8 @@ export function onLeg(t: number): V3 {
     k = t <= 1 ? t : t - 1;
   return [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k, from[2] + (to[2] - from[2]) * k];
 }
+/** Hoe ver de pees van een boog achter de greep staat als hij niet gespannen is (meter). */
+export const STRING_REST = 0.17;
+
 /** Het spiegelbeeld van een punt (links wordt rechts). */
 export const mirror = (p: V3): V3 => [-p[0], p[1], p[2]];

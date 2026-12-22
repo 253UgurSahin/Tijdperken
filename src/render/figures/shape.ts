@@ -20,6 +20,9 @@ export const KIND = {
   straw: 14,
   /** Rupsband: het patroon schuift mee met de afgelegde weg. */
   track: 15,
+  /** Gestreepte stof (een matrozenhemd) en camouflagestof. */
+  stripes: 16,
+  camo: 17,
 } as const;
 /** Welke kleur van het figuur zelf dit deel krijgt (de rest heeft een vaste kleur). */
 export const TINT = { none: 0, clothA: 1, clothB: 2, hair: 3, skin: 4, team: 5 } as const;

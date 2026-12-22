@@ -11,13 +11,19 @@ import { newActor } from './draw';
 import { villagerLook } from './dress';
 import { GEAR, gearKind, type Gear } from './gear';
 import { packColour } from './look';
+import { PART } from './people';
 import { frame, moveRole, newRole, place, play, readPlace, turnTo, walkAlong, type Role } from './stage';
+import { teamColour } from './team';
 import { clamp01, pick01, smooth } from './vec';
+
+/** Het tijdperk van zijn speler: met meer spelers kan dat per dorp verschillen. */
+const ageOf = (v: Villager): number => G.players[v.owner]?.age ?? G.age;
 
 /** Een nieuwe dorpeling op het toneel: een lijf en wat hij vasthoudt. */
 export function villagerRole(v: Villager): Role {
-  const r = newRole(v, villagerLook(v.id, G.age, v.job), '');
-  const gear = newActor(gearKind(G.age));
+  const age = ageOf(v),
+    r = newRole(v, villagerLook(v.id, age, v.job), '');
+  const gear = newActor(gearKind(age));
   gear.optional = true;
   r.actors.push(gear);
   dressUp(r, v);
@@ -25,18 +31,22 @@ export function villagerRole(v: Villager): Role {
 }
 /** Ander tijdperk of andere taak: andere kleren. */
 export function dressUp(r: Role, v: Villager): void {
-  const key = G.age + v.job;
+  // Alleen met meer spelers dragen dorpelingen een sjaal in de kleur van hun dorp
+  const age = ageOf(v),
+    scarf = G.players.length > 1,
+    key = age + v.job + scarf;
   if (r.lookKey === key) return;
   r.lookKey = key;
-  const look = (r.look = villagerLook(v.id, G.age, v.job)),
+  const look = (r.look = villagerLook(v.id, age, v.job)),
     body = r.actors[0];
   body.kind = look.kind;
   body.clothA = look.clothA;
   body.clothB = look.clothB;
   body.hair = look.hair;
   body.skin = look.skin;
-  body.parts = look.parts;
-  r.actors[1].kind = gearKind(G.age);
+  body.parts = look.parts | (scarf ? 1 << (PART.scarf - 1) : 0);
+  body.team = teamColour(v);
+  r.actors[1].kind = gearKind(age);
 }
 
 // ---- Waar hij staat ----
@@ -198,7 +208,7 @@ function gather(r: Role, v: Villager): Gear | null {
     return turn === 0 ? 'hoe' : turn === 1 ? 'seedBag' : 'sickle';
   }
   if (workFacing === workFacing) turnTo(r, workFacing);
-  const machine = G.age >= 6;
+  const machine = ageOf(v) >= 6;
   if (v.res === 'food') {
     play(r, 'pick', (frame.time + v.id * 0.7) / 2.3, 0.25);
     return null;

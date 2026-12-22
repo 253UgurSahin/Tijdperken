@@ -1,31 +1,9 @@
 // Alle bewegingen van mensen: staan, lopen, dragen, werken, praten, zitten en vallen.
 import { humanClip } from './bake';
+import { bakeFightClips } from './fightclips';
 import { STAND, type Holding, type Stance } from './pose';
-import { JOG, RUN, WALK, stepStance, throughKeys, type Gait, type Key } from './motion';
-
-const TAU = Math.PI * 2;
-/** Een golf die precies past in de herhaling (n keer per ronde). */
-export const wave = (t: number, n = 1, shift = 0) => Math.sin(TAU * (t * n + shift));
-
-/** Ademen: de borst komt een heel klein beetje omhoog. */
-export function breathe(s: Stance, t: number, times = 3): Stance {
-  const b = wave(t, times);
-  return {
-    ...s,
-    hips: [s.hips[0], s.hips[1] + b * 0.002, s.hips[2]],
-    spine: [s.spine[0] - b * 0.9, s.spine[1], s.spine[2]],
-  };
-}
-export const keyed = (keys: Key[], base: Partial<Stance> = {}, loop = true) =>
-  throughKeys(keys, { ...STAND, ...base }, loop);
-
-/** Met zijn gewicht op één been: zo staat iemand ontspannen. side 1 = links. */
-const lean = (side: number, more: Partial<Stance> = {}): Partial<Stance> => ({
-  hips: [0.032 * side, -0.02, 0],
-  hipsTurn: [0, 4 * side, -3 * side],
-  spine: [2, -3 * side, 4 * side],
-  ...more,
-});
+import { JOG, RUN, WALK, stepStance, type Gait } from './motion';
+import { breathe, carrying, keyed, lean, wave } from './moves';
 
 /** Maakt alle bewegingen van dorpelingen klaar (één keer, bij het starten). */
 export function bakeHumanClips(): void {
@@ -34,6 +12,7 @@ export function bakeHumanClips(): void {
   working();
   resting();
   falling();
+  bakeFightClips();
 }
 
 // ---- Staan, praten, zwaaien ----
@@ -192,13 +171,6 @@ function standing(): void {
 }
 
 // ---- Lopen, rennen en dragen ----
-/** Een loopje waarbij de armen iets vasthouden in plaats van te zwaaien. */
-const carrying = (g: Gait, held: Holding, name: string, extra: Partial<Stance>, back = 0): void => {
-  humanClip(name, { stride: g.stride, seconds: g.run ? 0.7 : 1.1 }, held, t => {
-    const s = stepStance({ ...g, twist: g.twist * 0.5, sway: g.sway * 1.15 }, t);
-    return { ...s, spine: [s.spine[0] + back, s.spine[1], s.spine[2]], ...extra };
-  });
-};
 /** Beladen loop je met kortere, zwaardere passen. */
 const heavy = (g: Gait): Gait => ({
   ...g,
@@ -888,8 +860,35 @@ function falling(): void {
   );
   humanClip('hit', { steps: 10, seconds: 0.35, loop: false }, {}, hit);
 
+  // Wat hij in zijn handen had, valt naast hem op de grond
+  const dropped: Partial<Stance> = {
+      tool: [-0.6, 0.035, 0.1],
+      toolUp: [-0.35, 0.0, 0.94],
+      toolFace: [1, 0.05, 0.3],
+      other: [0.56, 0.03, 0.12],
+      otherUp: [0.3, 0, 1],
+      otherFace: [0, 1, 0],
+      toolSize: 1,
+    },
+    dropping: Partial<Stance> = {
+      tool: [-0.46, 0.42, 0.24],
+      toolUp: [-0.4, 0.45, 0.8],
+      toolFace: [0.8, 0, 0.5],
+      other: [0.46, 0.4, 0.2],
+      otherUp: [0.2, 0.75, 0.6],
+      otherFace: [0.4, 0.6, 0.6],
+    },
+    inHand: Partial<Stance> = {
+      tool: [-0.34, 0.95, 0.14],
+      toolUp: [-0.05, 1, 0.12],
+      toolFace: [0, -0.1, 1],
+      other: [0.33, 0.95, 0.16],
+      otherUp: [0, 1, 0.05],
+      otherFace: [0.6, 0, 0.8],
+    };
   // Achterover vallen
   const flatBack: Partial<Stance> = {
+    ...dropped,
     hips: [0, -0.81, -0.3],
     hipsTurn: [-88, 6, 0],
     spine: [2, 0, 0],
@@ -907,11 +906,12 @@ function falling(): void {
   };
   const back = keyed(
     [
-      { t: 0, s: {} },
+      { t: 0, s: inHand },
       {
         t: 0.16,
         ease: 'settle',
         s: {
+          ...inHand,
           hips: [0, -0.08, -0.08],
           spine: [-12, 10, 0],
           head: [-22, 10, 0],
@@ -922,6 +922,7 @@ function falling(): void {
       {
         t: 0.42,
         s: {
+          ...dropping,
           hips: [0, -0.42, -0.24],
           hipsTurn: [-34, 6, 0],
           spine: [-4, 6, 0],
@@ -947,6 +948,7 @@ function falling(): void {
 
   // Door de knieën en voorover
   const flatFront: Partial<Stance> = {
+    ...dropped,
     hips: [0.02, -0.82, 0.18],
     hipsTurn: [86, -8, 0],
     spine: [4, 0, 0],
@@ -963,11 +965,16 @@ function falling(): void {
   };
   const front = keyed(
     [
-      { t: 0, s: {} },
-      { t: 0.14, ease: 'settle', s: { spine: [18, -10, 0], head: [24, -6, 0], hips: [0, -0.1, 0] } },
+      { t: 0, s: inHand },
+      {
+        t: 0.14,
+        ease: 'settle',
+        s: { ...inHand, spine: [18, -10, 0], head: [24, -6, 0], hips: [0, -0.1, 0] },
+      },
       {
         t: 0.44,
         s: {
+          ...dropping,
           hips: [0, -0.48, 0.08],
           hipsTurn: [14, -4, 0],
           spine: [30, -10, 0],

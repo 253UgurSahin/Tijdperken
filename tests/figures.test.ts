@@ -6,9 +6,13 @@ import { figureNames, figureShape } from '../src/render/figures/draw';
 import { villagerLook } from '../src/render/figures/dress';
 import '../src/render/figures/gear';
 import '../src/render/figures/people';
+import '../src/render/figures/foes';
 import { boneMoves } from '../src/render/figures/pose';
 import { BONE_SLOTS, HUMAN, JOINT, mirror } from '../src/render/figures/rig';
 import type { Lod } from '../src/render/figures/shape';
+import { fighterLook, uniformOf } from '../src/render/figures/uniforms';
+import { BLOWS } from '../src/render/figures/fightclips';
+import { UNITS } from '../src/data/units';
 
 beforeAll(() => {
   bakeHumanClips();
@@ -33,11 +37,12 @@ describe('vormen van figuren', () => {
           s.index.every(i => i < points),
           name + ' driehoeken',
         ).toBe(true);
-        for (let i = 0; i < points; i++) {
-          expect(s.bones[i * 4], name).toBeLessThan(BONE_SLOTS);
-          expect(s.bones[i * 4 + 1], name).toBeLessThan(BONE_SLOTS);
-          expect(s.bones[i * 4 + 3], name).toBeLessThan(24);
-        }
+        // (één oordeel per vorm: duizenden losse controles maken de test traag)
+        let strange = 0;
+        for (let i = 0; i < points; i++)
+          if (s.bones[i * 4] >= BONE_SLOTS || s.bones[i * 4 + 1] >= BONE_SLOTS || s.bones[i * 4 + 3] >= 24)
+            strange++;
+        expect(strange, name + ' botten').toBe(0);
       }
   });
 
@@ -83,7 +88,7 @@ describe('bewegingen', () => {
   });
 
   it('zet de voeten op de grond en laat ze niet schuiven bij het lopen', () => {
-    for (const name of ['walk', 'jog', 'walkTool', 'jogFront']) {
+    for (const name of ['walk', 'jog', 'walkTool', 'jogFront', 'spearMarch', 'gunMarch', 'swordRush']) {
       const c = clip(name);
       for (const [bone, side] of [
         [HUMAN.footL, 1],
@@ -121,5 +126,36 @@ describe('kleding van dorpelingen', () => {
       expect(women).toBeGreaterThan(12);
       expect(women).toBeLessThan(45);
     }
+  });
+});
+
+describe('soldaten te voet', () => {
+  it('heeft voor elk tenue een vorm en alle bewegingen van het wapen', () => {
+    for (const key of [
+      ...Object.keys(UNITS),
+      'plunder',
+      'barbarian',
+      'pirate',
+      'merc',
+      'spacepirate',
+      'baas1',
+    ]) {
+      const uniform = uniformOf(key);
+      if (!uniform) continue; // (ruiters en machines hebben een eigen figuur)
+      expect(figureNames(), key).toContain(uniform.kind);
+      for (const move of ['Guard', 'March', 'Rush', 'Run', 'Fight'])
+        expect(clipNames(), key).toContain(uniform.weapon + move);
+      expect(BLOWS[uniform.weapon], key).toBeGreaterThan(0);
+    }
+  });
+
+  it('geeft een hoge rang een mantel, en verandert verder niets aan de soldaat', () => {
+    const uniform = uniformOf('spear')!,
+      fresh = fighterLook(uniform, 77, 0),
+      hero = fighterLook(uniform, 77, 3);
+    expect(hero.parts & ~fresh.parts).not.toBe(0);
+    expect(hero.parts & fresh.parts).toBe(fresh.parts);
+    expect(hero.skin).toBe(fresh.skin);
+    expect(hero.clothA).toBe(fresh.clothA);
   });
 });
