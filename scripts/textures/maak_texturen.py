@@ -85,6 +85,10 @@ def maak_relief(m, bron, downloads):
     if hoogte is None:
         hoogte = lees(bron, 'kleur') @ HELDER
     laag, hoog = np.percentile(hoogte, [1, 99])
+    if hoog - laag < 0.02:
+        # Deze bron heeft een lege hoogtekaart: dan nemen we hoe licht de foto is (voegen zijn donker)
+        hoogte = lees(bron, 'kleur') @ HELDER
+        laag, hoog = np.percentile(hoogte, [1, 99])
     hoogte = np.clip((hoogte - laag) / max(1e-3, hoog - laag), 0, 1)
     if herhaal > 1:
         n = np.tile(n, (herhaal, herhaal, 1))

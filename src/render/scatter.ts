@@ -5,7 +5,7 @@ import { H, TAU, W } from '../config';
 import { G } from '../game/state';
 import { hash2, vnoise } from '../util/random';
 import { camDist, s2t } from './camera';
-import { WIND } from './nodes';
+import { WIND } from './wind';
 import { S3, VH, VW, cam } from './scene';
 import { groundVersion } from './terrainlook';
 import { BIOME, TER, biome, bmap, ground, node, road, ter } from '../world/world';
