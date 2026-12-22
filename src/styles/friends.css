@@ -4,7 +4,7 @@
   top: 70px;
   right: var(--edge);
   z-index: 6;
-  width: 190px;
+  width: 216px;
   padding: 6px;
 }
 .fr {
@@ -156,14 +156,43 @@
   border: 1px solid var(--rule-2);
   border-radius: var(--r-sm);
 }
-#talkBtn {
-  position: absolute;
-  top: var(--edge);
-  right: 104px;
-  display: none;
+/* De knop om te praten, onder de lijst met spelers */
+.frtalk {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 30px;
+  margin-top: 4px;
+  font-size: 13px;
 }
-body.online #talkBtn {
+.frtalk .ico {
+  width: 15px;
+  height: 15px;
+}
+/* De knop voor een zegening staat tussen de meldingen, en daar klik je normaal doorheen */
+#blessBtn {
+  gap: 8px;
+  pointer-events: auto;
+}
+#blessBtn:not([hidden]) {
   display: inline-flex;
+  align-items: center;
+}
+/* Telefoon: een smalle lijst onder de bovenbalk, met alleen de namen */
+@media (max-width: 900px), (max-height: 560px) {
+  #friends {
+    top: calc(var(--topH, 62px) + 8px);
+    width: 128px;
+  }
+  .fr small,
+  .fr .frgift {
+    display: none;
+  }
+  #talk {
+    bottom: calc(var(--barH, 240px) + var(--sideH, 36px) + 24px);
+  }
 }
 
 /* ---- De verbinding is weg ---- */
