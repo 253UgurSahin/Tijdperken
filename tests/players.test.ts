@@ -14,11 +14,8 @@ import { update } from '../src/game/update';
 import { winWith } from '../src/game/victory';
 import { bmap } from '../src/world/world';
 import { dist } from '../src/util/math';
+import { play, playLong } from './help/village';
 
-const STEP = 1 / 30;
-function play(seconds: number): void {
-  for (let k = 0; k < seconds / STEP; k++) update(STEP);
-}
 /** Begin een spel met spelers in deze teams, zoals [0, 0, 1]. */
 function start(teams: number[], extra = {}): GameState[] {
   newGame({
@@ -78,16 +75,16 @@ describe('het begin', () => {
 });
 
 describe('samen tegen de computer', () => {
-  it('speelt drie dagen met vier dorpen, rivalen en aanvallen', () => {
+  it('speelt drie dagen met vier dorpen, rivalen en aanvallen', async () => {
     const players = start([0, 0, 0, 0], { rivals: 2, size: 384 });
-    play(60 * 9);
+    await playLong(60 * 9);
     expect(G.day).toBeGreaterThan(1);
     for (const p of players) {
       for (const r in p.res) expect(Number.isFinite(p.res[r])).toBe(true);
       expect(p.stats.gathered).toBeGreaterThan(0);
       for (const b of p.bs) expect(b.owner).toBe(p.nr);
     }
-  }, 60_000);
+  }, 180_000);
 
   it('valt teamgenoten niet aan', () => {
     const [a, b] = start([0, 0]);

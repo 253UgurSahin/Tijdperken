@@ -31,13 +31,16 @@ export const CELLS_WIDE = 4,
 export const TREE_ATLAS = { value: new T3.Texture() };
 
 let asked = false,
-  ready = false;
+  ready = false,
+  trouble = false;
 /** Zijn de echte bomen klaar om getekend te worden? */
 export const treesReady = (): boolean => ready;
+/** Moet het laadscherm nog op de bomen wachten? (Niet als ze niet nodig zijn, of als het laden hapert.) */
+export const treesLoading = (): boolean => asked && !ready && !trouble;
 
 /**
- * Haal het plaatje op (één keer). Het spel loopt dan al, met de eenvoudige bomen; is het plaatje binnen, dan roepen we
- * `done` aan. Lukt het niet, dan blijven de eenvoudige bomen gewoon staan.
+ * Haal het plaatje op (één keer). Is het binnen, dan roepen we `done` aan. Zolang dat niet zo is, en als het niet lukt,
+ * staan de eenvoudige bomen er.
  */
 export function loadTreeAtlas(done: () => void): void {
   if (asked) return;
@@ -60,8 +63,9 @@ export function loadTreeAtlas(done: () => void): void {
       ready = true;
       done();
     } catch {
+      trouble = true;
       if (triesLeft > 1) setTimeout(() => void fetchIt(triesLeft - 1), 2500);
     }
   };
-  setTimeout(() => void fetchIt(3), 500);
+  void fetchIt(3);
 }

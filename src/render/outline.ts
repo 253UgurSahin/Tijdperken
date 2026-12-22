@@ -31,6 +31,9 @@ function hullMaterial(colour: string): T3.ShaderMaterial {
 const SELECT = hullMaterial('#b8ff9a'),
   HOVER = hullMaterial('#fff4d6');
 
+/** Het materiaal van de omlijning, om zijn shader vooraf klaar te maken (zie later.ts). */
+export const outlineMaterial = (): T3.Material => SELECT;
+
 /** Per omlijnd object: de schillen die eraan hangen. */
 const hulls = new Map<T3.Object3D, T3.Mesh[]>();
 let enabled = true;

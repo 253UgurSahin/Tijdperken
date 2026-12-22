@@ -95,7 +95,7 @@ VCMAT_HIT.emissiveIntensity = 0.6;
  * wereldcoördinaten: geen extra vormen en maar één extra plaatje.
  */
 // (een zwakke spiegeling van de lucht: genoeg voor metaal en een natte glans, zonder dat steen gaat glimmen)
-const VCMAT_B = useMaterials(reflectSky(VCMAT.clone(), 0.6));
+export const VCMAT_B = useMaterials(reflectSky(VCMAT.clone(), 0.6));
 VCMAT_B.onBeforeCompile = shader => {
   Object.assign(shader.uniforms, surfaceUniforms(), CLOTH_UNIFORMS);
   shader.vertexShader = shader.vertexShader
@@ -1162,25 +1162,6 @@ export function setLitLamps(lamps: readonly { x: number; y: number }[]): void {
     else cells.setZ(x).setW(y);
   }
   LIT_LAMP_COUNT.value = count;
-}
-/**
- * Een onzichtbaar groepje met de ramen, het glas en de lampkop op één platte driehoek. In de scène gezet
- * maakt three.js bij het vooraf klaarmaken (compile) ook hun eigen shaders klaar, ook als er nog geen huis of
- * lantaarn staat. Onzichtbaar wordt het nooit getekend, dus het kost verder niets.
- */
-export function nightWarmup(): T3.Group {
-  const group = new T3.Group();
-  group.name = 'nightWarmup';
-  group.visible = false;
-  const flat = new T3.BufferGeometry();
-  flat.setAttribute('position', new T3.Float32BufferAttribute(new Float32Array(9), 3));
-  flat.computeVertexNormals();
-  for (const m of [WIN, GLASS, LAMPM]) {
-    const mesh = new T3.Mesh(flat, m);
-    mesh.frustumCulled = false;
-    group.add(mesh);
-  }
-  return group;
 }
 /**
  * Licht in de stad bij donker (dk: 0 = dag, 0.78 = nacht; clock: uur van de dag; age: tijdperk). Alleen

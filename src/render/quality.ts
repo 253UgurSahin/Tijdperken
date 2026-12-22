@@ -5,14 +5,13 @@ import type * as T3 from 'three';
 import { store } from '../core/store';
 import { SET, saveSet } from '../core/settings';
 import { configurePost, type PostSettings } from './post';
-import { CANVAS_AA, PL, R3, requestResize, resize, sun } from './scene';
+import { setLampLimit } from './lamps';
+import { askAllShaders } from './later';
+import { CANVAS_AA, R3, requestResize, resize, sun } from './scene';
 import { setMaterialsOn, stepMaterials } from './matload';
 import { setScatterDensity } from './scatter';
 import { setFineDetail } from './terrainlook';
 import { setNodeDetail } from './nodes';
-import { precompileNightShaders } from './lighting';
-import { G } from '../game/state';
-import { darkness } from '../game/time';
 import { CART_CAP } from '../data/carts';
 import { setCartLimit } from '../game/carts';
 
@@ -111,10 +110,6 @@ let level: string = 'high',
   fast: number = 0;
 // De beste meting uit de reeks trage seconden van nu: daarmee vergelijken we na een stap omlaag
 let slowBest = 0;
-// Hoeveel lampen er nu licht geven (-1: nog niet ingesteld, bij het opstarten)
-let lampCount = -1;
-// true: de nachtshaders horen nog bij een ander aantal lampen (na een automatische stap overdag)
-let nightShadersStale = false;
 /**
  * Een stap omlaag die we nog beoordelen: hoe vloeiend het ervoor liep, de stand en resolutie van daarvoor (om
  * terug te kunnen) en hoeveel metingen van een seconde er sindsdien zijn geweest.
@@ -128,6 +123,8 @@ interface StepTrial {
   windows: number;
 }
 let trial: StepTrial | null = null;
+// Is het spel al in beeld? (Zie apply)
+let playing = false;
 /**
  * Het plafond van dit apparaat (beeldjes per seconde), als we dat kennen: een telefoon die stroom spaart of een
  * laptop op de accu tekent vaak hooguit 30 beeldjes per seconde, hoe licht het beeld ook is. Een stap omlaag
@@ -191,19 +188,13 @@ function apply(name: string, later?: boolean) {
   setScatterDensity(L.scatter);
   setFineDetail(L.fine, !!L.richGround);
   setNodeDetail(L.fine, L.lushTrees, L.materials && R3.capabilities.isWebGL2);
-  // Lampen die uit staan doen niet mee in de shaders: op Laag kost een nacht zo net zoveel als een dag
-  PL.forEach((p, i) => (p.visible = i < L.lamps));
-  // Een ander aantal lampen geeft andere nachtshaders: die maken we klaar, anders hapert de eerste
-  // schemering. (Bij het opstarten doet main.ts dat na het eerste beeldje.) Bij een automatische stap
-  // overdag wachten we tot het bijna avond is: het apparaat heeft het op dat moment al zwaar.
-  if (lampCount >= 0 && L.lamps !== lampCount) {
-    if (later && !darkSoon()) nightShadersStale = true;
-    else precompileNightShaders();
-  }
-  lampCount = L.lamps;
+  setLampLimit(L.lamps);
   setCartLimit(L.carts);
   if (later) requestResize();
   else resize();
+  // Een andere stand heeft bijna overal een andere shader voor nodig. Allemaal tegelijk aanvragen gaat veel sneller
+  // dan ze één voor één te maken op het moment dat ze nodig zijn. (Bij het opstarten doet main.ts dit.)
+  if (playing) askAllShaders();
 }
 
 /** Kies de kwaliteit uit de instelling (bij opstarten en als de speler hem verandert). */
@@ -250,9 +241,6 @@ function judgeStep(t: StepTrial, fps: number) {
   slow = fast = slowBest = 0;
 }
 
-// Is het nu donker, of binnen het uur?
-const darkSoon = () => darkness() > 0 || darkness(G.clock + 1) > 0;
-
 /**
  * Elk beeldje: bij "automatisch" meten we per seconde hoe vloeiend het loopt.
  * Twee seconden onder ~45 beeldjes/s: een stap omlaag (bij een bekend plafond: drie seconden duidelijk eronder).
@@ -260,11 +248,8 @@ const darkSoon = () => darkness() > 0 || darkness(G.clock + 1) > 0;
  * Tussen de stappen schuift ook de resolutie mee, zodat het niet ineens veel lelijker wordt.
  */
 export function tickQuality(rdt: number) {
+  playing = true;
   stepMaterials(rdt);
-  if (nightShadersStale && darkSoon()) {
-    nightShadersStale = false;
-    precompileNightShaders();
-  }
   if (SET.quality !== 'auto' || document.hidden) return;
   // Eén traag beeldje na terugkomen op het tabblad (of na een hapering van de browser) zegt niets
   if (rdt > 0.25) return;

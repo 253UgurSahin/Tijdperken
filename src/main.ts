@@ -1,5 +1,6 @@
 // Startpunt van het spel: laadt alle onderdelen en draait de spellus (elk beeldje opnieuw tekenen).
 import './styles/index.css';
+import { loadingDone, setLoading } from './core/loading';
 // Laad alle onderdelen in een vaste volgorde, zodat hun opstartcode (scène, knoppen) draait.
 import './config';
 import './util/dom';
@@ -41,7 +42,7 @@ import './render/models';
 import './render/decals';
 import './render/effects';
 import './render/ghost';
-import { takePhotos } from './render/icons';
+import { photosReady, preparePhotos, takePhotos } from './render/icons';
 import './render/lighting';
 import './render/minimap';
 import './render/nodes';
@@ -107,8 +108,12 @@ import {
 import { inGlide, stopCinematic } from './render/cinematic';
 import { viewYaw } from './core/view';
 import { renderMini } from './render/minimap';
-import { render } from './render/render';
-import { cam, worldEl } from './render/scene';
+import { prepareFrame, render } from './render/render';
+import { askAllShaders } from './render/later';
+import { materialsLoaded, showMaterialsNow, stepMaterials } from './render/matload';
+import { treesLoading } from './render/treeatlas';
+import { shadersReady } from './render/warmup';
+import { R3, cam, worldEl } from './render/scene';
 import { onAgeChange } from './ui/age';
 import { checkBlessing } from './ui/blessings';
 import { renderCmd } from './ui/buildmenu';
@@ -134,7 +139,6 @@ import { darkness } from './game/time';
 import { isRaider } from './game/military';
 import { setColorBlind } from './render/kit';
 import { COARSE, initQuality, tickQuality } from './render/quality';
-import { precompileNightShaders } from './render/lighting';
 import { menuSpeed, setSpeed, toast } from './ui/hud';
 import { playOnline } from './online/play';
 import { codeFromLink } from './online/session';
@@ -146,7 +150,6 @@ import { pruneSelection } from './input/selection';
 /** De allereerste wereld: een snel spel op een gewone kaart (zie data/victories.ts). */
 const FIRST_GAME = { victories: ['quick'], size: 256 };
 
-let nightShadersReady = false;
 let skipFrame = false;
 let lastT = performance.now(),
   acc = 0,
@@ -270,12 +273,6 @@ function tick(now: number) {
   if (!skipFrame) render();
   // Muziek: overdag licht, 's nachts rustig, donkerder tijdens een aanval (niet op het titelscherm)
   tickMusic(titleEl.hidden ? darkness() : 0.5, titleEl.hidden && G.foes.some(isRaider));
-  if (!nightShadersReady) {
-    // Na het eerste beeldje: de nachtshaders alvast klaarmaken (één keer een korte pauze, nu, in plaats van
-    // een hapering bij de eerste schemering)
-    nightShadersReady = true;
-    precompileNightShaders();
-  }
   // Echte tijd (tot 1 s), anders lijkt een traag apparaat sneller dan het is
   const frameTime = Math.min(1, realDt);
   // Niet op het titelscherm: dat wijde shot is zwaarder dan het spel en zou de kwaliteit onnodig omlaag zetten
@@ -468,7 +465,38 @@ function start(data?: HotData) {
     toast(`Welkom! Bereik de ${AGES[QUICK_AGE].n} in een snel spel. Volg de stap bovenin.`, 'age');
   } else showTitle({ friends: invited });
   measureHud();
+  // Eerst alles klaarzetten zonder te tekenen: dan weten we welke shaders er nodig zijn (zie warmup.ts)
+  try {
+    prepareFrame();
+    askAllShaders();
+    preparePhotos();
+  } catch (e) {
+    reportError('het klaarzetten van de wereld', e);
+  }
+  askedAt = performance.now();
+  requestAnimationFrame(waitForWorld);
+}
+/**
+ * Zo lang (in milliseconden) blijft het laadscherm hooguit staan voor de foto's van steen, hout en blad, en voor de
+ * shaders. Duurt het langer, dan begint het spel gewoon vast.
+ */
+const PHOTOS_WAIT = 8000,
+  SHADERS_WAIT = 15000;
+let askedAt = 0;
+function waitForWorld(): void {
+  const waited = performance.now() - askedAt,
+    photos = waited > PHOTOS_WAIT ? 1 : materialsLoaded() * (treesLoading() ? 0.9 : 1),
+    shaders = waited > SHADERS_WAIT ? 1 : Math.min(shadersReady(R3), photosReady());
+  setLoading(0.1 + photos * 0.5 + shaders * 0.4);
+  if (photos < 1 || shaders < 1) {
+    stepMaterials(0); // (elk beeldje gaat er een foto naar de videokaart)
+    requestAnimationFrame(waitForWorld);
+    return;
+  }
+  showMaterialsNow();
+  lastT = performance.now(); // (het laden telt niet mee als speeltijd)
   requestAnimationFrame(frame);
+  requestAnimationFrame(loadingDone); // (meteen na het eerste beeld)
 }
 if (import.meta.env.DEV) import('./debug');
 const hot = window.claude && window.claude.hot;

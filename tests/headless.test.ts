@@ -4,15 +4,11 @@ import { runCommand } from '../src/game/commands';
 import { checkCommand } from '../src/game/commands/shapes';
 import { loadGame, serialize } from '../src/game/save';
 import { G, newGame } from '../src/game/state';
-import { update } from '../src/game/update';
 import { placeBuilding, spawnUnit } from '../src/game/entities';
 import { canPlace } from '../src/game/placement';
 import { CX, CY } from '../src/config';
+import { play, playLong } from './help/village';
 
-const STEP = 1 / 30;
-function play(seconds: number): void {
-  for (let k = 0; k < seconds / STEP; k++) update(STEP);
-}
 /** Een plek dicht bij het stamhuis waar dit gebouw kan staan. */
 function freeSpot(type: string): [number, number] {
   for (let r = 3; r < 14; r++)
@@ -72,11 +68,11 @@ describe('het spel zonder browser', () => {
     play(5);
   });
 
-  it('houdt drie dagen vol zonder fouten', () => {
+  it('houdt drie dagen vol zonder fouten', async () => {
     // (Vredig, zodat het dorp zeker blijft staan: dit gaat om de regels, niet om de uitkomst)
     newGame({ seed: 77, rivals: 3, diff: 0 });
-    play(60 * 12);
+    await playLong(60 * 12);
     expect(G.day).toBeGreaterThan(1);
     for (const r in G.res) expect(Number.isFinite(G.res[r])).toBe(true);
-  }, 60_000);
+  }, 180_000);
 });

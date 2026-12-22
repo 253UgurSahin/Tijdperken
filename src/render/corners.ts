@@ -107,6 +107,9 @@ export class CornerPass extends Pass {
     super();
     this.needsSwap = false;
   }
+  get materials(): T3.Material[] {
+    return [this.find, this.blur];
+  }
   /** Het resultaat, voor de kleurcorrectie: rood = hoeveel licht er bij kan (1 = alles). */
   get texture(): T3.Texture {
     return this.targets[0].texture;

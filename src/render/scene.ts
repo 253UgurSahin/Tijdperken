@@ -5,6 +5,7 @@ import { screenRight } from '../core/view';
 import { $ } from '../util/dom';
 import { SUN_NOON } from '../util/sunpath';
 import { CX, CY } from '../config';
+import { placeLamps } from './lamps';
 import { resizePost } from './post';
 
 export const cv = $<HTMLCanvasElement>('#cv'),
@@ -55,6 +56,8 @@ export const R3 = new T3.WebGLRenderer({
   stencil: LOWQ,
   powerPreference: 'high-performance',
 });
+// Elke shader nakijken op fouten kost bij het laden veel tijd: alleen bij het ontwikkelen
+R3.debug.checkShaderErrors = import.meta.env.DEV;
 R3.shadowMap.enabled = true;
 R3.shadowMap.type = T3.PCFSoftShadowMap;
 export const S3 = new T3.Scene();
@@ -76,12 +79,8 @@ sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.02;
 S3.add(sun);
 S3.add(sun.target);
-export const PL: T3.PointLight[] = [];
-for (let i = 0; i < 6; i++) {
-  const p = new T3.PointLight(0xffa95a, 0, 8, 2);
-  S3.add(p);
-  PL.push(p);
-}
+// De lampen van de stad: dan weet de camera precies waar hij staat (zie lamps.ts)
+S3.onBeforeRender = (_renderer, _scene, camera) => placeLamps(camera);
 export function resize() {
   const r = worldEl.getBoundingClientRect();
   DPR = Math.min(LOWQ ? 1.5 : 2, window.devicePixelRatio || 1);

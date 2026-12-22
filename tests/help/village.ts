@@ -9,6 +9,13 @@ import { update } from '../../src/game/update';
 export function play(seconds: number): void {
   for (let k = 0; k < seconds * 30; k++) update(1 / 30);
 }
+/** Voor lange stukken: na elke minuut speeltijd even ademhalen, anders denkt vitest dat de test vastzit. */
+export async function playLong(seconds: number): Promise<void> {
+  for (let done = 0; done < seconds; done += 60) {
+    play(Math.min(60, seconds - done));
+    await new Promise(next => setTimeout(next));
+  }
+}
 /** Speel door tot `ready` klopt. Geeft terug of dat binnen `seconds` lukte. */
 export function playUntil(ready: () => boolean, seconds: number): boolean {
   for (let k = 0; k < seconds * 30; k++) {

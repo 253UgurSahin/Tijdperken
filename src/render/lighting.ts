@@ -8,13 +8,14 @@ import { G } from '../game/state';
 import { chargeFrac } from '../data/finale';
 import { isCharging } from '../game/finale';
 import { FAR_DIST, camDist, isFar } from './camera';
-import { GLOWS, glowAt, glowsBegin, glowsEnd } from './decals';
-import { lampSwitchAt, nightWarmup, setCityNight, setLitLamps } from './kit';
+import { glowAt, glowsBegin, glowsEnd } from './decals';
+import { lampSwitchAt, setCityNight, setLitLamps } from './kit';
+import { MAX_LAMPS, lampOn, lampsOff } from './lamps';
 import { doorLight, litShares } from './nightclock';
 import { B } from '../data/buildings';
 import type { Building } from '../types';
 import { nearestK } from '../util/nearest';
-import { CAM3, PL, R3, S3, SUN_DIR, cam, hemi, sun } from './scene';
+import { S3, SUN_DIR, cam, hemi, sun } from './scene';
 import { keepsLight, setBloomDarkness, setGradeTime } from './post';
 import { toLight, toScreen } from './truelight';
 import { sunDirAt } from '../util/sunpath';
@@ -73,33 +74,13 @@ const GLOW_WARM = new T3.Color(255 / 255, 128 / 255, 50 / 255),
   GLOW_COLD = new T3.Color(200 / 255, 225 / 255, 255 / 255),
   // Licht uit een deur: dezelfde gele kleur als de ramen erboven, zodat het bij het huis hoort (geen vuurtje)
   GLOW_DOOR = new T3.Color(255 / 255, 195 / 255, 120 / 255),
-  PL_WARM = new T3.Color('#ff7f36'),
-  PL_COLD = new T3.Color('#dfe8ff');
+  LAMP_WARM = new T3.Color('#ff7f36'),
+  LAMP_COLD = new T3.Color('#dfe8ff');
 // Steeds hergebruikte lijsten (geen nieuwe lijsten per beeldje): lampen en huizen in de buurt
 const nearLamps: (typeof lights)[number][] = [],
   nearHomes: Building[] = [];
-// Hangen de lampen (PL) nu in de scène, en zijn we "ver" voor de lampen? (zie lighting)
-let lampsIn = true,
-  lampsFar = false;
-// Staan de onzichtbare ramen en lampkop voor het vooraf klaarmaken al in de scène? (zie lighting)
-let warmupAdded = false;
-/**
- * Lampen in of uit de scène halen betekent andere shaders (met of zonder puntlichten). Die van de nacht
- * maken we één keer vooraf klaar, bij het eerste beeldje: anders hapert het spel bij de eerste schemering.
- */
-export function precompileNightShaders(): void {
-  const hadLamps = lampsIn,
-    glowsShown = GLOWS.visible;
-  if (!hadLamps) for (const p of PL) S3.add(p);
-  // (de lichtvlekken zijn overdag verborgen; even zichtbaar, zodat ook hun shader klaar is)
-  GLOWS.visible = true;
-  try {
-    R3.compile(S3, CAM3);
-  } finally {
-    if (!hadLamps) for (const p of PL) S3.remove(p);
-    GLOWS.visible = glowsShown;
-  }
-}
+// Zijn we te ver weg voor de lampen? (zie lighting)
+let lampsFar = false;
 const moodSun = new T3.Color('#ffffff'),
   moodFog = FOGD.clone(),
   wantSun = new T3.Color(),
@@ -239,49 +220,29 @@ export function lighting(dk: number) {
   setSkyShine(Math.max(0.08, 1 - dk * 1.18) * (1 - 0.35 * wet));
   // Elke lamp gaat op een eigen moment aan (vast per plek, binnen een tel van uit naar aan, samen met zijn
   // lampkop): zo gaan de lampen 's avonds één voor één aan in plaats van allemaal tegelijk
-  const lampOn = (L: { x: number; y: number }) =>
+  const lampSwitch = (L: { x: number; y: number }) =>
     Math.min(1, Math.max(0, (dk - lampSwitchAt(L.x, L.y)) / 0.03));
   // Lampen rond het beeld die aan zijn, de dichtstbijzijnde eerst. Elk krijgt een lichtvlek op de grond
   // (hooguit MAX_GLOWS: ver uitgezoomd zijn het er soms heel veel) en de dichtstbijzijnde zes ook echt licht.
-  const all = nearestK(lights, cam.x, cam.y, camDist() * 1.2, MAX_GLOWS, nearLamps, L => lampOn(L) > 0);
+  const all = nearestK(lights, cam.x, cam.y, camDist() * 1.2, MAX_GLOWS, nearLamps, L => lampSwitch(L) > 0);
   // Alleen de koppen van deze lampen gloeien: een lamp zonder stroom (en dus zonder lichtvlek) blijft dof
   setLitLamps(all);
-  // Eén keer onzichtbare ramen en een lampkop in de scène, zodat hun shaders vooraf klaar zijn (zie nightWarmup
-  // in kit.ts). (De lichtvlekken staan altijd in de scène: zie precompileNightShaders hierboven.)
-  if (!warmupAdded) {
-    warmupAdded = true;
-    S3.add(nightWarmup());
-  }
   glowsBegin();
   for (const L of all)
-    glowAt(L.x, L.y, L.r, L.warm ? GLOW_WARM : GLOW_COLD, dk * (L.warm ? 0.42 : 0.32) * lampOn(L));
+    glowAt(L.x, L.y, L.r, L.warm ? GLOW_WARM : GLOW_COLD, dk * (L.warm ? 0.42 : 0.32) * lampSwitch(L));
   if (dk > 0.05) doorSpills(dk);
   glowsEnd();
   // Ver uitgezoomd geen echte lampen: die zouden maar een paar plekjes midden in beeld verlichten,
   // en alle andere lampen niet. De lichtvlekken op de grond zijn dan genoeg.
-  const far = isFar();
-  // Overdag (en van ver) halen we de lampen helemaal uit de scène: anders rekent de videokaart voor elk
-  // pixel zes lampen door die toch uit staan
-  // (met wat marge rond de grens van "ver", anders wisselen de lampen steeds heen en weer bij het zoomen)
+  // (met wat marge rond de grens van "ver", anders gaan de lampen steeds aan en uit bij het zoomen)
   if (camDist() > FAR_DIST * 1.15) lampsFar = true;
   else if (camDist() < FAR_DIST * 0.95) lampsFar = false;
-  const wantLamps = dk >= 0.05 && !lampsFar;
-  if (wantLamps !== lampsIn) {
-    lampsIn = wantLamps;
-    for (const p of PL)
-      if (wantLamps) S3.add(p);
-      else S3.remove(p);
-  }
-  PL.forEach((p, i) => {
-    const L = all[i];
-    if (!L || dk < 0.05 || far) {
-      p.intensity = 0;
-      return;
-    }
-    p.position.set(L.x, 1.3, L.y);
-    p.distance = L.r * 1.9;
-    p.color.copy(L.warm ? PL_WARM : PL_COLD);
-    p.intensity = dk * (L.warm ? 0.95 : 1) * (1 + Math.sin(store.TM * 9 + i) * 0.05) * lampOn(L);
+  lampsOff();
+  if (dk < 0.05 || lampsFar || isFar()) return;
+  all.slice(0, MAX_LAMPS).forEach((L, i) => {
+    const flicker = 1 + Math.sin(store.TM * 9 + i) * 0.05,
+      strength = dk * (L.warm ? 0.95 : 1) * flicker * lampSwitch(L);
+    lampOn(L.x, 1.3, L.y, L.r * 1.9, L.warm ? LAMP_WARM : LAMP_COLD, strength);
   });
 }
 
