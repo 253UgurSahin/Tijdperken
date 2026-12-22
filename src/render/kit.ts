@@ -119,7 +119,7 @@ VCMAT_B.onBeforeCompile = shader => {
   );
   // In de winter sneeuw op daken, akkers, plinten en wonderen (alleen dit materiaal: figuren, ramen, glas en
   // gloeiende delen blijven schoon). De korrel van hierboven maakt de rand van de sneeuw grillig.
-  addSnow(shader, { lo: 0.45, hi: 0.72, max: 0.9, blotch: 'snowGrain * 0.5' });
+  addSnow(shader, { lo: 0.3, hi: 0.62, max: 0.9, blotch: 'snowGrain * 0.5' });
 };
 // (zelfde shader-opbouw: three.js herkent dit materiaal zo als een eigen variant)
 VCMAT_B.customProgramCacheKey = () => 'tp-building';
@@ -1070,8 +1070,8 @@ const LIT_SHARE = { value: new T3.Vector2(0, 1) },
 /**
  * Ramen en glas gaan 's avonds niet allemaal tegelijk aan, maar huis voor huis. Elk raam krijgt een vast
  * toevalsgetal uit de plek van zijn gebouw (de oorsprong van de vorm) en zijn eigen nummer in die vorm. Een
- * raam brandt als dat getal onder het deel ligt dat nu aan is. Zeven op de tien ramen volgen het huis (dan
- * gaat het hele huis aan), de rest is een losse kamer. Na middernacht gaan ze per raam weer uit.
+ * huis heeft licht als dat getal onder het deel ligt dat nu aan is; zes op de tien ramen zijn dan verlicht (in de
+ * andere kamers is niemand). In een donker huis brandt soms nog één lampje. Na middernacht gaan ze per raam uit.
  */
 function windowShader(shader: T3.Shader): void {
   shader.uniforms.uLitShare = LIT_SHARE;
@@ -1107,9 +1107,11 @@ function windowShader(shader: T3.Shader): void {
       {
         vec3 id = floor(vWinId);
         float house = winHash(vec3(id.xy, 0.0)), pane = winHash(id + vec3(0.0, 0.0, 7.0));
-        float evening = fract(pane * 7.13) < 0.7 ? house : pane;
-        float lit = float(evening < uLitShare.x) * float(fract(pane * 31.7) < uLitShare.y);
-        totalEmissiveRadiance *= lit * (0.65 + 0.7 * fract(house * 13.0)) * (0.9 + 0.2 * fract(pane * 5.3));
+        float room = fract(pane * 7.13);
+        float lit = float(room < (house < uLitShare.x ? 0.6 : uLitShare.x * 0.08)) * float(fract(pane * 31.7) < uLitShare.y);
+        // Het ene huis heeft fellere lampen dan het andere, en kaarslicht is oranjer dan een olielamp
+        totalEmissiveRadiance *= lit * (0.6 + 0.5 * fract(house * 13.0)) * (0.75 + 0.4 * fract(pane * 5.3));
+        totalEmissiveRadiance *= mix(vec3(1.0), vec3(1.0, 0.8, 0.56), fract(house * 29.0));
         // Vanaf de moderne tijd brandt in ongeveer een op de tien ramen koeler licht (tl-buis, televisie)
         float coolLight = float(fract(pane * 3.71) < 0.1) * uCool;
         float grey = dot(totalEmissiveRadiance, vec3(0.2126, 0.7152, 0.0722));

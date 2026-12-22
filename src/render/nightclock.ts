@@ -54,9 +54,11 @@ export function doorLight(cx: number, cz: number, evening: number, night: number
  */
 export const lampSwitchAt = (x: number, y: number) => 0.05 + 0.4 * lampHash(Math.floor(x), Math.floor(y));
 
+/** Zoveel huizen hebben op zijn hoogst licht aan. */
+export const MOST_LIT = 0.68;
 /**
  * Welk deel van de ramen nu aan mag: [avond, nacht]. 's Avonds gaan ze tussen 18:00 en 21:00 huis voor huis
- * aan, tot ongeveer 85%. Na half twaalf gaan ze per raam weer uit, tot zo'n 15% om half drie. Vroeg in de
+ * aan, tot ongeveer twee op de drie. Na half twaalf gaan ze per raam weer uit, tot zo'n 15% om half drie. Vroeg in de
  * ochtend gaan er een paar weer aan, en bij zonsopkomst gaan alle ramen uit.
  */
 export function litShares(clock: number): [number, number] {
@@ -64,7 +66,7 @@ export function litShares(clock: number): [number, number] {
   const t = (clock + 12) % 24;
   // Bij het invallen van het donker gaan er snel veel lichten aan, daarna steeds minder (rond 19:10 de helft)
   const dusk = 1 - Math.pow(1 - Math.min(1, Math.max(0, (t - 6) / 3)), 1.6);
-  const evening = 0.85 * smooth01(dusk) * (1 - ramp(t, 18, 18.35));
+  const evening = MOST_LIT * smooth01(dusk) * (1 - ramp(t, 18, 18.35));
   const night = 1 - 0.82 * ramp(t, 11.5, 14.5) - 0.05 * ramp(t, 14.5, 16.5) + 0.27 * ramp(t, 16.5, 17.75);
   return [evening, night];
 }

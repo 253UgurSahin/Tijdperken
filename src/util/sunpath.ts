@@ -1,14 +1,15 @@
 // Waar de zon staat op elk uur van de dag: pure rekensom, zonder three.js, zodat hij te testen is.
 
 /**
- * Richting naar de zon rond 12 uur: schuin van linksachter, zoals het spel altijd belicht was.
- * Vast (bevroren): verander hem nooit, alles rond de zon rekent hiervandaan.
+ * Richting naar de zon rond 12 uur: schuin van linksvoor. In het standaardbeeld staan de voorgevels dan in de zon en
+ * de zijkanten in de schaduw: zo zie je goed welke vorm een huis heeft.
+ * Vast (bevroren): alles rond de zon rekent hiervandaan.
  */
 export const SUN_NOON: readonly [number, number, number] = Object.freeze(
   ((x: number, y: number, z: number): [number, number, number] => {
     const len = Math.hypot(x, y, z);
     return [x / len, y / len, z / len];
-  })(-28, 46, 14),
+  })(-21, 42, 28),
 );
 
 const DEG = Math.PI / 180;

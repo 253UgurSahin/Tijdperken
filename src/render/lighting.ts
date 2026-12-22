@@ -42,10 +42,12 @@ const DAWN = new T3.Color(1.0, 0.68, 0.42),
   // Bewolkt (regen of sneeuw): lucht en nevel trekken grijs
   OVERCAST = new T3.Color('#bcc4cc');
 // Hoe sterk zon, maan en lucht schijnen. Zon tegen lucht is ongeveer 4 op 1, zoals op een heldere dag buiten.
-const SUN_POWER = 1.75,
-  MOON_POWER = 0.3,
-  SKY_POWER = 0.5,
-  SKY_POWER_NIGHT = 0.24;
+const SUN_POWER = 2.75,
+  MOON_POWER = 0.62,
+  SKY_POWER = 0.76,
+  SKY_POWER_NIGHT = 0.52;
+/** De lucht is aan de kant van de zon lichter dan aan de andere kant: zo ver helt het licht van de lucht daarheen. */
+const SKY_LEAN = 0.3;
 // Sfeer per tijdperk, heel subtiel: Gouden Eeuw warm, industrie wat heiiger, sterrentijd koeler.
 // [zonkleur, mistkleur, hoe sterk (0..1)]
 const AGE_MOOD = (
@@ -183,6 +185,7 @@ export function lighting(dk: number) {
     .lerp(MOON_DIR, smooth(0.35, 0.65, toMoon))
     .normalize();
   const sinEl = SUN_DIR.y;
+  hemi.position.set(SUN_DIR.x * SKY_LEAN, 1, SUN_DIR.z * SKY_LEAN);
   // Hoe laag de zon staat: 0 rond 12 uur, 1 vlak boven de horizon. Laag licht is warm.
   const low = smooth(0.83, 0.33, sunNow.y);
   sunTint.copy(G.clock < 12 ? DAWN : EVE);
