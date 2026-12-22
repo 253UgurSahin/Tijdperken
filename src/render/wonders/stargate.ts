@@ -44,6 +44,8 @@ export const PYLON_TOP = 0.74;
 
 /** Een plattegrond: opzij, naar achteren en omhoog. */
 const floor: Frame = (u, v, w) => [u, w, -v];
+/** Een tekening rechtop, met de grond op hoogte 0. */
+const upright: Frame = (u, v, w) => [u, v, w];
 const LEFT_RIGHT = [1, -1] as const;
 /** Hetzelfde stuk aan de rechterkant (1) of een halve slag gedraaid aan de linkerkant (-1). */
 const turned =
@@ -156,7 +158,7 @@ function armAt(t: number): { angle: number; inner: number; thick: number; deep: 
 /** Eén klauw: een gebogen hoorn langs de ring, een hoge steunbeer erachter en grijpers die de ring vasthouden. */
 function claw(j: Joined, side: 1 | -1): void {
   const at = turned(onRing, side),
-    upright = turned((u, v, w) => [u, v, w], side),
+    standing = turned(upright, side),
     STEPS = detail ? 20 : 8;
   const sections = Array.from({ length: STEPS + 1 }, (_, i): Spot[] => {
     const { angle, inner, thick, deep } = armAt(i / STEPS),
@@ -181,7 +183,7 @@ function claw(j: Joined, side: 1 | -1): void {
     [1.29, 2.08],
     [1.245, 1.94],
   ];
-  slab(j, upright, fin, -0.095, 0.095, TONE.dark, detail ? 0.012 : 0);
+  slab(j, standing, fin, -0.095, 0.095, TONE.dark, detail ? 0.012 : 0);
   const plate: Outline = [
     [1.02, 0.4],
     [1.23, 0.4],
@@ -189,7 +191,7 @@ function claw(j: Joined, side: 1 | -1): void {
     [1.258, 1.72],
     [1.238, 1.72],
   ];
-  slab(j, upright, plate, -0.112, 0.112, TONE.light, detail ? 0.008 : 0);
+  slab(j, standing, plate, -0.112, 0.112, TONE.light, detail ? 0.008 : 0);
   // Grijpers: blokken die om de rand van de ring heen vallen (tussen de sluitingen in)
   for (const [degrees, wide] of [
     [-50, 0.09],
@@ -438,14 +440,7 @@ export const stargate: ModelFn = (g, _age, b) =>
         [1.318, 1.76],
         [1.275, 1.76],
       ];
-      for (const side of LEFT_RIGHT)
-        slab(
-          j,
-          turned((u, v, w) => [u, v, w], side),
-          stripe,
-          -0.102,
-          0.102,
-        );
+      for (const side of LEFT_RIGHT) slab(j, turned(upright, side), stripe, -0.102, 0.102);
     });
     whole('gloed', GATE_GLOW, glowing).castShadow = false;
     turningRing(gate);

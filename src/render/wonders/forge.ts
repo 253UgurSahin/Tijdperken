@@ -84,8 +84,8 @@ export function tinted(shape: T3.BufferGeometry, tone: number): T3.BufferGeometr
 
 /**
  * Een gladde ronde band met scherpe randen. `section` is de doorsnede: punten [straal, hoogte], buitenom van onder naar
- * boven. Met `standing` staat hij rechtop, als een wiel dat je van voren ziet, en `tall` maakt dat wiel hoger dan breed. `at` is de
- * plek van het midden.
+ * boven. Met `standing` staat hij rechtop, als een wiel dat je van voren ziet, en `tall` maakt dat wiel hoger dan breed.
+ * `at` is de plek van het midden.
  */
 export function hoop(
   j: Joined,
