@@ -38,7 +38,7 @@ GLOWS.renderOrder = 2;
 GLOWS.frustumCulled = false;
 GLOWS.instanceMatrix.setUsage(T3.DynamicDrawUsage);
 GLOWS.setColorAt(0, new T3.Color(0, 0, 0)); // (zo bestaat de kleurbuffer meteen, en kent de shader hem)
-// (blijft altijd in de scène; zonder vlekken verborgen, zie glowsEnd en precompileNightShaders)
+// (blijft altijd in de scène; zonder vlekken verborgen, zie glowsEnd en askAllShaders)
 S3.add(GLOWS);
 const glowM = new T3.Matrix4(),
   glowC = new T3.Color();

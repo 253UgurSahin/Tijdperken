@@ -549,13 +549,16 @@ export function seenOrShading(x: number, z: number, h: number, s: number): boole
 // Staan de gebouwen nu in hun grove versie (ver uitgezoomd)?
 let farLod = false;
 export const buildingsFar = () => farLod;
+// Tot welke afstand van de camera gebouwen fijn getekend worden: hangt van de kwaliteit af (zie quality.ts)
+let fineUntil = Infinity;
+export const setBuildingDetail = (distance: number) => (fineUntil = distance);
 /**
  * Ver uitgezoomd wisselen alle gebouwen in één keer naar hun grove model (een paar honderd hoekpunten in
  * plaats van duizenden), en dichtbij weer terug. Dat scheelt de grafische kaart het meest juist als de
  * hele stad in beeld is.
  */
 function lodBuildings() {
-  const far = isFar();
+  const far = isFar() || camDist() > fineUntil;
   if (far === farLod) return;
   farLod = far;
   for (const r of bRec.values()) {

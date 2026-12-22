@@ -293,6 +293,10 @@ function flattenLooseGroups(root: T3.Object3D): void {
  */
 function mergeParts(g: T3.Object3D, parts: SolidMesh[], shade: boolean): void {
   if (parts.length < 2) return;
+  // Kleine dingen (een kozijn, bloemen, koopwaar) werpen geen schaduw. Ze komen achteraan in de vorm: dan kan de
+  // videokaart ze bij het tekenen van de schaduwen in één keer overslaan
+  const inShadow = (o: SolidMesh) => (o.castShadow ? 0 : 1);
+  parts = [...parts].sort((a, b) => inShadow(a) - inShadow(b));
   const mg = bakeColours(
     parts.map(o => {
       o.updateMatrix();
@@ -306,8 +310,24 @@ function mergeParts(g: T3.Object3D, parts: SolidMesh[], shade: boolean): void {
   const m = new T3.Mesh(mg, shade ? VCMAT_B : VCMAT);
   m.castShadow = shade || parts.some(o => o.castShadow);
   m.receiveShadow = shade || parts.some(o => o.receiveShadow);
+  if (shade && parts.some(o => !o.castShadow)) skipInShadow(m, parts);
   g.add(m);
 }
+/** Teken in de schaduw alleen het eerste stuk van de vorm: de delen die zelf een schaduw werpen. */
+function skipInShadow(m: T3.Mesh, parts: readonly SolidMesh[]): void {
+  let points = 0;
+  for (const o of parts)
+    if (o.castShadow) points += o.geometry.index?.count ?? o.geometry.attributes.position.count;
+  m.geometry.userData.shadowPoints = points;
+  m.geometry.setDrawRange(0, points);
+  m.onBeforeRender = drawWhole;
+  m.onAfterRender = drawShadowPart;
+}
+// three.js tekent eerst alle schaduwen en dan pas het beeld zelf. Vlak voor het beeld gaat de vorm even helemaal open
+const drawWhole: T3.Mesh['onBeforeRender'] = (_renderer, _scene, _camera, geometry) =>
+  geometry.setDrawRange(0, Infinity);
+const drawShadowPart: T3.Mesh['onAfterRender'] = (_renderer, _scene, _camera, geometry) =>
+  geometry.setDrawRange(0, geometry.userData.shadowPoints as number);
 
 /**
  * Het hele figuur als één vast beeldje, in de houding waarin het nu staat (armen en benen bewegen dan niet
@@ -692,6 +712,8 @@ const GC: Record<string, T3.BufferGeometry> = {};
 const ROUND_FROM = 8;
 /** Zoveel zijden krijgt een ronde vorm van dichtbij minstens: dan zie je geen hoeken meer aan de rand. */
 const ROUND_SIDES = 16;
+/** En van ver hooguit zoveel: een stad heeft al gauw duizenden ronde palen, tonnen en schoorstenen. */
+const ROUND_FAR = 9;
 /** Een hoekige vorm: elk vlakje krijgt zijn eigen richting, zodat het licht per vlak anders valt. */
 function faceted(g: T3.BufferGeometry): T3.BufferGeometry {
   const flat = g.index ? g.toNonIndexed() : g;
@@ -708,6 +730,7 @@ export function gCyl(rt: number, rb: number, s: number, th?: number): T3.BufferG
   const round = s >= ROUND_FROM;
   let sides = s;
   if (round && detail) while (sides < ROUND_SIDES) sides *= 2;
+  else if (round) sides = Math.min(s, ROUND_FAR); // van ver zie je het verschil niet
   const k = rt + '_' + rb + '_' + sides + '_' + (th || 0);
   if (GC[k]) return GC[k];
   const g = new T3.CylinderGeometry(rt, rb, 1, sides, 1, false, 0, th || TAU);

@@ -76,8 +76,18 @@ export function windowAt(
   mk(PANE, WIN, g, x + sn * 0.004, y, z + cs * 0.004, wd, h, 1, ry);
   if (!detail) {
     // Van ver: alleen een licht vlak achter het glas, dat is genoeg voor een kozijn
-    mk(PANE, mat(frame), g, x + sn * 0.002, y - 0.02, z + cs * 0.002, wd + 0.04, h + 0.04, 1, ry).castShadow =
-      false;
+    mk(
+      PANE,
+      mat(frame),
+      g,
+      x + sn * 0.002,
+      y - 0.02,
+      z + cs * 0.002,
+      wd + 0.046,
+      h + 0.046,
+      1,
+      ry,
+    ).castShadow = false;
     return;
   }
   mk(frameShape(wd, h), mat(frame), g, x, y, z, 1, 1, 1, ry).castShadow = false;

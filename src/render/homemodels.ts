@@ -1,6 +1,7 @@
 // De 3D-modellen van de woonhuizen, van hut tot arcologie (de extra's per welvaart staan in homes.ts).
 import { TAU } from '../config';
 import { B } from '../data/buildings';
+import { windowGrid } from './furniture';
 import { barrel, logs, pot, stoneRing } from './goods';
 import { homeExtras, homeGradeOf } from './homes';
 import { joined } from './joined';
@@ -14,17 +15,18 @@ import {
   darker,
   detail,
   door,
+  GB,
   gCyl,
   gIco,
   GLASS,
   gr,
   mat,
   mk,
+  painted,
   sp,
   VIOLETM,
   WIN,
   windowAt,
-  wins,
 } from './kit';
 import type { ModelFn } from './modeltypes';
 
@@ -92,44 +94,75 @@ export const HOME_MODELS: Record<string, ModelFn> = {
     homeExtras(g, 'stonehouse', homeGradeOf(b), B.stonehouse.size);
   },
   canalhouse(g, _a, b) {
-    // Smal en hoog grachtenpand met trapgevel, witte kozijnen en hijsbalk
-    const wit = '#f1ece0';
-    bx(g, 0.58, 1.45, 0.78, C.brick, 0, 0, -0.06);
+    // Smal en hoog grachtenpand met een trapgevel, hoge ramen en een hijsbalk
+    const BRICK = painted('#a56a53', C.brick),
+      SAND = '#d5c9ae',
+      FRAME = '#e6e0d2';
+    bx(g, 0.58, 1.45, 0.78, BRICK, 0, 0, -0.06);
+    bx(g, 0.6, 0.1, 0.8, C.ashlar, 0, 0, -0.06);
+    for (const y of [0.42, 0.78, 1.12]) bx(g, 0.595, 0.022, 0.795, SAND, 0, y, -0.06);
     for (let i = 0; i < 4; i++) {
       const w = 0.58 - i * 0.14;
-      bx(g, w, 0.14, 0.08, C.brick, 0, 1.45 + i * 0.14, 0.29);
-      bx(g, w + 0.04, 0.03, 0.1, wit, 0, 1.59 + i * 0.14, 0.29);
+      bx(g, w, 0.14, 0.08, BRICK, 0, 1.45 + i * 0.14, 0.29);
+      for (const e of [-1, 1]) bx(g, 0.08, 0.026, 0.1, SAND, e * (w / 2 - 0.032), 1.585 + i * 0.14, 0.29);
     }
-    gr(g, 0.74, 0.5, 0.56, C.slate, 0, 1.45, -0.08, Math.PI / 2);
-    for (let r = 0; r < 4; r++)
-      for (const x of [-0.14, 0.14]) {
-        const y = 0.38 + r * 0.3;
-        bx(g, 0.15, 0.22, 0.02, wit, x, y, 0.335);
-        bx(g, 0.1, 0.17, 0.02, WIN, x, y + 0.025, 0.345);
-        bx(g, 0.02, 0.22, 0.15, wit, 0.295, y, x - 0.08);
-        bx(g, 0.02, 0.17, 0.1, WIN, 0.305, y + 0.025, x - 0.08);
-      }
-    bx(g, 0.15, 0.24, 0.02, wit, 0, 1.62, 0.335);
-    bx(g, 0.1, 0.18, 0.02, WIN, 0, 1.65, 0.345);
-    // Voordeur met stoep en de hijsbalk boven in de gevel
-    bx(g, 0.18, 0.3, 0.03, '#2d4a3a', -0.12, 0.06, 0.34);
-    bx(g, 0.24, 0.04, 0.04, wit, -0.12, 0.36, 0.345);
-    bx(g, 0.32, 0.06, 0.18, C.stone, -0.12, 0, 0.42);
-    bx(g, 0.04, 0.04, 0.24, C.woodd, 0, 1.9, 0.4);
-    bx(g, 0.01, 0.2, 0.01, '#3a3a3a', 0, 1.7, 0.5);
-    bx(g, 0.6, 0.03, 0.06, wit, 0, 1.45, 0.3);
+    bx(g, 0.05, 0.11, 0.05, SAND, 0, 2.0, 0.29);
+    gr(g, 0.76, 0.5, 0.58, C.slate, 0, 1.45, -0.1, Math.PI / 2);
+    windowGrid(g, { x: 0, z: 0.331 }, [-0.165, 0, 0.165], [0.5, 0.85, 1.18], 0.105, 0.2, false, FRAME);
+    windowGrid(
+      g,
+      { x: 0.291, z: -0.06, ry: Math.PI / 2 },
+      [-0.22, 0.02, 0.24],
+      [0.5, 0.85, 1.18],
+      0.105,
+      0.2,
+      false,
+      FRAME,
+    );
+    windowGrid(g, { x: 0.291, z: -0.06, ry: Math.PI / 2 }, [-0.22, 0.02], [0.17], 0.105, 0.19, false, FRAME);
+    windowAt(g, 0, 1.52, 0.331, 0.12, 0.2, 0, false, FRAME);
+    windowAt(g, 0.12, 0.15, 0.331, 0.2, 0.22, 0, false, FRAME);
+    // Een hoge stoep met treden, een groene voordeur en een bovenlicht
+    bx(g, 0.24, 0.09, 0.14, C.ashlar, -0.14, 0, 0.4);
+    bx(g, 0.2, 0.045, 0.08, C.ashlar, -0.14, 0, 0.49);
+    bx(g, 0.17, 0.3, 0.02, FRAME, -0.14, 0.09, 0.332);
+    bx(g, 0.125, 0.225, 0.03, '#3d5648', -0.14, 0.09, 0.333);
+    mk(GB, WIN, g, -0.14, 0.335, 0.337, 0.12, 0.04, 0.02).castShadow = false;
+    // De hijsbalk boven in de gevel, met een touw
+    bx(g, 0.035, 0.035, 0.22, C.timber, 0, 1.86, 0.42);
+    cy(g, 0.005, 0.24, C.sack, 0, 1.62, 0.5, 5);
+    chim(g, 0.12, 1.72, -0.34, 0.3, BRICK);
     homeExtras(g, 'canalhouse', homeGradeOf(b), B.canalhouse.size);
   },
   rowhouse(g, _a, b) {
+    // Twee arbeiderswoningen onder één leien dak: elk een voordeur, schuiframen en een eigen schoorsteen
+    const SAND = '#cabfa8';
     bx(g, 0.9, 0.82, 0.62, C.brick);
-    gr(g, 0.98, 0.32, 0.74, C.slate, 0, 0.82, 0);
-    door(g, 0, 0.62, 0.13, 0.26, '#2b2f35', -0.22);
-    door(g, 0, 0.62, 0.13, 0.26, '#2b2f35', 0.22);
-    wins(g, 0.9, 0.62, 0.48, 0.14, 3, 0, 0, 0.1);
-    for (const x of [-0.3, 0, 0.3]) chim(g, x, 1, -0.05, 0.2, C.brick);
-    bx(g, 0.94, 0.05, 0.66, '#d8cfbe', 0, 0.8, 0); // kroonlijst
-    for (const x of [-0.22, 0.22]) bx(g, 0.2, 0.05, 0.1, C.stone, x, 0, 0.36);
-    bx(g, 0.92, 0.03, 0.03, '#d8cfbe', 0, 0.4, 0.315);
+    bx(g, 0.93, 0.04, 0.65, SAND, 0, 0.79, 0);
+    bx(g, 0.915, 0.022, 0.635, SAND, 0, 0.42, 0);
+    gr(g, 1.0, 0.34, 0.78, C.slate, 0, 0.82, 0);
+    for (const x of [-0.22, 0.22]) {
+      door(g, 0, 0.62, 0.12, 0.27, x < 0 ? '#3f5145' : '#5a3a34', x);
+      windowAt(g, x + (x < 0 ? -0.15 : 0.15), 0.13, 0.311, 0.1, 0.18, 0, false, '#ddd6c6');
+      bx(g, 0.16, 0.03, 0.1, C.ashlar, x, 0, 0.36);
+    }
+    windowAt(g, 0, 0.13, 0.311, 0.13, 0.18, 0, false, '#ddd6c6');
+    windowGrid(g, { x: 0, z: 0.311 }, [-0.3, 0, 0.3], [0.5], 0.11, 0.2, false, '#ddd6c6');
+    windowGrid(
+      g,
+      { x: 0.451, z: 0, ry: Math.PI / 2 },
+      [-0.13, 0.13],
+      [0.13, 0.5],
+      0.1,
+      0.19,
+      false,
+      '#ddd6c6',
+    );
+    for (const x of [-0.38, 0.02, 0.38]) chim(g, x, 1.0, -0.08, 0.24, C.brick);
+    // Dakgoot en regenpijpen
+    bx(g, 0.98, 0.025, 0.03, C.dmetal, 0, 0.8, 0.355);
+    for (const x of [-0.435, 0.435]) cy(g, 0.012, 0.8, C.dmetal, x, 0, 0.325, 6);
+    if (detail) barrel(g, 0.42, 0, 0.42, 0.16);
     homeExtras(g, 'rowhouse', homeGradeOf(b), B.rowhouse.size);
   },
   apartment(g, _a, b) {

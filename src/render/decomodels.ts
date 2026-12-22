@@ -275,7 +275,10 @@ export const DECO_MODELS: Record<string, ModelFn> = {
     rows.forEach((c, r) => {
       const z = -0.76 + r * 0.304;
       if (!detail) {
-        bx(g, 1.76, 0.1, 0.17, c, 0, 0.04, z);
+        // Van ver mengt het oog bloem, blad en aarde: twee smalle, wat doffere strepen op een groene rij
+        bx(g, 1.76, 0.06, 0.2, C.leafdark, 0, 0.04, z);
+        const soft = '#' + new T3.Color(c).lerp(new T3.Color(C.leafdark), 0.35).getHexString();
+        for (const e of [-0.055, 0.055]) bx(g, 1.74, 0.05, 0.04, soft, 0, 0.08, z + e);
         return;
       }
       const spots: [number, number][] = [];

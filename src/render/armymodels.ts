@@ -4,7 +4,9 @@ import { TAU } from '../config';
 import { hash2 } from '../util/random';
 import {
   archeryTarget,
+  cannonballs,
   crenelAt,
+  fieldCannon,
   ladder,
   sandbags,
   shield,
@@ -17,8 +19,9 @@ import {
   timberFrame,
   weaponRack,
 } from './furniture';
-import { around, barrel, crate, logs, railFence, rock, stoneRing, turned } from './goods';
+import { around, barrel, crate, logs, planks, railFence, rock, stoneRing, turned } from './goods';
 import { bush } from './greens';
+import { beam, beams, type Spot } from './ironworks';
 import { joined } from './joined';
 import {
   banner,
@@ -26,7 +29,6 @@ import {
   C,
   chim,
   cn,
-  crenel,
   cy,
   CYANM,
   detail,
@@ -66,7 +68,7 @@ const turretDone = (t: T3.Group) => mergeStatic(t);
 export const ARMY_MODELS: Record<string, ModelFn> = {
   barracks(g, a) {
     const style = styleOf(a);
-    if (style >= 2) bx(g, 1.92, 0.03, 1.92, C.gravel);
+    if (style === 3) bx(g, 1.92, 0.03, 1.92, C.concrete);
     if (style === 0) {
       // Een langhuis van hout met een oefenplaats achter een palissade
       bx(g, 1.3, 0.1, 0.78, C.stoned, -0.24, 0, -0.46);
@@ -303,98 +305,160 @@ export const ARMY_MODELS: Record<string, ModelFn> = {
     flagpole(g, 0.12, 1.06, -0.13, 0.5);
   },
   castletower(g) {
-    bx(g, 0.82, 1.55, 0.82, C.stone);
-    bx(g, 0.9, 0.1, 0.9, C.stoned, 0, 1.5, 0);
-    crenel(g, 0.9, 0.9, 1.6, C.stone, 3);
-    for (const y of [0.5, 1.05]) bx(g, 0.06, 0.2, 0.02, '#26231f', 0, y, 0.415);
-    bx(g, 0.02, 0.2, 0.06, '#26231f', 0.415, 0.8, 0);
-    bx(g, 0.86, 0.06, 0.86, C.stoned, 0, 0.75, 0);
-    bx(g, 0.2, 0.32, 0.03, '#3b2a1a', 0.2, 0, 0.415);
-    banner(g, -0.22, 1.21, 0.42);
-    flagpole(g, 0, 1.72, 0, 0.5);
+    // Een kasteeltoren met een uitkragende weergang op stenen consoles
+    bx(g, 0.92, 0.14, 0.92, C.stoned);
+    bx(g, 0.78, 1.42, 0.78, C.stone, 0, 0.08, 0);
+    for (const y of [0.72, 1.18]) bx(g, 0.81, 0.03, 0.81, C.ashlar, 0, y, 0);
+    const corbels = joined('kasteelconsoles', j => {
+      for (let side = 0; side < 4; side++) {
+        const turn = (side * Math.PI) / 2;
+        for (let k = 0; k < 5; k++) {
+          const u = -0.32 + k * 0.16;
+          for (const [out, y, h] of [
+            [0.405, 1.34, 0.08],
+            [0.43, 1.41, 0.09],
+          ])
+            j.add(
+              GB,
+              Math.cos(turn) * u + Math.sin(turn) * out,
+              y,
+              -Math.sin(turn) * u + Math.cos(turn) * out,
+              0.06,
+              h,
+              0.09,
+              turn,
+            );
+        }
+      }
+    });
+    if (detail) mk(corbels, mat(C.ashlar), g, 0, 0, 0, 1, 1, 1);
+    bx(g, 0.96, 0.09, 0.96, C.stone, 0, 1.49, 0);
+    bx(g, 0.84, 0.02, 0.84, C.wood, 0, 1.575, 0);
+    crenelAt(g, 0.96, 0.96, 0, 1.58, 0, C.stone, 4);
+    slit(g, 0.2, 0.82, 0.391);
+    slit(g, 0.391, 0.42, 0.0, Math.PI / 2);
+    slit(g, 0.391, 0.86, 0.0, Math.PI / 2);
+    // De deur zit hoog, met een houten trap ervoor
+    bx(g, 0.28, 0.38, 0.03, C.ashlar, 0.14, 0.14, 0.385);
+    bx(g, 0.19, 0.32, 0.03, C.woodd, 0.14, 0.14, 0.392);
+    steps(g, 0.24, 0.14, 0.14, 0.5, C.ashlar, 2);
+    banner(g, -0.2, 1.16, 0.405, 0.18, 0.44);
+    flagpole(g, 0, 1.6, 0, 0.6);
   },
   siegeworks(g) {
-    // Timmerwerf met een half afgebouwde blijde en stapels boomstammen
-    bx(g, 1.92, 0.03, 1.92, '#8d7856');
-    bx(g, 0.95, 0.55, 0.7, C.wood, -0.45, 0, -0.55);
-    gr(g, 1.05, 0.36, 0.85, '#6e4429', -0.45, 0.55, -0.55);
-    bx(g, 0.5, 0.4, 0.02, '#3b2a1a', -0.45, 0, -0.195);
-    for (const x of [-0.9, 0]) bx(g, 0.05, 0.55, 0.05, C.woodd, x, 0, -0.2);
-    // Het geraamte van de blijde: twee A-bokken met een as
-    for (const z of [0.0, 0.42]) {
-      bx(g, 0.06, 0.95, 0.06, C.wood, 0.15, 0, z).rotation.z = -0.33;
-      bx(g, 0.06, 0.95, 0.06, C.wood, 0.77, 0, z).rotation.z = 0.33;
-      bx(g, 0.8, 0.06, 0.07, C.woodd, 0.46, 0, z);
-      bx(g, 0.5, 0.05, 0.05, C.woodd, 0.46, 0.4, z);
-    }
-    const ax = cy(g, 0.035, 0.6, C.dmetal, 0.46, 0.88, -0.09, 6);
-    ax.rotation.x = Math.PI / 2;
-    bx(g, 0.07, 0.06, 0.55, C.woodd, 0.46, 0, 0.21);
-    bx(g, 1.15, 0.06, 0.06, C.woodd, 0.25, 0.03, 0.78, 0.1); // werparm ligt nog op de grond
-    bx(g, 0.24, 0.22, 0.24, '#6b5a44', 0.78, 0, 0.75);
-    // Boomstammen en een zaagbok
-    for (const [y, z] of [
-      [0.06, 0.25],
-      [0.06, 0.4],
-      [0.06, 0.55],
-      [0.18, 0.32],
-      [0.18, 0.47],
-    ]) {
-      const l = cy(g, 0.065, 0.6, '#7a5a36', -0.45, y, z, 7);
-      l.rotation.z = Math.PI / 2;
-      l.position.x = -0.15;
-    }
-    bx(g, 0.4, 0.04, 0.08, C.wood, -0.6, 0.22, 0.8);
-    for (const x of [-0.76, -0.44]) bx(g, 0.04, 0.22, 0.12, C.woodd, x, 0, 0.8);
-    banner(g, -0.75, 0.51, -0.18);
-    flagpole(g, -0.85, 0, 0.85, 0.9);
+    // Een timmerwerf: een open werkplaats van vakwerk, een blijde in aanbouw en stapels hout en stenen kogels
+    bx(g, 0.98, 0.1, 0.72, C.stoned, -0.44, 0, -0.56);
+    bx(g, 0.94, 0.5, 0.68, C.plaster, -0.44, 0.08, -0.56);
+    timberFrame(g, 0.94, 0.5, 0.68, -0.44, 0.08, -0.56, 5);
+    gr(g, 1.1, 0.48, 0.88, C.shingle, -0.44, 0.58, -0.56);
+    bx(g, 0.42, 0.4, 0.02, C.dark, -0.34, 0.04, -0.215);
+    for (const e of [-0.24, 0.24]) bx(g, 0.05, 0.44, 0.04, C.timber, -0.34 + e, 0.02, -0.205);
+    windowAt(g, 0.031, 0.3, -0.56, 0.12, 0.13, Math.PI / 2, false, C.timber);
+    banner(g, -0.78, 0.52, -0.2, 0.15, 0.36);
+    // De blijde: twee bokken met de as ertussen, de werparm en de bak met stenen als tegengewicht
+    const frame = joined('blijde', j => {
+      for (const z of [-0.19, 0.19]) {
+        beam(j, [-0.42, 0.03, z], [0, 0.92, z], 0.05);
+        beam(j, [0.42, 0.03, z], [0, 0.92, z], 0.05);
+        beam(j, [-0.5, 0.03, z], [0.5, 0.03, z], 0.06);
+        beam(j, [-0.24, 0.42, z], [0.24, 0.42, z], 0.035);
+        beam(j, [0, 0.03, z], [0, 0.9, z], 0.035);
+      }
+      for (const x of [-0.42, 0, 0.42]) beam(j, [x, 0.03, -0.24], [x, 0.03, 0.24], 0.05);
+      beam(j, [0, 0.92, -0.24], [0, 0.92, 0.24], 0.045, gCyl(1, 1, 8));
+      beam(j, [-0.44, 0.08, 0], [0.16, 1.22, 0], 0.045);
+    });
+    mk(frame, mat(C.wood), g, 0.4, 0, 0.12, 1, 1, 1);
+    bx(g, 0.22, 0.24, 0.2, C.woodd, 0.6, 0.92, 0.12);
+    bx(g, 0.18, 0.02, 0.16, C.rubble, 0.6, 1.16, 0.12);
+    for (const y of [0.98, 1.1]) bx(g, 0.23, 0.02, 0.21, C.dmetal, 0.6, y, 0.12);
+    // Hout, een zaagbok en stenen kogels
+    logs(g, -0.62, 0.22, 0.7, 3, 0.055, 0);
+    planks(g, -0.58, 0, 0.62, 0.6, 4, 0.08);
+    beams(
+      g,
+      'zaagbok',
+      [-0.13, 0.13].flatMap((x): [Spot, Spot][] => [
+        [
+          [x, 0, -0.08],
+          [x, 0.24, 0.05],
+        ],
+        [
+          [x, 0, 0.08],
+          [x, 0.24, -0.05],
+        ],
+      ]),
+      0.022,
+      C.woodd,
+      0.02,
+      0,
+      0.78,
+    );
+    const log = cy(g, 0.045, 0.5, C.log, 0.02, 0.2, 0.78, 8);
+    log.rotation.z = Math.PI / 2;
+    log.position.x = 0.27;
+    for (const [x, z] of [
+      [0.62, 0.74],
+      [0.76, 0.7],
+      [0.7, 0.85],
+      [0.84, 0.82],
+    ])
+      sp(g, 0.065, C.stone, x, 0.06, z, 1);
+    sp(g, 0.065, C.stone, 0.73, 0.16, 0.78, 1);
+    ladder(g, -0.93, 0, -0.18, 0.7, 0, 0.25);
+    flagpole(g, -0.86, 0, 0.86, 1.0);
   },
   cannon(g) {
-    cy(g, 0.46, 0.22, '#9a8e74', 0, 0, 0, 10);
-    cy(g, 0.34, 0.06, '#6e6656', 0, 0.22, 0, 10);
+    // Een geschutstelling: een houten vloer achter een wal van zandzakken
+    cy(g, 0.47, 0.06, C.gravel, 0, 0, 0, 11);
+    cy(g, 0.33, 0.05, C.wood, 0, 0.05, 0, 12);
+    const wall = Array.from({ length: 11 }, (_, k): [number, number] => {
+      const a = -1.9 + (k / 10) * 3.8;
+      return [Math.sin(a) * 0.41, Math.cos(a) * 0.41];
+    });
+    sandbags(g, 'batterij', wall);
+    cannonballs(g, -0.27, 0.06, -0.32);
+    barrel(g, 0.2, 0.05, -0.38, 0.17);
     // Het kanon met zijn wielen draait mee naar de vijand
     const t = turret(g, 1);
-    const c = cy(t, 0.07, 0.7, '#2e3236', 0, 0.38, 0.05, 8);
-    c.rotation.x = 1.2;
-    c.position.z = -0.1;
-    for (const x of [-0.16, 0.16]) {
-      const w = cy(t, 0.14, 0.04, C.woodd, x, 0.3, 0, 10);
-      w.rotation.z = Math.PI / 2;
-    }
+    fieldCannon(t, 0.1, 0.72);
     turretDone(t);
   },
   bastion(g) {
-    // Laag vijfhoekig vestingwerk met een kanon bovenop
-    cy(g, 0.5, 0.36, C.stone, 0, 0, 0, 5, 0.44);
-    cy(g, 0.44, 0.04, C.stoned, 0, 0.36, 0, 5);
-    const ap = 0.44 * Math.cos(Math.PI / 5),
-      len = 2 * 0.44 * Math.sin(Math.PI / 5);
-    for (let k = 0; k < 5; k++) {
-      const ph = ((k + 0.5) / 5) * TAU;
-      bx(g, len * 0.92, 0.12, 0.07, C.stone, Math.sin(ph) * ap, 0.4, Math.cos(ph) * ap, ph);
+    // Een vijfhoekig vestingwerk: schuine muren van baksteen, een rand van zandsteen en een aarden borstwering
+    const SIDES = 5;
+    cy(g, 0.5, 0.36, C.brick, 0, 0, 0, SIDES, 0.44);
+    cy(g, 0.46, 0.035, C.ashlar, 0, 0.35, 0, SIDES);
+    cy(g, 0.43, 0.02, C.gravel, 0, 0.375, 0, SIDES);
+    const ap = 0.4 * Math.cos(Math.PI / SIDES),
+      len = 2 * 0.42 * Math.sin(Math.PI / SIDES);
+    for (let k = 0; k < SIDES; k++) {
+      const turn = ((k + 0.5) / SIDES) * TAU,
+        corner = (k / SIDES) * TAU;
+      // Elke kant heeft twee stukken wal met een schietopening ertussen
+      for (const e of [-1, 1]) {
+        const u = e * len * 0.31;
+        bx(
+          g,
+          len * 0.36,
+          0.1,
+          0.09,
+          C.grass,
+          Math.sin(turn) * ap + Math.cos(turn) * u,
+          0.385,
+          Math.cos(turn) * ap - Math.sin(turn) * u,
+          turn,
+        );
+      }
+      bx(g, 0.055, 0.35, 0.055, C.ashlar, Math.sin(corner) * 0.465, 0, Math.cos(corner) * 0.465, corner);
     }
-    for (let k = 0; k < 5; k++) {
-      const an = (k / 5) * TAU;
-      bx(g, 0.05, 0.36, 0.05, C.stoned, Math.sin(an) * 0.47, 0, Math.cos(an) * 0.47, an);
-    }
+    slit(g, Math.sin(TAU / 10) * 0.385, 0.08, Math.cos(TAU / 10) * 0.385, TAU / 10);
     // Kanon op een houten affuit: draait mee naar de vijand
     const t = turret(g, 1);
-    bx(t, 0.22, 0.08, 0.3, C.woodd, 0, 0.4, 0);
-    for (const x of [-0.13, 0.13]) {
-      const w = cy(t, 0.08, 0.03, C.woodd, x, 0.48, 0.06, 10);
-      w.rotation.z = Math.PI / 2;
-      w.position.x = x > 0 ? x + 0.03 : x;
-    }
-    const c = cy(t, 0.05, 0.45, '#2e3236', 0, 0.52, -0.08, 8, 0.04);
-    c.rotation.x = Math.PI / 2 - 0.2;
+    fieldCannon(t, 0.395, 0.56);
     turretDone(t);
-    for (const [x, z] of [
-      [-0.2, -0.22],
-      [-0.13, -0.24],
-      [-0.17, -0.16],
-    ])
-      sp(g, 0.035, '#222426', x, 0.44, z);
-    flagpole(g, 0.25, 0.4, -0.2, 0.5);
+    cannonballs(g, -0.2, 0.395, -0.18, 0.024);
+    flagpole(g, 0.16, 0.39, -0.26, 0.62);
   },
   hangar(g) {
     bx(g, 1.92, 0.05, 1.92, '#7d8287');
