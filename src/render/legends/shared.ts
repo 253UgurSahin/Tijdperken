@@ -1,7 +1,7 @@
-// Bouwstenen voor de legendarische monumenten: gloeiende materialen, ruwe rotsen, hopen goud en lichtbundels.
+// Bouwstenen voor de legendarische monumenten: gloeiende materialen, ruwe rotsen en levende bewoners.
 import * as T3 from 'three';
 import { TAU } from '../../config';
-import { VCMAT, detail, gCyl, mat, mk } from '../kit';
+import { VCMAT, detail, glowsAtNight, mat, mk } from '../kit';
 import { legendStatue } from '../figures/statue';
 import { METRE } from '../figures/rig';
 import type { Building, RivalBuilding } from '../../types';
@@ -13,37 +13,15 @@ import { wobble } from '../wondermodels';
 // Goud en staal die glimmen
 export const GOLD = mat('#e2b13c', { m: 0.6, r: 0.35 }),
   STEEL = mat('#e3e9f0', { m: 0.8, r: 0.22 });
-// Licht dat zelf gloeit (ook 's nachts): warm goud, groen geestenlicht, spookachtig zeegroen en sterrenpaars
+/** Goud dat 's nachts het licht van het monument vangt. */
+export const GILDED = glowsAtNight(mat('#e6b545', { m: 0.6, r: 0.33, e: '#b87a2a', ei: 0.05 }), 0.05, 0.62);
+// Licht dat zelf gloeit (ook 's nachts): warm goud, sterrenpaars en robijnrood
 export const SUNGLOW = mat('#fff0b8', { e: '#ffc94d', ei: 1.5 }),
-  SPIRIT = mat('#d9ffe0', { e: '#6dffa6', ei: 1.5 }),
   STAR = mat('#e6dcff', { e: '#8a6bff', ei: 1.7 }),
   STARCORE = mat('#ffffff', { e: '#d7ccff', ei: 2.2 }),
-  RUBY = mat('#ff5a4a', { e: '#ff2a1a', ei: 1.2 }),
-  EMERALD = mat('#5aff8a', { e: '#1ad05a', ei: 1.1 });
-/** Een doorschijnende lichtbundel: je kijkt erdoorheen, en hij verbergt niets wat erachter staat. */
-export function lightMaterial(colour: string, glow: string, opacity: number): T3.Material {
-  const m = mat(colour, { e: glow, ei: 1.1, t: 1, o: opacity });
-  m.depthWrite = false;
-  return m;
-}
+  RUBY = mat('#ff5a4a', { e: '#ff2a1a', ei: 1.2 });
 
 // ---- Hulpjes ----
-
-/** Een lichtbundel die recht omhoog staat: onderaan r0 breed, bovenaan r1, en h hoog. Geeft geen schaduw. */
-export function lightShaft(
-  g: T3.Object3D,
-  x: number,
-  y: number,
-  z: number,
-  r0: number,
-  r1: number,
-  h: number,
-  material: T3.Material,
-) {
-  const o = mk(gCyl(r1, r0, 10), material, g, x, y, z, 1, h, 1);
-  o.castShadow = o.receiveShadow = false;
-  return o;
-}
 
 /**
  * Los een hulpgroepje op in zijn ouder. Zo kun je een onderdeel (een zwaard, een kop) eerst recht bouwen en

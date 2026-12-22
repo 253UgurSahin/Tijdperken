@@ -45,12 +45,20 @@ export class Joined {
     return this;
   }
 
-  /** Eén los driehoekje, met zijn richting (normal) en hoe licht het is (shade: 1 = de gewone kleur). */
-  triangle(corners: readonly number[], normal: readonly number[], shade = 1): this {
+  /**
+   * Eén los driehoekje, met zijn richting (normal) en hoe licht het is (shade: 1 = de gewone kleur), voor het geheel of
+   * voor elke hoek apart.
+   */
+  triangle(
+    corners: readonly number[],
+    normal: readonly number[],
+    shade: number | readonly number[] = 1,
+  ): this {
+    const shades = typeof shade === 'number' ? [shade, shade, shade] : shade;
     this.spots.push(...corners);
     for (let i = 0; i < 3; i++) this.normals.push(normal[0], normal[1], normal[2]);
-    this.shades.push(shade, shade, shade);
-    if (shade !== 1) this.shaded = true;
+    this.shades.push(...shades);
+    if (shades.some(s => s !== 1)) this.shaded = true;
     return this;
   }
 

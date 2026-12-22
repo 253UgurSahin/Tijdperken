@@ -58,6 +58,8 @@ interface BuildingRec {
   /** Delen die zweven of slingeren (alleen bij legendarische monumenten, zie legendmodels.ts). */
   floats: T3.Object3D[];
   swings: T3.Object3D[];
+  /** Wijzers van een klok: die staan op de tijd in het spel. */
+  hands: T3.Object3D[];
   /** Tijd tot het volgende vonkje om een monument of wonder (zie legendSparkle). */
   sparkT?: number;
   /** Het draaibare geschut van een toren (zie render/turrets.ts), of null. */
@@ -635,6 +637,7 @@ export function syncBuildings() {
         spins: T3.Object3D[] = [],
         floats: T3.Object3D[] = [],
         swings: T3.Object3D[] = [],
+        hands: T3.Object3D[] = [],
         chims: [number, number, number, ChimStyle][] = [];
       g.updateMatrixWorld(true);
       // Schoorstenen alleen uit het fijne model, anders rookt elke schoorsteen dubbel
@@ -652,6 +655,7 @@ export function syncBuildings() {
         if (o.userData.pump) pumps.push(o);
         if (o.userData.spin) spins.push(o);
         if (o.userData.swing) swings.push(o);
+        if (o.userData.hand) hands.push(o);
         if (o.userData.float) {
           floats.push(o);
           o.userData.restY = o.position.y; // de hoogte waar het omheen zweeft
@@ -671,6 +675,7 @@ export function syncBuildings() {
         spins,
         floats,
         swings,
+        hands,
         turret: findTurrets(g, b.id),
         chims,
         done: b.done,
@@ -715,10 +720,11 @@ export function syncBuildings() {
     if (b.done && b.on !== false) for (const f of r.fireSpots) fireFx(f, b.id);
     for (const p of r.pumps) if (b.on && b.done) p.rotation.z = Math.sin(store.TM * 2.2 + b.id) * 0.25;
     // Draaiende delen (molenwieken, waterrad, ringen) draaien alleen als het gebouw af is en aan staat
-    // (userData.axis is 'x', 'y' of 'z')
+    // (userData.axis is 'x', 'y' of 'z'; met userData.from begint het in een vaste stand, zoals wielen die in elkaar grijpen)
     if (b.done && b.on !== false)
       for (const o of r.spins)
-        o.rotation[(o.userData.axis || 'y') as 'x' | 'y' | 'z'] = store.TM * o.userData.spin + b.id;
+        o.rotation[(o.userData.axis || 'y') as 'x' | 'y' | 'z'] =
+          store.TM * o.userData.spin + (o.userData.from ?? b.id);
     // Het geschut van een toren draait mee naar de vijand waarop hij schiet
     if (b.done && r.turret) aimTurrets(r.turret, b, store.TM);
     // Legendarische monumenten: delen die zweven of slingeren, en vonkjes eromheen (die laatste ook bij wonderen)
@@ -728,6 +734,8 @@ export function syncBuildings() {
           o.userData.restY + Math.sin(store.TM * (o.userData.floatSpeed || 1.3) + b.id) * o.userData.float;
       for (const o of r.swings)
         o.rotation.z = Math.sin(store.TM * (o.userData.swingSpeed || 2) + b.id) * o.userData.swing;
+      // De wijzers van een klok wijzen de tijd in het spel aan (userData.hand: in hoeveel uur hij rondgaat)
+      for (const o of r.hands) o.rotation.z = (-G.clock / o.userData.hand) * TAU;
       if (d.legend || d.wonder) legendSparkle(r, b.type, s, dt);
     }
   }
