@@ -24,6 +24,8 @@ import '../src/render/figures/machines';
 import '../src/render/figures/mech';
 import '../src/render/figures/cartshapes';
 import '../src/render/figures/dragon';
+import '../src/render/figures/ghostship';
+import '../src/render/figures/worldtree';
 import type { Lod } from '../src/render/figures/shape';
 import { sunDirAt } from '../src/util/sunpath';
 

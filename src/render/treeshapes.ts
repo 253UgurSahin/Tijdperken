@@ -352,6 +352,19 @@ function leafy(seed: number, tree: LeafyTree, detail: TreeDetail): T3.BufferGeom
   return s.done();
 }
 
+/** Alleen een kruin, voor een reuzenboom met een eigen stam (zie legends/treecrown.ts). Dit blad valt in de winter niet. */
+export function giantCrown(lobes: Lobe[], cards: number, cardSize: number): T3.BufferGeometry {
+  const s = new Shape(97);
+  s.crown(
+    lobes,
+    [CELL.oakA, CELL.oakB],
+    { cards, size: 1, sides: 0, branches: false, cores: lobes.length },
+    PART.needle,
+    cardSize,
+  );
+  return s.done();
+}
+
 /** Een spar: lagen takken, van breed onderaan naar smal bovenaan. */
 function spruce(seed: number, high: number, wide: number, detail: TreeDetail): T3.BufferGeometry {
   const s = new Shape(seed),

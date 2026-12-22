@@ -4,6 +4,7 @@ import { TAU } from '../../config';
 import { VCMAT, detail, gCyl, mat, mk } from '../kit';
 import { legendStatue } from '../figures/statue';
 import { METRE } from '../figures/rig';
+import type { Building, RivalBuilding } from '../../types';
 import { boulder } from '../rocks';
 import { wobble } from '../wondermodels';
 
@@ -15,7 +16,6 @@ export const GOLD = mat('#e2b13c', { m: 0.6, r: 0.35 }),
 // Licht dat zelf gloeit (ook 's nachts): warm goud, groen geestenlicht, spookachtig zeegroen en sterrenpaars
 export const SUNGLOW = mat('#fff0b8', { e: '#ffc94d', ei: 1.5 }),
   SPIRIT = mat('#d9ffe0', { e: '#6dffa6', ei: 1.5 }),
-  GHOST = mat('#c9fff5', { e: '#3fe0c8', ei: 1.4 }),
   STAR = mat('#e6dcff', { e: '#8a6bff', ei: 1.7 }),
   STARCORE = mat('#ffffff', { e: '#d7ccff', ei: 2.2 }),
   RUBY = mat('#ff5a4a', { e: '#ff2a1a', ei: 1.2 }),
@@ -190,9 +190,9 @@ export function crag(
 // ---- Levende bewoners (zie figures/legends.ts) ----
 
 /**
- * De bewoner van dit bouwwerk als stilstaand beeld, voor het pictogram, het voorbeeld en het dorp van een rivaal. In een
- * echt dorp leeft hij en tekent figures/legends.ts hem; hier komt dan alleen een onzichtbaar blok, zodat het spel weet
- * hoe hoog hij is en je hem kunt aanklikken.
+ * Wat er leeft op dit bouwwerk, als stilstaand beeld: voor het pictogram, het voorbeeld, tijdens het bouwen en in het
+ * dorp van een rivaal. Is het af, dan beweegt het en tekent figures/legends.ts het. Hier komt dan alleen een onzichtbaar
+ * blok, zodat het spel weet hoe hoog het is en je het kunt aanklikken.
  */
 export function dweller(g: T3.Group, type: string, alive: boolean, tall: number, wide: number): void {
   if (!alive) {
@@ -205,3 +205,5 @@ export function dweller(g: T3.Group, type: string, alive: boolean, tall: number,
   o.visible = false;
   o.userData.touch = 1;
 }
+/** Staat dit gebouw er echt, en is het af? Dan leeft het. */
+export const isAlive = (b?: Building | RivalBuilding | null): boolean => !!b && b.kind === 'b' && b.done;

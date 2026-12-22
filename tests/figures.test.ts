@@ -12,6 +12,8 @@ import '../src/render/figures/beasts';
 import '../src/render/figures/mech';
 import '../src/render/figures/cartshapes';
 import '../src/render/figures/dragon';
+import '../src/render/figures/ghostship';
+import '../src/render/figures/worldtree';
 import { BEAST, HORSE, OX, WOLF } from '../src/render/figures/beastrig';
 import { riderOf } from '../src/render/figures/mounts';
 import { boneMoves } from '../src/render/figures/pose';

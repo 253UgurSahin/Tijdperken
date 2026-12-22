@@ -6,6 +6,8 @@ import { bakeFightClips } from './fightclips';
 import { bakeMachineClips } from './machinerig';
 import { bakeMechClips } from './mechclips';
 import { bakeRideClips } from './rideclips';
+import { bakeShipClips } from './shiprig';
+import { bakeTreeClips } from './treerig';
 import { STAND, type Holding, type Stance } from './pose';
 import { JOG, RUN, WALK, stepStance, type Gait } from './motion';
 import { breathe, carrying, keyed, lean, wave } from './moves';
@@ -23,6 +25,8 @@ export function bakeAllClips(): void {
   bakeMachineClips();
   bakeMechClips();
   bakeDragonClips();
+  bakeShipClips();
+  bakeTreeClips();
 }
 
 // ---- Staan, praten, zwaaien ----

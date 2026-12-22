@@ -105,6 +105,7 @@ varying float vKind;
 varying float vFlash;
 varying float vShown;
 varying float vScroll;
+varying float vWorn;
 `;
 
 const MAIN_VERTEX = `
@@ -112,6 +113,7 @@ const MAIN_VERTEX = `
   figureVertex(figureAt, figureFacing);
   vRest = position;
   vKind = fLook.x;
+  vWorn = fLook.z > 0.5 ? 0.0 : fLook.w / 255.0;
   vec3 tint = vec3(1.0);
   int slot = int(fLook.y + 0.5);
   if (slot == 1) tint = unpackColour(iTint.x);
@@ -341,6 +343,37 @@ const COLOUR = `
     figLean = (toss - 0.5) * 1.1 * see;
     figRough = mix(0.5, 0.3, see);
     figMetal = 0.72;
+  } else if (figKind == ${K.spook}.0) {
+    // Oude scheepsplanken: rijen met naden, een nerf in de lengte en alg onderaan. Langs de rand licht het spook op
+    float row = vRest.y * 5.2 + abs(vRest.x) * 0.6, seam = abs(fract(row) - 0.5) * 2.0, plank = figHash(vec3(floor(row), floor(vRest.z * 0.55 + floor(row) * 0.37), 3.0));
+    float grain = figNoise(vec3(vRest.x * 22.0, vRest.y * 26.0, vRest.z * 2.2)), slime = figNoise(vRest * vec3(2.0, 1.1, 2.0));
+    diffuseColor.rgb *= mix(1.0, (0.76 + 0.42 * plank) * (0.72 + 0.5 * grain) * (1.0 - 0.55 * smoothstep(0.82, 0.97, seam)), figSee(0.1));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09, 0.2, 0.15), 0.55 * smoothstep(0.45, 0.75, slime));
+    float edge = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.0);
+    figGlow = vec3(0.015, 0.16, 0.135) * (0.25 + 1.5 * edge);
+    figBump = (grain * 0.008 + 0.012 * smoothstep(0.7, 0.95, 1.0 - seam)) * figSee(0.12);
+    figRough = 0.8;
+  } else if (figKind == ${K.shroud}.0) {
+    // Zeil aan flarden: hoe versleten het doek is (vWorn), hoe meer gaten en rafels
+    float rag = figNoise(vRest * vec3(2.3, 1.5, 2.3)) * 0.62 + figNoise(vRest * vec3(9.0, 5.0, 9.0)) * 0.38;
+    if (rag < vWorn * 0.62 - 0.03) discard;
+    float fold = figNoise(vRest * vec3(4.0, 0.7, 4.0)), stain = figNoise(vRest * 1.3 + 7.0);
+    diffuseColor.rgb *= (0.66 + 0.5 * fold) * (0.8 + 0.3 * stain) * (1.0 - 0.45 * smoothstep(0.1, 0.0, rag - vWorn * 0.62 + 0.03));
+    figGlow = diffuseColor.rgb * vec3(0.1, 0.34, 0.3);
+    figRough = 0.92;
+  } else if (figKind == ${K.bark}.0 || figKind == ${K.root}.0) {
+    // Schors: diepe groeven in de lengte van de stam, of in de lengte van een wortel (die van het midden af loopt)
+    float away = length(vRest.xz), round = atan(vRest.z, vRest.x);
+    vec3 run = figKind == ${K.bark}.0 ? vec3(vRest.x * 5.5, vRest.y * 1.1, vRest.z * 5.5) : vec3(round * 9.0, vRest.y * 6.0, away * 1.2);
+    float wide = 1.0 - abs(figNoise(run) * 2.0 - 1.0), fine = 1.0 - abs(figNoise(run * 2.7 + 5.0) * 2.0 - 1.0);
+    float groove = wide * 0.62 + fine * 0.38, lump = figNoise(vRest * 1.7);
+    diffuseColor.rgb *= mix(1.0, 0.42 + 0.95 * smoothstep(0.1, 0.85, groove), figSee(0.12)) * (0.8 + 0.4 * lump);
+    figBump = groove * 0.05 * figSee(0.25);
+    figRough = 0.95;
+  } else if (figKind == ${K.leaves}.0) {
+    float tuft = figNoise(vRest * 3.2), leaf = figNoise(vRest * 9.0);
+    diffuseColor.rgb *= mix(1.0, (0.6 + 0.6 * tuft) * (0.7 + 0.6 * leaf), figSee(0.12));
+    figRough = 0.9;
   } else if (figKind == ${K.gem}.0) {
     figRough = 0.12;
     figGlow = diffuseColor.rgb * 0.35;
