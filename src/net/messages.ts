@@ -106,7 +106,13 @@ const cleanText = (raw: unknown, longest: number): string =>
         .trim()
         .slice(0, longest)
     : '';
-export const cleanName = (raw: unknown): string => cleanText(raw, NAME_LENGTH) || 'Speler';
+/** Een naam komt overal in beeld: daarom zonder tekens die in een webpagina iets betekenen. */
+export const cleanName = (raw: unknown): string =>
+  cleanText(raw, 60)
+    .replace(/'/g, '’')
+    .replace(/[<>&"`\\]/g, '')
+    .trim()
+    .slice(0, NAME_LENGTH) || 'Speler';
 export const cleanChat = (raw: unknown): string => cleanText(raw, CHAT_LENGTH);
 
 /** Waarmee een nieuw spel begint. */

@@ -152,6 +152,19 @@ function pickOres() {
   return [first, second];
 }
 
+/** Verschroeide grond rond een inslag op (cx, cy). Ook je browser doet dit, als je samen speelt (net/replica.ts). */
+export function scorch(cx: number, cy: number): void {
+  for (let y = cy - 3; y <= cy + 3; y++)
+    for (let x = cx - 3; x <= cx + 3; x++) {
+      const d = dist(x, y, cx, cy);
+      if (!inb(x, y) || d > 3) continue;
+      const i = (y * W + x) * 3,
+        dark = clamp(1 - d / 3.2, 0, 1) * 0.6;
+      for (let c = 0; c < 3; c++) ground[i + c] = ground[i + c] * (1 - dark) + [52, 40, 34][c] * dark;
+      markGroundDirty(x, y);
+    }
+}
+
 function impact(m: Meteor) {
   G.meteor = null;
   const witnesses = nearPlayers(m);
@@ -178,7 +191,7 @@ function impact(m: Meteor) {
     }
   });
 
-  // De krater: verschroeide grond, en wat er stond is weg
+  // De krater: wat er stond is weg, en de grond is verschroeid
   for (let y = cy - 3; y <= cy + 3; y++)
     for (let x = cx - 3; x <= cx + 3; x++) {
       if (!inb(x, y)) continue;
@@ -186,10 +199,8 @@ function impact(m: Meteor) {
         i = y * W + x;
       if (d > 3) continue;
       if (d < 1.5 && !bmap[i]) node[i] = 0;
-      const k = clamp(1 - d / 3.2, 0, 1) * 0.6;
-      for (let c = 0; c < 3; c++) ground[i * 3 + c] = ground[i * 3 + c] * (1 - k) + [52, 40, 34][c] * k;
-      markGroundDirty(x, y);
     }
+  scorch(cx, cy);
 
   // Nieuwe ertsen in een ring rond de krater
   const [main, extra] = pickOres();

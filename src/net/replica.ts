@@ -27,6 +27,7 @@ import { RES, RKEYS } from '../data/resources';
 import { UNITS } from '../data/units';
 import { computeAvail, computeCaches } from '../game/caches';
 import { chips } from '../game/fx';
+import { scorch } from '../game/meteors';
 import { isDead, tpos } from '../game/military';
 import { NOBODY, startWith } from '../game/players';
 import { bindRival, rbById, rebuildLand, rivalById } from '../game/rivals';
@@ -303,14 +304,9 @@ function worldChanged(row: unknown[]): void {
   const fell = G.meteor?.falling ? G.meteor : null;
   const changed = setFields(WORLD, G, row);
   if (changed.includes('speed')) redraw('speed');
-  if (fell && !G.meteor) crater(fell.x, fell.y);
+  // Net ingeslagen: de grond is zwart. (De ertsen eromheen komen als gewone tegels binnen.)
+  if (fell && !G.meteor) scorch(Math.floor(fell.x), Math.floor(fell.y));
 }
-/** Na een inslag is de grond zwart. (De ertsen eromheen komen als gewone tegels binnen.) */
-let crater: (x: number, y: number) => void = () => {};
-/** De regels van een inslag geven hier door hoe een krater gemaakt wordt. */
-export const setCrater = (make: (x: number, y: number) => void): void => {
-  crater = make;
-};
 
 /** Een bestaand ding is veranderd (of een nieuw ding krijgt zijn velden). */
 function change(row: unknown[], land: { changed: boolean }): void {

@@ -1,0 +1,14 @@
+# Wat niet mee hoeft naar de bouw in Docker
+.git
+.github
+node_modules
+dist
+dist-artifact
+dist-server
+data
+docs
+tests
+*.md
+Dockerfile
+docker-compose.yml
+.env

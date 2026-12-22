@@ -3,7 +3,7 @@
 import * as T3 from 'three';
 import { H, W, onMapSize } from '../config';
 import { B } from '../data/buildings';
-import { allBuildings } from '../game/players';
+import { allBuildings, allUnits, allVillagers } from '../game/players';
 import { G } from '../game/state';
 import {
   addStep,
@@ -142,8 +142,10 @@ function markChunk(tx: number, ty: number): void {
 
 // Voetstappen van iedereen die nu loopt (alleen op gewone grond: niet in water, gebouwen of op de weg)
 function sampleSteps(): void {
-  for (const list of [G.vs, G.us]) {
-    const amount = list === G.vs ? 0.06 : 0.03;
+  for (const [list, amount] of [
+    [allVillagers(), 0.06],
+    [allUnits(), 0.03],
+  ] as const) {
     for (const e of list) {
       if (e.hidden || (e.x === e.prevX && e.y === e.prevY)) continue;
       const tx = Math.floor(e.x),

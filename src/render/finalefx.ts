@@ -3,6 +3,7 @@ import * as T3 from 'three';
 import { store } from '../core/store';
 import { chargeFrac } from '../data/finale';
 import { isCharging } from '../game/finale';
+import { asEach } from '../game/players';
 import { G } from '../game/state';
 import { pool } from './decals';
 import { LAYER, emit } from './particles';
@@ -24,10 +25,14 @@ const beamMesh = () =>
 let sparkT = 0,
   lastTM = 0;
 
-/** Elk beeldje: zolang de poort oplaadt (of open is) staat er een lichtzuil boven, die pulseert. */
+/** Elk beeldje: zolang een poort oplaadt (of open is) staat er een lichtzuil boven, die pulseert. */
 export function drawFinaleFx() {
   const dt = Math.min(0.1, store.TM - lastTM);
   lastTM = store.TM;
+  asEach(G.players, () => drawGateLight(dt));
+}
+/** De lichtzuil boven de sterrenpoort van wie aan de beurt is. */
+function drawGateLight(dt: number): void {
   const open = !!(G.finale && G.finale.done);
   if (!isCharging() && !open) return;
   const gate = G.bs.find(b => b.type === 'stargate' && b.done);
