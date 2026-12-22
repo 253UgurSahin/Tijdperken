@@ -426,6 +426,8 @@ addEventListener('keydown', e => {
   }
   keys.add(k);
   if (k === 'escape') {
+    // Escape ruimt steeds één ding op: eerst wat je aan het doen bent, dan het open paneel, en pas daarna komt het menu
+    const panelWasOpen = !$('#panel').hidden;
     const busy =
       store.placing ||
       store.expandMode ||
@@ -444,8 +446,8 @@ addEventListener('keydown', e => {
     store.demoMode = false;
     setExpand(false);
     clearSel();
-    if (isCompact()) togglePanel();
-    if (!busy) openPause();
+    if (isCompact() || !busy) togglePanel();
+    if (!busy && !panelWasOpen) openPause();
     store.uiDirty = true;
   } else if (k === 'f' && sel.us.size) {
     store.cmdMode = 'amove';

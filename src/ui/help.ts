@@ -252,7 +252,7 @@ const PAGES: Record<string, { name: string; cards?: Card[]; keys?: [string, Key[
           ['Shift + klik', 'vijf tegelijk trainen'],
           ['Spatie · [ ]', 'pauze · snelheid'],
           ['P · M', 'paneel · geluid'],
-          ['Esc', 'annuleren, menu'],
+          ['Esc', 'annuleren, sluiten, menu'],
         ],
       ],
     ],
