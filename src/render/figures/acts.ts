@@ -2,7 +2,9 @@
 import { fighterKey, onFoot, type Act, type Fighter } from './fighters';
 import { riderOf } from './mounts';
 import { onHorse, wolfAct } from './riding';
+import { machineAct } from './rolling';
 import { uniformOf } from './uniforms';
+import './mech';
 
 const acts = new Map<string, Act | null>();
 
@@ -10,7 +12,7 @@ function makeAct(key: string): Act | null {
   if (key === 'wolf') return wolfAct;
   const uniform = uniformOf(key),
     rider = riderOf(key);
-  return uniform ? onFoot(uniform) : rider ? onHorse(rider) : null;
+  return uniform ? onFoot(uniform) : rider ? onHorse(rider) : machineAct(key);
 }
 
 /** Hoe deze soldaat of vijand zich gedraagt, of null als sync.ts hem nog tekent. */

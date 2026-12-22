@@ -25,6 +25,8 @@ export interface Dress {
 export interface Uniform extends Dress {
   weapon: Weapon;
   shot?: Shot;
+  /** Straal van de ring op de grond, als hij groter is dan een mens (tegels). */
+  wide?: number;
 }
 
 const FURS = [0x8a6a48, 0x7a5a3c, 0x9a7a54, 0x6b4e36],
@@ -142,6 +144,15 @@ const UNIFORMS: Record<string, Uniform> = {
     clothA: [0xdfe5ea, 0xd2dae0],
     clothB: [0x2f3840],
     shot: 'ray',
+  },
+  mech: {
+    kind: 'machine-mech',
+    weapon: 'mech',
+    size: 2.05,
+    clothA: [0x8a949c, 0x7f8a92, 0x949a96],
+    clothB: [0x2c3238],
+    shot: 'mech',
+    wide: 0.42,
   },
 
   // Vijanden

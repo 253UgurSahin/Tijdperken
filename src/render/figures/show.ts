@@ -16,7 +16,7 @@ import { LAYER, puff } from '../particles';
 import { S3 } from '../scene';
 import { beginFigures, endFigures, startFigures, type Outline } from './draw';
 import { actOf } from './acts';
-import { fallDown, type Fighter } from './fighters';
+import { fallDown, type Act, type Fighter } from './fighters';
 import './gear';
 import { MARK, beginMarks, endMarks, mark, startMarks } from './marks';
 import './people';
@@ -142,11 +142,14 @@ function showFighter(e: Fighter): void {
   else {
     mark(MARK.shade, r.x, r.z, 0.83 * act.wide * r.look.size, 0, 0.34 * r.shown, 0.02);
     mark(MARK.ring, r.x, r.z, act.wide * big, colour, 0.7 * r.shown);
-    drawRole(r, depth, outlineOf(r, chosen), act.tall);
+    drawRole(r, depth, outlineOf(r, chosen), sizeFor(act));
   }
   selectionRing(r, chosen, act.wide * 1.2);
   r.onScreen = true;
 }
+
+/** De maat (meters) die telt voor hoe fijn hij getekend wordt. */
+const sizeFor = (act: Act): number => Math.max(act.tall, 0.6 * (act.long ?? 0));
 
 /** Hoe hoog de naam en levensbalk van een kampioen moeten zweven (tegels), of undefined als hij hier niet staat. */
 export function bossTop(f: Foe): number | undefined {
@@ -174,7 +177,13 @@ function fall(r: Role): void {
   const e = r.e,
     act = e.kind === 'v' ? null : actOf(e as Fighter);
   r.selectedAt = -9;
-  fallen.push({ r, at: frame.time, act: act?.fall ?? fallDown, tall: act?.tall ?? 1.76, landed: false });
+  fallen.push({
+    r,
+    at: frame.time,
+    act: act?.fall ?? fallDown,
+    tall: act ? sizeFor(act) : 1.76,
+    landed: false,
+  });
 }
 /** Hoe lang een gevallene blijft liggen, en hoe lang het verdwijnen duurt (seconden). */
 const LIE = 3.2,

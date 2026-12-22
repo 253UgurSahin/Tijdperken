@@ -11,8 +11,10 @@ import { STRING_REST } from './rig';
 import { add, scale, smooth, turnToward, turned, unit, type V3 } from './vec';
 
 /** Soorten wapens met een eigen manier van staan, lopen en vechten. */
-export type Weapon =
+type HandWeapon =
   'spear' | 'sword' | 'great' | 'javelin' | 'sling' | 'bow' | 'musket' | 'rifle' | 'pike' | 'gun';
+/** Een mech vecht met de kanonnen in zijn armen (zie mechclips.ts). */
+export type Weapon = HandWeapon | 'mech';
 /** Hoeveel slagen er in één ronde van de vechtbeweging zitten. */
 export const BLOWS: Record<Weapon, number> = {
   spear: 2,
@@ -25,6 +27,7 @@ export const BLOWS: Record<Weapon, number> = {
   rifle: 1,
   pike: 2,
   gun: 1,
+  mech: 2,
 };
 /** Rennende soldaten leunen minder voorover dan een vluchtende dorpeling. */
 const charge: Gait = { ...RUN, lean: 11 };
@@ -90,7 +93,7 @@ const SHIELD_SIDE: Partial<Stance> = {
     elbowL: 45,
   };
 
-const FAMILIES: Record<Weapon, Family> = {
+const FAMILIES: Record<HandWeapon, Family> = {
   // Speer en schild: op wacht rechtop naast zich, in gevecht steken over en onder het schild door
   spear: {
     held: { leftOn: 'other' },
@@ -845,7 +848,7 @@ const FAMILIES: Record<Weapon, Family> = {
 };
 
 /** Waar het wapen is bij rustig op wacht staan. */
-const AT_EASE: Record<Weapon, Partial<Stance>> = {
+const AT_EASE: Record<HandWeapon, Partial<Stance>> = {
   spear: {
     ...SHIELD_SIDE,
     holdR: 1,
@@ -930,7 +933,7 @@ const AT_EASE: Record<Weapon, Partial<Stance>> = {
 
 /** Maakt alle bewegingen van soldaten klaar: 'spearGuard', 'spearMarch', 'spearRush', 'spearRun', 'spearFight'. */
 export function bakeFightClips(): void {
-  for (const name of Object.keys(FAMILIES) as Weapon[]) {
+  for (const name of Object.keys(FAMILIES) as HandWeapon[]) {
     const f = FAMILIES[name],
       finish = f.finish ?? (s => s);
     // Op wacht en bij het lopen hangt de pees los en ligt er geen pijl op

@@ -20,6 +20,8 @@ import '../src/render/figures/soldiers';
 import '../src/render/figures/foes';
 import '../src/render/figures/beasts';
 import '../src/render/figures/riders';
+import '../src/render/figures/machines';
+import '../src/render/figures/mech';
 import type { Lod } from '../src/render/figures/shape';
 import { sunDirAt } from '../src/util/sunpath';
 

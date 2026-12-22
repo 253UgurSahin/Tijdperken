@@ -82,3 +82,7 @@ export function horseLook(rider: Rider, id: number): Look {
     woman: false,
   };
 }
+
+/** Vacht en manen van een trekpaard. */
+export const horseCoat = (id: number): [number, number] =>
+  pickOne([BAY, CHESTNUT, BROWN, DUN, BLACK], pick01(id * 6.1));

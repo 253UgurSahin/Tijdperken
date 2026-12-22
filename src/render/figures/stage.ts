@@ -79,6 +79,8 @@ export interface Role extends Motion {
   hits: number;
   perSwing: number;
   timerBefore: number;
+  /** Hoe ver hij in totaal kwam (meters): zo ver draaien wielen en rupsen. */
+  way: number;
   /** Hoe ver hij kwam sinds het laatste stofwolkje (tegels). */
   dusty: number;
   /** Aan welke kant hij van een boom of gebouw staat (hoek, of nummer van de zijde). */
@@ -130,6 +132,7 @@ export function newRole(e: Figure, look: Look, lookKey: string): Role {
     hits: 0,
     perSwing: 1,
     timerBefore: 0,
+    way: 0,
     dusty: 0,
     side: 0,
     sideGoal: 0,
@@ -270,11 +273,14 @@ export function moveRole(r: Role, goalX: number, goalZ: number): number {
   return moved;
 }
 
+/** Hoeveel je van richting a naar richting b moet draaien, de kortste kant op. */
+export function angleTo(a: number, b: number): number {
+  const d = b - a;
+  return d - Math.round(d / (Math.PI * 2)) * Math.PI * 2;
+}
 /** Draai rustig naar een richting (de kortste kant op). */
 export function turnTo(r: Role, goal: number, quick = 0.84): void {
-  let d = goal - r.angle;
-  d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2;
-  r.angle += d * (1 - Math.pow(quick, frame.dt * 60));
+  r.angle += angleTo(r.angle, goal) * (1 - Math.pow(quick, frame.dt * 60));
 }
 
 /** Speel een beweging: `t` is het moment (0..1). Bij een andere beweging dan net loopt hij er zacht in over. */
