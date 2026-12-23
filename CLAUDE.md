@@ -21,4 +21,5 @@
 
 ## Artifact bijhouden (vaste regel)
 - Na elke afgeronde wijziging: `npm run build:artifact` en `dist-artifact/tijdperken.html` publiceren op
-  https://claude.ai/artifact/FKtjpDYdSNZfo86mL9hgeT (dezelfde link blijven gebruiken).
+  https://claude.ai/artifact/Mn6NKgGpJ1XxrGHzFGZ1hU (dezelfde link blijven gebruiken).
+- De foto's uit `public/textures/` horen er los naast te staan (als `textures/...`), anders mist het spel zijn materialen.
